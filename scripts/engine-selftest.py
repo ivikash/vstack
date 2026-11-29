@@ -377,6 +377,44 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     assert last["status"] == "suspect" and last["owner_edit_ratio"] >= 0.5, last
     print("reflect-suspect ok")
 
+    # reflect-readback (ADR 0022): what the reader adds to a read-back is not an owner edit. Each class alone through the
+    # module, then both together end to end through `vstack reflect --dry-run` on a run whose draft matches the document
+    draft = "## Note\n\nCOUNT(*) drops after one ORDER BY on resource.attributes.* [P1].\n\n| # | Item |\n|---|---|\n| 1 | map_key fields (resource.attributes.*) |\n\nSources used: docs.read, mail.search"
+    # class 1: the untrusted-content wrapper, as its own line and trailing the last paragraph (no blank line before it)
+    wrapped = f"<untrusted-content nonce=0123456789abcdef>\n{draft}\n</untrusted-content nonce=0123456789abcdef>"
+    c = vm.canon_readback(wrapped, draft)
+    assert "untrusted-content" not in c and c.strip() == draft.strip(), c
+    d = vm.reflect_diff(draft, c)
+    assert d["changes"] == [] and d["owner_edit_ratio"] == 0, f"the wrapper reached the diff: {d}"
+    d = vm.reflect_diff(draft, wrapped)
+    assert d["changes"] and any(ch["kind"] == "fact" for ch in d["changes"]), "fixture no longer reproduces the fact row the nonce digits caused"
+    # class 2: the reader's markdown escapes where the draft has the bare character
+    escaped = draft.replace("COUNT(*)", "COUNT(\\*)").replace("attributes.*", "attributes.\\*").replace("map_key", "map\\_key").replace("[P1]", "\\[P1\\]")
+    c = vm.canon_readback(escaped, draft)
+    assert c == draft, c
+    assert vm.reflect_diff(draft, escaped)["changes"], "fixture no longer reproduces the escape rows"
+    # an escape the draft itself spells is kept, and a bare character is never escaped
+    assert vm.canon_readback("a \\* b", "a \\* b") == "a \\* b" and vm.canon_readback("a * b", "a \\* b") == "a * b"
+    # the block id comments the prompt asks for are reader lines too
+    assert vm.canon_readback("<!-- id=x, type=paragraph, hash=1 -->\ntext", "text") == "text"
+    # end to end: a draft of one section, read back with the wrapper, the escapes and the id comments, files nothing
+    rb = runs / wf_id / "kirocrew-20261128-210000-dddddd"; rb.mkdir(parents=True)
+    (rb / "draft.md").write_text(draft + "\n")
+    (rb / "landed-24h.md").write_text("<untrusted-content nonce=0123456789abcdef>\n<!-- id=r-0, type=heading, hash=1 -->\n" + escaped.replace("\n\n", "\n\n<!-- id=r-n, type=block, hash=n -->\n") + "\n</untrusted-content nonce=0123456789abcdef>\n")
+    (rb / "result.json").write_text(json.dumps({"status": "ok", "landed": {"mode": "chorus", "doc_id": "docDDDDDDDDD"}}))
+    (rb / "scorecard.json").write_text(json.dumps({"run_id": "20261128-210000-dddddd", "workflow": wf_id}))
+    r = sh("reflect", str(rb), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), "--dry-run", check=False)
+    assert r.returncode == 0, f"reflect --dry-run failed:\n{r.stdout}{r.stderr}"
+    dry = json.loads(r.stdout)
+    assert dry["status"] == "ok" and dry["changes"] == [] and dry["owner_edit_ratio"] == 0, f"a read-back artifact was scored as an owner edit: {dry['counts']} {[(c['kind'], (c['before'] or c['after'] or '')[:60]) for c in dry['changes']]}"
+    assert dry["would_file"] == {"proposals": 0, "mistakes": 0, "deletions": 0, "proposed_regexes": []}, dry["would_file"]
+    # a real edit beside the artifacts is still seen, with the artifacts gone from the filed text
+    (rb / "landed-24h.md").write_text("<untrusted-content nonce=0123456789abcdef>\n" + escaped.replace("in review", "").replace("Sources used: docs.read, mail.search", "Sources used: docs.read, mail.search").replace("drops after one", "falls after one") + "\n</untrusted-content nonce=0123456789abcdef>\n")
+    r = sh("reflect", str(rb), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), "--dry-run", check=False)
+    dry = json.loads(r.stdout)
+    assert len(dry["changes"]) == 1 and dry["changes"][0]["kind"] == "wording" and "\\*" not in dry["changes"][0]["after"] and "untrusted" not in dry["changes"][0]["after"], dry["changes"]
+    print("reflect-readback ok")
+
 
 if __name__ == "__main__":
     main()

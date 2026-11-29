@@ -1354,6 +1354,27 @@ def canon_markup(text):
     return EMPH_LINK_RX.sub(lambda m: f"{m.group(1)}[{m.group(2)}]({m.group(3)}){m.group(1)}", text)
 
 
+# the reader's own lines in a read-back: the block id comment before each block (REFLECT_PROMPT asks for them) and the
+# `<untrusted-content nonce=...>` / `</untrusted-content nonce=...>` wrapper the document tool puts around what it returns
+READER_LINE_RX = re.compile(r"^(<!--.*|\s*</?untrusted-content\b[^>]*>\s*)$")
+# the markdown escapes the reader adds to a bare character of the document (`resource.attributes.*` comes back as
+# `resource.attributes.\*`). Only these five, seen on 11/27/2026 and 11/28/2026 read-backs
+READER_ESCAPES = "*_[]#"
+
+
+def canon_readback(landed, draft):
+    """The read-back side only (ADR 0022): drop the reader's own lines, which are no block of the document and whose
+    nonce digits otherwise classify the paragraph they trail as a changed fact, and undo an escape the reader added
+    where the draft has the bare character. An escape the draft itself spells (`\\*` in draft and read-back) stays, so a
+    draft written with escapes is never rewritten. The draft side is left as the writer wrote it."""
+    lines = [l for l in landed.splitlines() if not READER_LINE_RX.match(l)]
+    text = "\n".join(lines)
+    for ch in READER_ESCAPES:
+        if "\\" + ch in text and "\\" + ch not in draft:
+            text = text.replace("\\" + ch, ch)
+    return text
+
+
 # headings a rolling document keeps once, outside every run's section (the frame), never written by a run.
 # REFLECT_PROMPT names the same heading as the end of the section.
 FRAME_HEADINGS = ("about",)
@@ -1636,8 +1657,9 @@ def reflect(args):
         (run_dir / f"reflect-{age}.json").write_text(json.dumps(out, indent=2) + "\n")
         print(json.dumps(out)); return 0
     # the written span on both sides: the draft from its section heading to the frame (About), the read-back from the
-    # same heading to the next section or the frame. The status table before the heading is per document, not per run
-    landed_clean = "\n".join(l for l in landed_text.splitlines() if not l.startswith("<!--"))
+    # same heading to the next section or the frame. The status table before the heading is per document, not per run.
+    # The read-back first loses the reader's own lines and escapes (ADR 0022), so no artifact of reading reaches the diff
+    landed_clean = canon_readback(landed_text, draft)
     sec, landed_span = reflect_span(draft, landed_clean, heading)
     diff = reflect_diff(sec, landed_span)
     span = {"draft_blocks_outside": len(_blocks(draft)) - len(_blocks(sec)), "landed_blocks_outside": len(_blocks(landed_clean)) - len(_blocks(landed_span))}
