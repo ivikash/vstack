@@ -1525,27 +1525,79 @@ def file_known_term_proposal(inst, workflow, run_id, term, before, after, today)
     return status
 
 
+REFLECT_SUSPECT_RATIO = 0.5  # ADR 0021: at or above this the comparison base is wrong, not the owner's hand
+
+
+def _landed_doc(m):
+    """The document id a ledger row landed in, else None (dry runs, no-publish runs and file-only landings are None)."""
+    if m.get("dry_run") or m.get("no_publish"):
+        return None
+    landed = (m.get("result") or {}).get("landed")
+    if not isinstance(landed, dict):
+        return None
+    return (landed.get("chorus") or {}).get("doc_id") or landed.get("doc_id")
+
+
+def _draft_heading(run_dir):
+    """The section heading a run wrote: the first `## ` line of its draft.md, else ''."""
+    p = Path(run_dir) / "draft.md"
+    return next((l for l in p.read_text().splitlines() if l.startswith("## ")), "") if p.exists() else ""
+
+
+def superseded_by(rows, run_id, workflow, doc_id, heading):
+    """The id of a later landed run of the same workflow on the same document and section, else None (ADR 0021).
+    Later means a greater run id: the id carries the start time, while a re-landing copies `started` from the run it
+    replaces. A rolling document's later run writes a new section under its own heading, so it supersedes nothing.
+    A run with no heading on either side is taken as the same section (a whole-document landing)."""
+    if not doc_id or not run_id:
+        return None
+    later = sorted(m["run_id"] for m in rows
+                   if m.get("run_id", "") > run_id and (m.get("workflow") or m.get("cell")) == workflow and _landed_doc(m) == doc_id
+                   and (not heading or not _draft_heading(m.get("run_dir", "")) or _draft_heading(m.get("run_dir", "")) == heading))
+    return later[-1] if later else None
+
+
+def _reflect_record(run_dir, ledger_root, age, out, line):
+    """Write reflect-<age>.json and append the ledger line. The scorecard is left alone by every caller but the ok path."""
+    (run_dir / f"reflect-{age}.json").write_text(json.dumps(out, indent=2) + "\n")
+    ledger_root.mkdir(parents=True, exist_ok=True)
+    with open(ledger_root / "reflect.jsonl", "a") as f:
+        f.write(json.dumps(line) + "\n")
+
+
 def reflect(args):
     """Stage 7. --render prints the worker prompt that writes landed-<age>.md. Without it, diff
-    landed-<age>.md against draft.md, write reflect-<age>.json, fill owner_edit_ratio, file proposals."""
+    landed-<age>.md against draft.md, write reflect-<age>.json, fill owner_edit_ratio, file proposals.
+    A run superseded by a later landing of the same section is recorded and scored nothing. A diff whose
+    owner_edit_ratio is at or above REFLECT_SUSPECT_RATIO is recorded as suspect and files nothing (ADR 0021)."""
     inst = Path(args.instance).expanduser() if args.instance else None
     ledger_root = Path(args.ledger_root).expanduser()
     if args.due:
-        due = []
+        due, skipped = [], 0
         nowt = dt.datetime.now(dt.timezone.utc)
-        for m in runs_from_ledger(ledger_root, days=10):
+        rows = runs_from_ledger(ledger_root)
+        for m in rows:
             rd = Path(m.get("run_dir", ""))
-            if not rd.exists() or m.get("dry_run") or m.get("no_publish"):
+            if not rd.exists():
                 continue
-            landed = (m.get("result") or {}).get("landed")
-            if not (isinstance(landed, dict) and (landed.get("chorus") or landed.get("doc_id"))):
+            doc = _landed_doc(m)
+            if not doc:
                 continue
             age_h = (nowt - m["_started"]).total_seconds() / 3600
             for age, lo, hi in (("24h", 24, 7 * 24), ("7d", 7 * 24, 10 * 24)):
                 if lo <= age_h < hi and not (rd / f"reflect-{age}.json").exists():
+                    later = superseded_by(rows, m.get("run_id"), m.get("workflow") or m.get("cell"), doc, _draft_heading(rd))
+                    if later:
+                        # recorded here so the worker never reads the document back for a run that no longer owns it
+                        out = {"age": age, "doc_id": doc, "status": "superseded", "superseded_by": later, "computed_at": now()}
+                        _reflect_record(rd, ledger_root, age, out, {"run_id": m.get("run_id"), "workflow": m.get("workflow") or m.get("cell"), "age": age, "status": "superseded", "superseded_by": later, "at": now()})
+                        skipped += 1
+                        continue
                     due.append((str(rd), age))
         for rd, age in due:
             print(f"{rd} --age {age}")
+        if skipped:
+            print(f"reflect --due: {skipped} superseded run(s) recorded, not listed", file=sys.stderr)
         if not due:
             print("reflect --due: nothing due", file=sys.stderr)
         return 0
@@ -1559,6 +1611,15 @@ def reflect(args):
     draft = (run_dir / "draft.md").read_text() if (run_dir / "draft.md").exists() else ""
     heading = next((l for l in draft.splitlines() if l.startswith("## ")), "")
     workflow = run_dir.parent.name
+    sc = run_dir / "scorecard.json"
+    card = load(sc) if sc.exists() else scorecard(run_dir)
+    run_id = card.get("run_id") or run_dir.name.split("-", 1)[-1]
+    later = superseded_by(runs_from_ledger(ledger_root), run_id, workflow, doc_id, heading)
+    if later:
+        out = {"age": age, "doc_id": doc_id, "status": "superseded", "superseded_by": later, "computed_at": now()}
+        if not args.dry_run and not args.render:
+            _reflect_record(run_dir, ledger_root, age, out, {"run_id": run_id, "workflow": workflow, "age": age, "status": "superseded", "superseded_by": later, "at": now()})
+        print(json.dumps(out)); return 0
     if args.render:
         if not doc_id:
             die(f"{run_dir}: no Chorus doc id in result.json landed, pass --doc-id")
@@ -1580,25 +1641,29 @@ def reflect(args):
     sec, landed_span = reflect_span(draft, landed_clean, heading)
     diff = reflect_diff(sec, landed_span)
     span = {"draft_blocks_outside": len(_blocks(draft)) - len(_blocks(sec)), "landed_blocks_outside": len(_blocks(landed_clean)) - len(_blocks(landed_span))}
-    out = {"age": age, "doc_id": doc_id, "status": "ok", "computed_at": now(), "heading": heading, "span": span, **diff,
+    suspect = diff["owner_edit_ratio"] >= REFLECT_SUSPECT_RATIO
+    out = {"age": age, "doc_id": doc_id, "status": "suspect" if suspect else "ok", "computed_at": now(), "heading": heading, "span": span, **diff,
            "counts": {k: sum(1 for c in diff["changes"] if c["kind"] == k) for k in ("wording", "fact", "structure", "deletion")}}
+    if suspect:
+        # the owner does not rewrite a document almost whole: the base is wrong (a stale draft, a read-back of another
+        # section, a document rewritten outside a run). Keep the diff for a reader, score and file nothing
+        out["note"] = f"owner_edit_ratio {diff['owner_edit_ratio']} is at or above {REFLECT_SUSPECT_RATIO}: comparison base wrong, nothing filed"
     if args.dry_run:
         # write nothing anywhere: print the diff and what the filing below would do with it
-        out["would_file"] = {"proposals": sum(1 for c in diff["changes"] if c["kind"] in ("wording", "structure") and c.get("before")),
+        out["would_file"] = {"proposals": 0, "mistakes": 0, "deletions": 0, "proposed_regexes": []} if suspect else {
+                             "proposals": sum(1 for c in diff["changes"] if c["kind"] in ("wording", "structure") and c.get("before")),
                              "mistakes": sum(1 for c in diff["changes"] if c["kind"] == "fact"),
                              "deletions": sum(1 for c in diff["changes"] if c["kind"] == "deletion" and c.get("before")),
                              "proposed_regexes": [_proposed_regex(c["before"], c["after"]) or "" for c in diff["changes"] if c["kind"] in ("wording", "structure") and c.get("before")]}
         print(json.dumps(out, indent=2)); return 0
-    (run_dir / f"reflect-{age}.json").write_text(json.dumps(out, indent=2) + "\n")
-    # scorecard: owner_edit_ratio
-    sc = run_dir / "scorecard.json"
-    card = load(sc) if sc.exists() else scorecard(run_dir)
+    line = {"run_id": run_id, "workflow": workflow, "age": age, "status": out["status"], "owner_edit_ratio": diff["owner_edit_ratio"], **out["counts"], "at": now()}
+    if suspect:
+        _reflect_record(run_dir, ledger_root, age, out, line)
+        print(json.dumps({k: out[k] for k in ("age", "status", "draft_blocks", "landed_blocks", "owner_edit_ratio", "counts", "note")})); return 0
+    # scorecard: owner_edit_ratio. The runs.jsonl line is append-only, so the reflect line goes to a sibling ledger
     card["owner_edit_ratio"] = diff["owner_edit_ratio"]; card["owner_edit_ratio_at"] = age
     sc.write_text(json.dumps(card, indent=2) + "\n")
-    # ledger: update the runs.jsonl line's scorecard in place is append-only, so append a reflect line to a sibling ledger
-    ledger_root.mkdir(parents=True, exist_ok=True)
-    with open(ledger_root / "reflect.jsonl", "a") as f:
-        f.write(json.dumps({"run_id": card.get("run_id"), "workflow": workflow, "age": age, "owner_edit_ratio": diff["owner_edit_ratio"], **out["counts"], "at": now()}) + "\n")
+    _reflect_record(run_dir, ledger_root, age, out, line)
     # file the changes into the instance context (private)
     filed = {"proposals": 0, "mistakes": 0, "deletions": 0, "auto_applied": []}
     if inst and diff["changes"]:
@@ -1679,7 +1744,7 @@ def reflect(args):
     if inst:
         wf_file = inst / "workflows" / f"{workflow}.json"
         if wf_file.exists():
-            post = (load(wf_file).get("record") or {}).get("post_record")
+            post = expand((load(wf_file).get("record") or {}).get("post_record") or "", {"instance": instance_of(str(wf_file), str(inst))}) or None
     run_post_record(post, run_dir)
     return 0
 

@@ -310,6 +310,73 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     assert vm.canon_markup("[*x*](u) [_y_](u) [***z***](u) [**[Tag] t**](u) [p](u)") == "*[x](u)* _[y](u)_ ***[z](u)*** **[[Tag] t](u)** [p](u)"
     print("reflect-markup ok")
 
+    # reflect-superseded (ADR 0021): the same section re-landed by a later run of the same workflow. The older run's
+    # read-back is the newer draft, so a scored diff would read as owner edits of the whole section. It scores nothing.
+    def row(run_id, doc, draft):
+        d = runs / wf_id / f"kirocrew-{run_id}"; d.mkdir(parents=True, exist_ok=True)
+        (d / "draft.md").write_text(draft)
+        (d / "result.json").write_text(json.dumps({"status": "ok", "landed": {"mode": "chorus", "doc_id": doc}}))
+        (d / "scorecard.json").write_text(json.dumps({"run_id": run_id, "workflow": wf_id}))
+        return {"run_id": run_id, "workflow": wf_id, "started": f"2026-11-{run_id[6:8]}T{run_id[9:11]}:{run_id[11:13]}:00Z", "run_dir": str(d), "result": json.load(open(d / "result.json"))}
+    old = row("20261127-090000-aaaaaa", "docBBBBBBBBB", DRAFT_TWO_SECTIONS)
+    new = row("20261128-190000-aaaaaa", "docBBBBBBBBB", DRAFT_TWO_SECTIONS.replace("Two items this run.", "Two items, both finished."))
+    other = row("20261128-200000-cccccc", "docBBBBBBBBB", DRAFT_TWO_SECTIONS.replace("## 11/28/2026 (covers 11/25/2026 to 11/27/2026)", "## 11/29/2026 (covers 11/26/2026 to 11/28/2026)"))
+    ledger.mkdir(parents=True, exist_ok=True)
+    (ledger / "runs.jsonl").write_text("\n".join(json.dumps(x) for x in (old, new, other)) + "\n")
+    rows = vm.runs_from_ledger(ledger)
+    assert vm.superseded_by(rows, old["run_id"], wf_id, "docBBBBBBBBB", vm._draft_heading(old["run_dir"])) == new["run_id"], "the older landing of the same section is not seen as superseded"
+    assert vm.superseded_by(rows, new["run_id"], wf_id, "docBBBBBBBBB", vm._draft_heading(new["run_dir"])) is None, "a later run writing a NEW section of the rolling document superseded the current one"
+    assert vm.superseded_by(rows, other["run_id"], wf_id, "docBBBBBBBBB", vm._draft_heading(other["run_dir"])) is None
+    old_dir = pathlib.Path(old["run_dir"]); (old_dir / "landed-24h.md").write_text(LANDED_WHOLE_DOC.replace("Two items this run.", "Two items, both finished."))
+    before_props = props.read_text() if props.exists() else ""
+    r = sh("reflect", str(old_dir), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), "--dry-run", check=False)
+    assert r.returncode == 0 and json.loads(r.stdout)["status"] == "superseded", f"dry run did not name the run superseded:\n{r.stdout}{r.stderr}"
+    assert not (old_dir / "reflect-24h.json").exists(), "reflect --dry-run wrote reflect-24h.json for a superseded run"
+    r = sh("reflect", str(old_dir), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), check=False)
+    assert r.returncode == 0, f"reflect failed:\n{r.stdout}{r.stderr}"
+    out = json.load(open(old_dir / "reflect-24h.json"))
+    assert out["status"] == "superseded" and out["superseded_by"] == new["run_id"] and "owner_edit_ratio" not in out, out
+    assert "owner_edit_ratio" not in json.load(open(old_dir / "scorecard.json")), "a superseded run got an owner_edit_ratio"
+    assert (props.read_text() if props.exists() else "") == before_props, "reflect filed a proposal from a superseded run"
+    last = json.loads((ledger / "reflect.jsonl").read_text().splitlines()[-1])
+    assert last["status"] == "superseded" and last["run_id"] == old["run_id"] and "owner_edit_ratio" not in last, last
+    # --due records a superseded run itself and lists it to no worker
+    for d in (old_dir / "reflect-24h.json",):
+        d.unlink()
+    import datetime as _dt
+    nowt = _dt.datetime.now(_dt.timezone.utc)
+    stamp = lambda h: (nowt - _dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    old["started"], new["started"], other["started"] = stamp(40), stamp(30), stamp(26)
+    (ledger / "runs.jsonl").write_text("\n".join(json.dumps(x) for x in (old, new, other)) + "\n")
+    r = sh("reflect", "--due", "--ledger-root", str(ledger), check=False)
+    assert old["run_dir"] not in r.stdout and new["run_dir"] in r.stdout and other["run_dir"] in r.stdout, f"--due listed a superseded run or dropped a live one:\n{r.stdout}{r.stderr}"
+    assert json.load(open(old_dir / "reflect-24h.json"))["status"] == "superseded" and "1 superseded" in r.stderr, r.stderr
+    print("reflect-superseded ok")
+
+    # reflect-suspect (ADR 0021): a read-back that shares almost nothing with the draft is a wrong base, not an owner
+    # rewrite. The ratio is recorded as suspect, the scorecard is left alone and nothing is filed or auto-applied
+    new_dir = pathlib.Path(new["run_dir"])
+    (new_dir / "landed-24h.md").write_text(LANDED_WHOLE_DOC.replace("Two items this run.", "A different document entirely, rewritten by a later worker.")
+                                           .replace("| 1 | [**Cache rebuild**](https://example.com/t/1) | a builder | finished 11/27/2026 |", "| 1 | [**Shard move**](https://example.com/t/9) | another builder | not started |")
+                                           .replace("| 2 | [**Queue split**](https://example.com/t/2) | a builder | in review |", "| 2 | [**Index drop**](https://example.com/t/8) | another builder | blocked |"))
+    r = sh("reflect", str(new_dir), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), "--dry-run", check=False)
+    dry = json.loads(r.stdout)
+    assert dry["status"] == "suspect" and dry["owner_edit_ratio"] >= 0.5, f"a near-total rewrite was scored as owner edits: {dry['status']} {dry['owner_edit_ratio']}"
+    assert dry["would_file"] == {"proposals": 0, "mistakes": 0, "deletions": 0, "proposed_regexes": []}, dry["would_file"]
+    before_props = props.read_text() if props.exists() else ""
+    before_wf = (inst / "workflows" / f"{wf_id}.json").read_text()
+    r = sh("reflect", str(new_dir), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), check=False)
+    assert r.returncode == 0, f"reflect failed:\n{r.stdout}{r.stderr}"
+    out = json.load(open(new_dir / "reflect-24h.json"))
+    assert out["status"] == "suspect" and out["owner_edit_ratio"] >= 0.5 and out["changes"], out["status"]
+    assert "owner_edit_ratio" not in json.load(open(new_dir / "scorecard.json")), "a suspect ratio reached the scorecard"
+    assert (props.read_text() if props.exists() else "") == before_props, "reflect filed proposals from a suspect diff"
+    assert (inst / "workflows" / f"{wf_id}.json").read_text() == before_wf, "reflect auto-applied a rule from a suspect diff"
+    assert not (inst / "context" / wf_id / "mistakes.md").exists() or "reflect 24h on run " + new["run_id"] not in (inst / "context" / wf_id / "mistakes.md").read_text(), "reflect filed a mistakes row from a suspect diff"
+    last = json.loads((ledger / "reflect.jsonl").read_text().splitlines()[-1])
+    assert last["status"] == "suspect" and last["owner_edit_ratio"] >= 0.5, last
+    print("reflect-suspect ok")
+
 
 if __name__ == "__main__":
     main()
