@@ -26,3 +26,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0020](0020-reflect-scores-the-written-span-and-one-link-spelling.md) | Reflect scores the span the run wrote and one spelling of an emphasised link | accepted |
 | [0021](0021-reflect-skips-superseded-runs-and-refuses-a-suspect-ratio.md) | Reflect skips superseded runs and refuses to file a suspect edit ratio | accepted |
 | [0022](0022-reflect-canonicalises-the-read-back-before-the-diff.md) | Reflect canonicalises the read-back before the diff: reader lines and reader escapes are not edits | accepted |
+| [0023](0023-a-workflow-runs-its-own-counting-script-inside-the-contract.md) | A workflow runs its own counting script inside the contract: draft_contract.checks | accepted |
