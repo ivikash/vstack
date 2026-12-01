@@ -154,6 +154,16 @@ def check(workflows_dir, private_component):
                         fails.append(f"{cid}: draft_contract.style_exempt rule has no why (the owner's ruling it records): {rule}")
                 except (re.error, KeyError, TypeError) as e:
                     fails.append(f"{cid}: draft_contract.{key} rule is not a valid regex ({e}): {rule}")
+        # draft_contract.checks: every script must exist once ${instance} expands and carry a why, so a renamed
+        # or deleted script cannot silently drop a counted rule (ADR 0023)
+        inst_for_checks = Path(workflows_dir).resolve().parent
+        for rule in dc.get("checks", []) or []:
+            if not isinstance(rule, dict) or not rule.get("script") or not rule.get("why"):
+                fails.append(f"{cid}: draft_contract.checks rule needs script and why (the correction it records): {rule}")
+                continue
+            sp = Path(str(rule["script"]).replace("${instance}", str(inst_for_checks))).expanduser()
+            if not sp.is_file():
+                fails.append(f"{cid}: draft_contract.checks names a script that does not exist: {rule['script']}")
         so = dc.get("style_options")
         if so is not None:
             if not isinstance(so, dict) or not so.get("why"):
@@ -593,6 +603,7 @@ def verify_contract(run_dir, cell, style_rules=None):
         missing.append("result.json")
     if draft.exists():
         missing += check_draft_contract(draft.read_text(), cell.get("draft_contract", {}))
+        missing += check_draft_checks(draft, cell.get("draft_contract", {}))
         if writer == "write-promo-doc":
             missing += check_promo_lint(draft)
         if style_rules:
@@ -651,6 +662,28 @@ def check_draft_contract(text, contract):
     return unmet
 
 
+def check_draft_checks(draft, contract):
+    """draft_contract.checks: the instance's own countable rules on draft.md, each a script the engine runs the
+    way it runs promo-lint and style-check: `python <script> <draft.md> [args...]`, exit 0 is met, every stdout
+    line of a non-zero exit is one unmet item. Each rule is {script, why, args?}, script already ${instance}
+    expanded. This is how a rule that counts across rows (every active person owns a row) becomes enforced:
+    a regex reads one match, a script reads the whole table and the roster (ADR 0023)."""
+    unmet = []
+    for rule in contract.get("checks", []) or []:
+        script = Path(str(rule.get("script", ""))).expanduser()
+        name = script.name or "check"
+        if not script.is_file():
+            unmet.append(f"draft_contract.checks script not found: {script}: {rule.get('why', '')}".rstrip(": "))
+            continue
+        argv = [sys.executable, str(script), str(draft)] + [str(a) for a in rule.get("args", []) or []]
+        r = subprocess.run(argv, capture_output=True, text=True)
+        if r.returncode == 0:
+            continue
+        lines = [l for l in r.stdout.splitlines() if l.strip() and not l.startswith(f"{name}:")]
+        unmet += [f"{name} {l}" for l in lines] or [f"{name} failed with exit {r.returncode}: {r.stderr.strip()[:200]}"]
+    return unmet
+
+
 def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, skills_dir, cache_root, ledger_root, fixture=None, no_publish=False, workflow_file=None):
     env = {"config": cell.get("config", {}), "run_id": run_id, "harness": harness, "run_dir": str(run_dir),
            "instance": instance_of(workflow_file)}
@@ -700,6 +733,10 @@ def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, ski
             dc_lines += f"  - MUST contain /{r['pattern']}/ ({r.get('why', '')})\n"
         for r in dc.get("must_not_match", []):
             dc_lines += f"  - MUST NOT contain /{r['pattern']}/ ({r.get('why', '')})\n"
+    if dc.get("checks"):
+        dc_lines += "- draft.md script checks (each run as `python <script> draft.md`, a non-zero exit marks the run contract_unmet, run them yourself inside the gate loop):\n"
+        for r in dc["checks"]:
+            dc_lines += f"  - `{r.get('script', '')}` {' '.join(str(a) for a in r.get('args', []) or [])} ({r.get('why', '')})\n".replace("`  (", "` (")
     if dc.get("style_options"):
         so = dc["style_options"]
         dc_lines += "- style rule switches for this workflow's draft only: " + ", ".join(f"{k}={v}" for k, v in so.items() if k != "why") + f" ({so.get('why', '')})\n"

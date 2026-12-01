@@ -153,6 +153,38 @@ def main():
         assert "style " not in out.replace("style rules:", ""), f"check-run still reports a style finding on the fixed draft:\n{out}"
         print("style-rules   ok")
 
+        # script-checks: draft_contract.checks runs an instance script on draft.md inside check-run, each stdout line
+        # of a non-zero exit is one unmet item, a passing script adds none, the script path and args expand ${instance},
+        # the rule renders into the Done-means block, and `check` refuses a missing script or a rule with no why (ADR 0023)
+        chk = inst / "count-rows.py"
+        chk.write_text("import sys\nt = open(sys.argv[1]).read()\nneed = int(sys.argv[2])\nn = t.count('\\n| r')\n"
+                       "print('count-rows: PASS') if n >= need else print(f'table has {n} rows, expected {need}')\nsys.exit(0 if n >= need else 1)\n")
+        wf = json.load(open(wf_path))
+        wf.setdefault("draft_contract", {})["checks"] = [{"script": "${instance}/count-rows.py", "args": ["2"], "why": "every person owns a row (selftest)"}]
+        wf_path.write_text(json.dumps(wf, indent=2))
+        r = sh("check", "--instance", str(inst), check=False)
+        assert r.returncode == 0, f"check failed a checks rule whose script exists:\n{r.stdout}{r.stderr}"
+        r = sh("render", str(wf_path), *common)
+        assert "draft.md script checks" in r.stdout and f"{inst.resolve()}/count-rows.py" in r.stdout, "draft_contract.checks not rendered into the Done-means block"
+        (rd / "draft.md").write_text("# draft\n\nSources: used a.b; unavailable none\n\n| # | Name |\n|---|---|\n| r1 | a |\n")
+        r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), check=False)
+        out = r.stdout + r.stderr
+        assert r.returncode != 0 and "count-rows.py table has 1 rows, expected 2" in out, f"check-run did not report the script finding:\n{out}"
+        (rd / "draft.md").write_text("# draft\n\nSources: used a.b; unavailable none\n\n| # | Name |\n|---|---|\n| r1 | a |\n| r2 | b |\n")
+        r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), check=False)
+        out = r.stdout + r.stderr
+        assert r.returncode == 0 and "count-rows" not in out.replace("count-rows: PASS", ""), f"check-run still reports the script on a passing draft:\n{out}"
+        wf["draft_contract"]["checks"] = [{"script": "${instance}/missing.py", "why": "x"}]
+        wf_path.write_text(json.dumps(wf, indent=2))
+        r = sh("check", "--instance", str(inst), check=False)
+        assert r.returncode != 0 and "names a script that does not exist" in r.stdout + r.stderr, "check passed a checks rule whose script is missing"
+        wf["draft_contract"]["checks"] = [{"script": "${instance}/count-rows.py"}]
+        wf_path.write_text(json.dumps(wf, indent=2))
+        r = sh("check", "--instance", str(inst), check=False)
+        assert r.returncode != 0 and "needs script and why" in r.stdout + r.stderr, "check passed a checks rule with no why"
+        wf["draft_contract"].pop("checks"); wf_path.write_text(json.dumps(wf, indent=2))
+        print("script-checks ok")
+
         # new-workflow: the seven intake questions of ADR 0006, in that order, with defaults from the nearest workflow,
         # write the five files plus a dry run, pass `check` inside the instance, never overwrite, and refuse a bad regex
         vm = __import__("types").ModuleType("vstack_mod"); vm.__file__ = str(VSTACK)
