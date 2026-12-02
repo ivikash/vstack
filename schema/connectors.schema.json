@@ -26,6 +26,28 @@
           "notes": {
             "type": "string",
             "description": "argument hints the prompt should pass on"
+          },
+          "compose_box": {
+            "type": "object",
+            "description": "A write that lands in a compose box replaces whatever the owner typed there. With this block the LAND stage reads every box first (read: server, tool, args, match), keeps a non-empty box and files the draft with keep_with instead, and records landed.compose_box per target in result.json, which check-run and record verify (ADR 0024).",
+            "required": ["read", "keep_with", "why"],
+            "properties": {
+              "read": {
+                "type": "object",
+                "required": ["server", "tool"],
+                "properties": {
+                  "server": {"type": "string"},
+                  "tool": {"type": "string"},
+                  "args": {"type": "object"},
+                  "match": {"type": "string", "description": "how an entry of the read is recognised as the target's compose box"}
+                }
+              },
+              "keep_with": {
+                "type": "object",
+                "description": "the write arguments that file the draft beside the owner's text instead of over it"
+              },
+              "why": {"type": "string"}
+            }
           }
         }
       }

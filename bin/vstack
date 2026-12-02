@@ -552,9 +552,11 @@ Reply with the single line: VSTACK_SECOND findings=<N>
 """
 
 
-def verify_contract(run_dir, cell, style_rules=None):
+def verify_contract(run_dir, cell, style_rules=None, tools=None):
     """The done-means contract: which required artifacts are missing or malformed in a run dir. style_rules is the
-    resolved rules JSON path (style_rules_for) or None: with it, every countable style finding on draft.md is unmet."""
+    resolved rules JSON path (style_rules_for) or None: with it, every countable style finding on draft.md is unmet.
+    tools is the instance's connectors file (connectors_of) or None: with it, a sink connector that carries a
+    `compose_box` guard is checked against result.json (check_compose_box)."""
     run_dir = Path(run_dir)
     missing = []
     writer = cell.get("writer", {}).get("skill")
@@ -608,7 +610,83 @@ def verify_contract(run_dir, cell, style_rules=None):
             missing += check_promo_lint(draft)
         if style_rules:
             missing += check_style_rules(draft, style_rules, style_exempt_of(cell), style_options_of(cell))
+    missing += check_compose_box(run_dir, cell, tools)
     return missing
+
+
+def connectors_of(inst_dir):
+    """The instance's connectors file as a dict, or {} when inst_dir is None or holds no single connectors*.json.
+    The same lookup apply_instance does for --tools, for the paths (check-run, record) that never had a tools
+    argument but need the sink connector's guard (compose_box_guard)."""
+    if not inst_dir or "${" in str(inst_dir):
+        return {}
+    hits = sorted(Path(inst_dir).expanduser().glob("connectors*.json"))
+    if len(hits) != 1:
+        return {}
+    try:
+        return load(hits[0])
+    except Exception:
+        return {}
+
+
+def compose_box_guard(cell, tools):
+    """The `compose_box` block of the sink connector's entry in connectors.json, or None. A chat draft connector
+    whose write lands in a compose box replaces whatever the owner typed there, so its entry names the read
+    that sees the box first (`read`: server, tool, args, match) and the write location that keeps the owner's
+    text (`keep_with`). The engine knows the block, the instance knows the tools."""
+    sink = (cell or {}).get("sink") or {}
+    conn = sink.get("connector", sink.get("role"))
+    entry = ((tools or {}).get("connectors") or (tools or {}).get("roles") or {}).get(conn) or {}
+    guard = entry.get("compose_box")
+    return guard if isinstance(guard, dict) else None
+
+
+COMPOSE_BOX_STATES = ("empty", "kept")
+
+
+def check_compose_box(run_dir, cell, tools):
+    """The compose-box rule (12/02/2026): a sink connector with a `compose_box` guard never replaces text the owner
+    typed. A live landing (result.json `landed` is an object, not a dry-run path) must record `landed.compose_box`,
+    one entry per target written ({"state": "empty"} or {"state": "kept", "kept": "<first words>", "draft": id}),
+    every target in `landed.drafts` has one, a `kept` entry is echoed in draft.md as `compose box kept: <first words>`,
+    and a `replaced_existing` record (a write that reported it overwrote the box) is itself unmet: the box is read
+    before the write, never repaired after it. Without a guard or a live landing nothing is checked."""
+    guard = compose_box_guard(cell, tools)
+    if not guard:
+        return []
+    rf = Path(run_dir) / "result.json"
+    if not rf.exists():
+        return []
+    try:
+        landed = (load(rf) or {}).get("landed")
+    except Exception:
+        return []
+    if not isinstance(landed, dict):
+        return []  # a dry run or no-publish run lands a file path
+    unmet = []
+    if "replaced_existing" in landed:
+        unmet.append("result.json landed.replaced_existing: a compose-box write replaced text the owner typed (the box is read first, a non-empty box is kept and the draft goes to the Drafts list)")
+    boxes = landed.get("compose_box")
+    if not isinstance(boxes, dict) or not boxes:
+        unmet.append("result.json landed.compose_box is missing: every compose-box target records {state: empty} or {state: kept, kept: <first words>} from the read before the write")
+        return unmet
+    drafts = landed.get("drafts") if isinstance(landed.get("drafts"), dict) else {}
+    for target in drafts:
+        if target not in boxes:
+            unmet.append(f"result.json landed.compose_box has no entry for target `{target}` that landed.drafts names")
+    draft_text = (Path(run_dir) / "draft.md").read_text() if (Path(run_dir) / "draft.md").exists() else ""
+    for target, box in boxes.items():
+        state = (box or {}).get("state") if isinstance(box, dict) else None
+        if state not in COMPOSE_BOX_STATES:
+            unmet.append(f"result.json landed.compose_box[`{target}`].state is {state!r}, expected one of {', '.join(COMPOSE_BOX_STATES)}")
+            continue
+        if state == "kept":
+            kept = str(box.get("kept", "")).strip()
+            if not kept:
+                unmet.append(f"result.json landed.compose_box[`{target}`] is kept with no `kept` words (the first words of the owner's text)")
+            elif f"compose box kept: {kept}" not in draft_text:
+                unmet.append(f"draft.md has no Known Gaps line `compose box kept: {kept}` for target `{target}`")
+    return unmet
 
 
 def style_options_of(cell):
@@ -720,6 +798,7 @@ def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, ski
         sconn = sink.get("connector", sink.get("role"))
         land = f"Deliver draft.md via connector `{sconn}` -> {tool_for(sconn)}; target: {sink.get('ref', '')}. " \
                f"Land it as a DRAFT the owner must send or approve; never send on their behalf. Record the returned id or URL."
+        land += compose_box_text(compose_box_guard(cell, tools))
     gate = cell.get("gate", {})
     cov = f", coverage >= {gate['coverage_bar']}%" if gate.get("coverage_bar") else ""
     writer_inputs = ""
@@ -759,6 +838,27 @@ def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, ski
         ledger_fields=", ".join(cell.get("ledger", {}).get("fields", [])),
         run_id=run_id, dry_json="true" if dry_run else "false", nopub_json="true" if no_publish else "false",
     )
+
+
+def compose_box_text(guard):
+    """The LAND stage lines a `compose_box` guard adds (connector rule, check_compose_box reads the result): read
+    the box before every write, keep a non-empty box and file the draft beside it, record each target's state."""
+    if not guard:
+        return ""
+    rd = guard.get("read") or {}
+    keep = guard.get("keep_with") or {}
+    read = f"MCP server `{rd.get('server', '?')}`, tool `{rd.get('tool', '?')}` with arguments {json.dumps(rd.get('args', {}))}"
+    match = rd.get("match", "an entry attached to the target's compose box")
+    keep_args = ", ".join(f"{k}: {json.dumps(v)}" for k, v in keep.items()) or "the Drafts-list location"
+    return (f"\n\nCompose-box rule (connector `compose_box` guard, `check-run` reads result.json): a compose box may hold text the "
+            f"owner typed, and the write replaces it. So, before the first write, read every box once with {read} and for each "
+            f"target look for {match}.\n"
+            f"- Box empty: write as above and record `landed.compose_box[<target>] = {{\"state\": \"empty\"}}` in result.json.\n"
+            f"- Box not empty: never call the write with its default location. Call it with {keep_args} so the owner's text stays "
+            f"where it is, record `landed.compose_box[<target>] = {{\"state\": \"kept\", \"kept\": \"<first 8 words of the owner's text>\", "
+            f"\"draft\": \"<returned id>\"}}`, and add one Known Gaps line to draft.md: `compose box kept: <the same first 8 words>`.\n"
+            f"- A write whose reply reports that it replaced an existing draft is a contract failure, not a thing to repair afterwards: "
+            f"record it under `landed.replaced_existing` and the run is unmet. One `compose_box` entry per target in `landed.drafts`.")
 
 
 def extra_checklists_text(gate):
@@ -988,7 +1088,7 @@ def run(args):
         meta["result"] = {"status": "failed", "note": "no result.json written"}
     # done-means contract: the run dir, not the model's reply, decides
     if args.harness != "kirocrew":
-        unmet = verify_contract(run_dir, cell)
+        unmet = verify_contract(run_dir, cell, tools=tools)
         meta["contract"] = {"met": not unmet, "unmet": unmet}
         if unmet and meta["result"].get("status") in ("ok", "known_gaps"):
             meta["result"]["claimed_status"] = meta["result"]["status"]
@@ -1010,7 +1110,7 @@ def run(args):
                                   "findings": int(m2.group(1)) if m2 else None, "report": str(g2) if g2.exists() else None}
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2))
     if args.harness != "kirocrew":
-        meta, _ = record_run(run_dir, cell, ledger_root, harness=args.harness, post_record=(cell.get("record") or {}).get("post_record"))
+        meta, _ = record_run(run_dir, cell, ledger_root, harness=args.harness, post_record=(cell.get("record") or {}).get("post_record"), tools=tools)
     else:
         # the worker appends the runs.jsonl line itself at stage 6 (`vstack record`), so an async run is not counted twice
         pass
@@ -1039,7 +1139,7 @@ def check_run(args):
     rules = style_rules_for(cell, inst_dir) if inst_dir else None
     if rules:
         print(f"style rules: {rules}")
-    unmet = verify_contract(run_dir, cell, style_rules=rules)
+    unmet = verify_contract(run_dir, cell, style_rules=rules, tools=connectors_of(inst_dir))
     for u in unmet:
         print("  unmet:", u)
     wname = cell.get("id") or meta.get("workflow", meta.get("cell", "?"))
@@ -1157,7 +1257,7 @@ def _table_rows(text):
     return out
 
 
-def scorecard(run_dir, cell=None, meta=None):
+def scorecard(run_dir, cell=None, meta=None, tools=None):
     """Engine-computed numbers for one run, the same fields for every workflow (factory decision 2).
     No model call. credits is read from meta.json when a harness wrote it, else null, never 0."""
     run_dir = Path(run_dir)
@@ -1189,7 +1289,7 @@ def scorecard(run_dir, cell=None, meta=None):
                 gaps += 1
             elif l.strip() and not l.startswith("- "):
                 break
-    unmet = len(verify_contract(run_dir, cell)) if cell else len((meta.get("contract") or {}).get("unmet") or [])
+    unmet = len(verify_contract(run_dir, cell, tools=tools)) if cell else len((meta.get("contract") or {}).get("unmet") or [])
     rows = _table_rows(draft)
     linked = [r for r in rows if re.search(r"\]\(https?://", r) or "roster.json" in r or re.search(r"(standup|review|sync|meeting|notes) \d\d/\d\d", r)]
     coverage = round(len(linked) / len(rows), 3) if rows else None
@@ -1203,7 +1303,7 @@ def scorecard(run_dir, cell=None, meta=None):
     return card
 
 
-def record_run(run_dir, cell, ledger_root, harness=None, post_record=None):
+def record_run(run_dir, cell, ledger_root, harness=None, post_record=None, tools=None):
     """Stage 6 for any harness path. Writes meta.json when the engine did not (a worker followed a rendered
     prompt), computes scorecard.json, appends one runs.jsonl line unless that run_id is already there."""
     run_dir = Path(run_dir).expanduser()
@@ -1214,7 +1314,7 @@ def record_run(run_dir, cell, ledger_root, harness=None, post_record=None):
     run_id = meta.get("run_id") or run_dir.name.split("-", 1)[-1]
     harness = meta.get("harness") or harness or run_dir.name.split("-")[0]
     result = load(run_dir / "result.json") if (run_dir / "result.json").exists() else {"status": "failed", "note": "no result.json written"}
-    unmet = verify_contract(run_dir, cell) if cell else []
+    unmet = verify_contract(run_dir, cell, tools=tools) if cell else []
     if unmet and result.get("status") in ("ok", "known_gaps"):
         result["claimed_status"] = result["status"]
         result["status"] = "contract_unmet"
@@ -1228,7 +1328,7 @@ def record_run(run_dir, cell, ledger_root, harness=None, post_record=None):
                  "dry_run": meta.get("dry_run", bool(result.get("dry_run", False))), "no_publish": meta.get("no_publish", result.get("mode") == "no-publish"),
                  "started": started, "finished": meta.get("finished") or now(), "run_dir": str(run_dir), "prompt": meta.get("prompt") or str(run_dir / "prompt.md"),
                  "result": result, "contract": {"met": not unmet, "unmet": unmet}, "recorded_by": "vstack record"})
-    card = scorecard(run_dir, cell, meta)
+    card = scorecard(run_dir, cell, meta, tools=tools)
     meta["scorecard"] = {k: card.get(k) for k in SCORECARD_FIELDS}
     meta_file.write_text(json.dumps(meta, indent=2))
     appended = append_or_replace(ledger, run_id, meta)
@@ -1285,7 +1385,8 @@ def record(args):
         cell = load(Path(wf).expanduser())
         cell = expand_deep(cell, {"config": cell.get("config", {}), "instance": instance_of(wf, getattr(args, "instance", None))})
     post = (cell or {}).get("record", {}).get("post_record") if cell else None
-    meta, appended = record_run(run_dir, cell, args.ledger_root, post_record=post)
+    inst_dir = instance_of(wf, getattr(args, "instance", None)) if (wf or getattr(args, "instance", None)) else None
+    meta, appended = record_run(run_dir, cell, args.ledger_root, post_record=post, tools=connectors_of(inst_dir))
     print(f"record: {meta['workflow']} {meta['run_id']} status={meta['result'].get('status')} contract={'MET' if meta['contract']['met'] else 'UNMET'} "
           f"runs.jsonl={'appended' if appended else 'already present'} scorecard={json.dumps(meta['scorecard'])}")
     return 0

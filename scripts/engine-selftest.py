@@ -185,6 +185,43 @@ def main():
         wf["draft_contract"].pop("checks"); wf_path.write_text(json.dumps(wf, indent=2))
         print("script-checks ok")
 
+        # compose-box: a sink connector whose connectors.json entry carries `compose_box` renders the read-first rule into
+        # LAND, and check-run reads result.json: a live landing with `replaced_existing` or without `compose_box` is unmet,
+        # a kept box with no `compose box kept: <words>` line in draft.md is unmet, a recorded box (empty, or kept and echoed)
+        # is met, a dry-run landing (a path) is not checked, and a connector with no guard is not checked (ADR 0024)
+        conns = json.load(open(inst / "connectors.json"))
+        conns["connectors"]["chat.draft"]["compose_box"] = {"read": {"server": "chat-mcp", "tool": "list_drafts", "args": {}, "match": "an entry attached to the target's box"},
+                                                            "keep_with": {"location": "drafts"}, "why": "a write replaces the owner's typed text (selftest)"}
+        (inst / "connectors.json").write_text(json.dumps(conns, indent=2))
+        wf = json.load(open(wf_path)); old_sink = dict(wf["sink"]); wf["sink"]["connector"] = "chat.draft"; wf_path.write_text(json.dumps(wf, indent=2))
+        r = sh("render", str(wf_path), *common)
+        assert "Compose-box rule" in r.stdout and "`list_drafts`" in r.stdout and 'location: "drafts"' in r.stdout, "compose_box guard not rendered into LAND"
+        good_draft = "# draft\n\nSources: used a.b; unavailable none\n\n| # | Name |\n|---|---|\n| r1 | a |\n| r2 | b |\n"
+        (rd / "draft.md").write_text(good_draft)
+        (rd / "result.json").write_text(json.dumps({"status": "ok", "landed": {"sink": "chat-mcp post_draft", "drafts": {"p1": "D1", "p2": "D2"},
+                                                     "replaced_existing": {"p2": "owner text"}}}))
+        r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), check=False)
+        out = r.stdout + r.stderr
+        assert r.returncode != 0 and "landed.replaced_existing" in out and "landed.compose_box is missing" in out, f"check-run passed a landing that replaced the owner's text:\n{out}"
+        (rd / "result.json").write_text(json.dumps({"status": "ok", "landed": {"sink": "chat-mcp post_draft", "drafts": {"p1": "D1", "p2": "D2"},
+                                                     "compose_box": {"p1": {"state": "empty"}, "p2": {"state": "kept", "kept": "can you share the doc", "draft": "D2"}}}}))
+        r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), check=False)
+        out = r.stdout + r.stderr
+        assert r.returncode != 0 and "compose box kept: can you share the doc" in out, f"check-run passed a kept box with no Known Gaps line:\n{out}"
+        (rd / "draft.md").write_text(good_draft + "\n**Known Gaps**\n\n- compose box kept: can you share the doc\n")
+        r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), check=False)
+        assert r.returncode == 0, f"check-run still unmet on a recorded and echoed compose box:\n{r.stdout}{r.stderr}"
+        (rd / "result.json").write_text(json.dumps({"status": "ok", "landed": "budget-weekly.md"}))
+        r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), check=False)
+        assert r.returncode == 0, f"check-run checked the compose box on a dry-run landing:\n{r.stdout}{r.stderr}"
+        wf["sink"]["connector"] = "docs.write"; wf_path.write_text(json.dumps(wf, indent=2))
+        (rd / "result.json").write_text(json.dumps({"status": "ok", "landed": {"sink": "x", "replaced_existing": {"p": "t"}}}))
+        r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), check=False)
+        assert r.returncode == 0, f"check-run checked the compose box on a connector with no guard:\n{r.stdout}{r.stderr}"
+        wf["sink"] = old_sink; wf_path.write_text(json.dumps(wf, indent=2))
+        (rd / "draft.md").write_text(good_draft)
+        print("compose-box   ok")
+
         # new-workflow: the seven intake questions of ADR 0006, in that order, with defaults from the nearest workflow,
         # write the five files plus a dry run, pass `check` inside the instance, never overwrite, and refuse a bad regex
         vm = __import__("types").ModuleType("vstack_mod"); vm.__file__ = str(VSTACK)
