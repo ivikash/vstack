@@ -62,6 +62,12 @@ def main():
         assert "${instance}" not in prompt, "${instance} left unexpanded in the prompt"
         print("gather-steps  ok")
 
+        # cache-clock: a run that reused the cache never refreshes last-evidence.json (ADR 0025)
+        diff_stage = prompt[prompt.index("## 2. DIFF"):prompt.index("## 3. WRITE")]
+        assert "only when this run fetched fresh evidence, copy" in diff_stage, "DIFF copies the cache on every run"
+        assert "leaves\nlast-evidence.json untouched (content and mtime)" in diff_stage, "DIFF does not tell a reusing run to leave the cache alone"
+        print("cache-clock   ok")
+
         # no-schedule: kirocrew harness with --no-publish must not call the host CLI
         r = sh("run", str(wf_path), "--harness", "kirocrew", "--no-publish", *common)
         run_dirs = sorted((runs / wf["id"]).glob("kirocrew-*"))

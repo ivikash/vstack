@@ -481,7 +481,10 @@ Write the gathered evidence as JSON to: {run_dir}/evidence.json
 ## 2. DIFF
 Read {cache_path}/last-evidence.json if it exists and list, in {run_dir}/diff.md, what changed
 since the last run (new items, changed dates or statuses, removed items). If the file does not
-exist write "first run" to diff.md. Then copy evidence.json to {cache_path}/last-evidence.json.
+exist write "first run" to diff.md. Then, only when this run fetched fresh evidence, copy
+evidence.json to {cache_path}/last-evidence.json. A run that reused the cache leaves
+last-evidence.json untouched (content and mtime): the cache clock measures the last real gather,
+never the last run.
 
 ## 3. WRITE
 Read these files first, in this order, and apply every rule in them:

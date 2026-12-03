@@ -28,3 +28,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0022](0022-reflect-canonicalises-the-read-back-before-the-diff.md) | Reflect canonicalises the read-back before the diff: reader lines and reader escapes are not edits | accepted |
 | [0023](0023-a-workflow-runs-its-own-counting-script-inside-the-contract.md) | A workflow runs its own counting script inside the contract: draft_contract.checks | accepted |
 | [0024](0024-a-compose-box-write-reads-the-box-first-and-never-replaces-the-owners-text.md) | A compose-box write reads the box first and never replaces the owner's text | accepted |
+| [0025](0025-a-reusing-run-never-refreshes-the-gather-cache.md) | A reusing run never refreshes the gather cache: the cache clock measures the last real gather | accepted |
