@@ -74,9 +74,9 @@ Round 4 shape rules (the owner's example document, decisions D56 to D70):
                         naming the story's own project. The quarter label is not a date, date-format
                         allows it (D52)
     no-trait-words      no word from the house no-superlatives banlist or trait words and no claim
-                        phrase from that line in Why now or a story paragraph. The list is read from
-                        skills/leadership-writing/house-rules.md at run time (PROMO_LINT_HOUSE_RULES
-                        overrides the path), nothing here holds a copy. Quote lines, the Feedback
+                        phrase in Why now or a story paragraph. The list is TRAIT_BANLIST, TRAIT_WORDS
+                        and TRAIT_CLAIM_PHRASES in this file (PROMO_LINT_HOUSE_RULES names a file to
+                        read the `- **no-superlatives**` line from instead). Quote lines, the Feedback
                         section and the D24 altitude form `A strong <level> would have` are exempt
     scope-current-level `## Scope of Role` has three paragraphs, the middle one names the current
                         title and the last the proposed title (header lines)
@@ -259,25 +259,34 @@ PRONOUNS = ("she", "he", "they")
 HEADLINE_IDENTIFIER = re.compile(r"\b(CR|MCM|PR|review|ticket|issue)[- #]?\d{2,}\b|\]\(https?://[^)]*/(reviews?|tickets?|mcms?|issues?|pull)/\d+", re.I)   # headline-no-identifier, D87
 
 
+# no-trait-words data. Until 12/06/2026 the list lived in skills/leadership-writing/house-rules.md and
+# was parsed at run time (D63, D71). The pre-registered ablation of that date deleted the file (ADR
+# 0031): no replicate opened it, and the lint failed in every condition that lacked it. The list is
+# code now, with PROMO_LINT_HOUSE_RULES kept as an override that reads the same `- **no-superlatives**`
+# line from a file an instance may still hold.
+TRAIT_BANLIST = ('exceptional', 'outstanding', 'world-class', 'best', 'incredible', 'seamless', 'seamlessly', 'flawless', 'stellar', 'phenomenal', 'superb', 'top-notch')
+TRAIT_WORDS = ('deep', 'deeply', 'thorough', 'thoroughly', 'rigorous', 'robust', 'strong', 'strongly', 'consistent', 'consistently', 'unusually', 'impressive', 'reliable', 'rapidly', 'instrumental', 'genuine')
+TRAIT_CLAIM_PHRASES = ('demonstrates', 'demonstrated', 'demonstrating', 'demonstrated that the cache held', 'ability to', 'well beyond', 'beyond what is expected', 'was responsible for', 'owned quality')
+
+
 def house_rules_path():
     import os
-    env = os.environ.get("PROMO_LINT_HOUSE_RULES", "").strip()
-    if env:
-        return env
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "skills", "leadership-writing", "house-rules.md")
+    return os.environ.get("PROMO_LINT_HOUSE_RULES", "").strip() or None
 
 
 def trait_denylist(path=None):
-    """The no-superlatives banlist, trait words and quoted claim phrases, read from the house rule
-    line `- **no-superlatives**: ...` so the lint and the house rule cannot drift (D63, D71).
-    Returns (words, phrases, error). A missing or unparseable file is a lint failure, never a
+    """The no-superlatives banlist, trait words and quoted claim phrases. Built in (above), or read
+    from the `- **no-superlatives**: ...` line of the file PROMO_LINT_HOUSE_RULES names. Returns
+    (words, phrases, error). A named file that is missing or unparseable is a lint failure, never a
     silent pass."""
     path = path or house_rules_path()
+    if not path:
+        return list(TRAIT_BANLIST) + list(TRAIT_WORDS), list(TRAIT_CLAIM_PHRASES), None
     try:
         with open(path, encoding="utf-8") as fh:
             line = next((l for l in fh if l.startswith("- **no-superlatives**")), None)
     except OSError:
-        return [], [], f"house rules not readable at {path}, set PROMO_LINT_HOUSE_RULES"
+        return [], [], f"house rules not readable at {path} (PROMO_LINT_HOUSE_RULES)"
     if not line:
         return [], [], f"no `- **no-superlatives**` line in {path}"
     words = []

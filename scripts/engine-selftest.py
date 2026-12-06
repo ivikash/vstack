@@ -39,8 +39,14 @@ def main():
     try:
         inst = tmp / "inst"
         shutil.copytree(EXAMPLE, inst)
-        wf_path = next((inst / "workflows").glob("*.json"))
-        wf_path = [p for p in (inst / "workflows").glob("*.json") if not p.name.endswith(".sample.json")][0]
+        # the behaviours below mutate one workflow and assert on `check` over the whole copied instance, so the
+        # copy keeps program-update only. A second example workflow made this selftest fail in 5 of 6 ablation
+        # replicates on 12/06/2026 and three agents edited this file to get past it (second-workflow behaviour)
+        wf_path = inst / "workflows" / "program-update.json"
+        for p in (inst / "workflows").glob("*.json"):
+            if p.name not in ("program-update.json", "program-update.sample.json"):
+                p.unlink()
+        assert wf_path.exists(), "example/workflows/program-update.json is the selftest fixture"
         wf = json.load(open(wf_path))
         marker = tmp / "post-record-ran.txt"
         wf["gather"] = {"order": "generator first, then ledger", "step_0": "run `echo step-zero` before any source",
@@ -489,6 +495,38 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     dry = json.loads(r.stdout)
     assert len(dry["changes"]) == 1 and dry["changes"][0]["kind"] == "wording" and "\\*" not in dry["changes"][0]["after"] and "untrusted" not in dry["changes"][0]["after"], dry["changes"]
     print("reflect-readback ok")
+
+    # second-workflow: a second workflow beside program-update in the example instance must not break this
+    # selftest's fixture copy (12/06/2026 ablation: 5 of 6 replicates that added one saw `engine FAIL`)
+    tmp2 = pathlib.Path(tempfile.mkdtemp(prefix="vstack-selftest-2nd-"))
+    try:
+        inst2 = tmp2 / "inst"
+        shutil.copytree(EXAMPLE, inst2)
+        extra = json.load(open(EXAMPLE / "workflows" / "program-update.json"))
+        extra["id"] = "second-digest"
+        extra.setdefault("gate", {})["extra_checklists"] = []
+        (inst2 / "workflows" / "second-digest.json").write_text(json.dumps(extra, indent=2))
+        shutil.copy(EXAMPLE / "workflows" / "program-update.sample.json", inst2 / "workflows" / "second-digest.sample.json")
+        kept = sorted(p.name for p in (inst2 / "workflows").glob("*.json"))
+        assert "second-digest.json" in kept, kept
+        r = sh("check", "--instance", str(inst2), check=False)
+        assert r.returncode == 0 and "invariants: PASS" in r.stdout, f"a second example workflow fails check:\n{r.stdout}{r.stderr}"
+        # the selftest copy above drops every workflow but program-update, so the behaviours do not see it
+        copied = [p.name for p in (inst / "workflows").glob("*.json")]
+        assert set(copied) <= {"program-update.json", "program-update.sample.json"}, copied
+    finally:
+        shutil.rmtree(tmp2, ignore_errors=True)
+    print("second-workflow ok")
+
+    # harness-allow: the claude harness command carries Bash allow rules for the two engine commands the prompt
+    # orders (check-run, record), on this checkout's absolute path
+    vm2 = __import__("types").ModuleType("vstack_mod2"); vm2.__file__ = str(VSTACK)
+    exec(compile(VSTACK.read_text(), str(VSTACK), "exec"), vm2.__dict__)
+    pf = tmp / "p.md"; pf.write_text("x")
+    cmd, _ = vm2.harness_cmd("claude", pf, tmp)
+    assert f"Bash({VSTACK.resolve()} check-run:*)" in cmd and f"Bash({VSTACK.resolve()} record:*)" in cmd, cmd
+    assert cmd.count("--allowedTools") == 1 and "Bash(cat:*)" in cmd, cmd
+    print("harness-allow ok")
 
 
 if __name__ == "__main__":
