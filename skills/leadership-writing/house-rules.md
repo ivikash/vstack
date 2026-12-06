@@ -36,11 +36,10 @@ mapped to the rule or countable check that enforces it. A reader who knows the p
 
 ## Mechanical rules (a violation is a blocker)
 
-- **no-em-dash**: No em-dash characters (—) anywhere. Use commas, periods, parentheses, or a spaced hyphen " - ".
-- **no-semicolons**: No semicolons anywhere. Split the clauses into two sentences, or join them with a comma and a conjunction. When a semicolon separates items in a list, rewrite the list as a bulleted list or shorten the items so commas suffice.
-- **correct-grammar**: Fix grammar, spelling, punctuation, subject-verb agreement, verb tense, and article errors. This is mechanical correctness only, and it never changes a fact, number, name, or claim. Write complete sentences with a subject and a verb, keep modifiers next to what they modify, and keep parallel structure across items in a list. When a typo makes a fact ambiguous, keep the passage silent on it or label it "(unverified)" rather than guessing the intended value.
-- **define-acronyms**: Expand a non-obvious acronym or codename on first use, only when the expansion is present in or derivable from the input. Do not guess an expansion.
-- **date-format**: Dates in body text are written MM/DD/YYYY. Never YYYY-MM-DD in prose, a table cell or a heading. URLs, link targets and frontmatter keep whatever form the system needs. Month names ("March 2026") and quarters are not dates in this sense and stay as they are.
+Three are counted by code and not explained here: **no-em-dash** and **no-semicolons** (`scripts/style-check.py` `em-dash` and `semicolon`, `scripts/promo-lint.py` `no-em-dash` and `no-semicolons`) and **date-format**, body dates MM/DD/YYYY (`style-check.py` `iso-date` and `date-without-year`, `promo-lint.py` `date-format`). A month name or a quarter is not a date.
+
+- **correct-grammar**: Fix grammar, spelling, punctuation, agreement, tense and article errors without changing a fact, number, name or claim. When a typo makes a fact ambiguous, keep the passage silent on it or label it "(unverified)" rather than guessing.
+- **define-acronyms**: Expand a non-obvious acronym or codename on first use only when the expansion is in or derivable from the input, never guessed (`style-check.py` `acronym-unexpanded` counts the ones with no expansion and no glossary row).
 
 ## Voice rules (a violation weakens the writing)
 

@@ -68,6 +68,8 @@ Round 4 shape rules (the owner's example document, decisions D56 to D70):
                         sentence that carries a number and its baseline. Replaces why-now-wins
     why-now-opener      the first Why now sentence carries a month count, and neither a review count
                         nor a trait word
+    why-now-rollup      the last Why now sentence carries at least two numbers (the roll-up in counts),
+                        a closing sentence in words fails (agent-text audit 12/06/2026, was a gate-only rule)
     story-lead          a story's first paragraph opens with a bold `**Qn YYYY, <Project>:**` lead
                         naming the story's own project. The quarter label is not a date, date-format
                         allows it (D52)
@@ -963,7 +965,10 @@ def lint(text, impact=None, dates=None, held=None):
                 length_fails.append((n - CAP_WHY_NOW, f"why-now-length Why now: {n} words, cap {CAP_WHY_NOW}"))
             lint_why_now_shape(body, fail, trait_check)
             prose = " ".join(l.strip() for l in body if l.strip() and not HEADING.match(l)).replace("**", "")
-            for k, s in enumerate(sentences(prose)):
+            why_now_sentences = sentences(prose)
+            if why_now_sentences and len(re.findall(r"\d+", why_now_sentences[-1])) < 2:
+                fail("why-now-rollup", "Why now", f"the closing sentence rolls up in counts (projects, services, teams, regions, months), at least two numbers, never a pattern in words (SKILL.md Why now step 5): `{excerpt(why_now_sentences[-1])}`")
+            for k, s in enumerate(why_now_sentences):
                 if k == 0:
                     if not MONTHS.search(s):
                         fail("why-now-opener", "Why now", f"first sentence carries no month count, open with the months in level and the prior roles (D57): `{excerpt(s)}`")

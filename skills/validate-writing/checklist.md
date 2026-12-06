@@ -297,10 +297,7 @@ A story's four prose paragraphs carry no labels (owner decision D28), so "situat
   checks the one-paragraph shape, this rule reads the sentences. Prints: `why-now-no-list ->
   "<sentence>" names <n> projects (or: names "<project>", which has no story) -> split it, or move
   the project to the Appendix`.
-- **why-now-rollup** (major): the closing Why now sentence rolls up in at least two counts
-  (projects, services, teams, regions, months) and carries no word from the house no-superlatives
-  line. Prints: `why-now-rollup -> "<sentence>" has <n> counts (or: carries "<trait word>") ->
-  close on counts, not on a pattern word`.
+- **why-now-rollup**: now a `scripts/promo-lint.py` rule (12/06/2026), the trait word by `no-trait-words`. Nothing to judge here.
 - **show-not-tell** (major): the judgement twin of the lint's `no-trait-words`: a paraphrased tell
   the denylist misses ("went the extra mile", "raised the bar", "a safe pair of hands") in Why now
   or a story paragraph, or a sentence that asserts a trait the surrounding sentences do not show.

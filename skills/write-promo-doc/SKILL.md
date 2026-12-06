@@ -51,14 +51,11 @@ file, never from the chat.
 
 ## Output discipline (read first)
 
-- Return ONLY the finished promotion document. The FIRST line of your output is the document
-  header, the LAST line is `Sources used: ... Sources unavailable: ...` (no semicolon). No preamble,
-  no "Here is", no notes about your tools, evidence or process anywhere in the output.
-- Before returning, scan your output and DELETE any sentence that talks about writing the
-  document rather than being the document. A leaked process sentence is a release blocker: the
-  lint rule `no-process-leak` fails the body on "earlier draft", "evidence pull", "reviewer of
-  the", "readiness row", "in the order <x>, then", "told once below" and "working copy". The run
-  brief, the frontmatter and the Sources line are exempt, nothing else is.
+- Return ONLY the finished promotion document: the FIRST line is the document header, the LAST line
+  is `Sources used: ... Sources unavailable: ...`. No preamble and no sentence about your tools,
+  evidence or process (the lint's `no-process-leak` fails the body on the known leak phrases, the run
+  brief, the frontmatter and the Sources line are exempt).
+
 
 ## Step 1: readiness assessment (before any prose)
 
@@ -76,11 +73,8 @@ Not met, Gap. End it with one verdict line:
 
 ## Writing rules (MUST follow, scan output before returning)
 
-Read [leadership-writing/house-rules.md](../leadership-writing/house-rules.md) and apply EVERY rule in it:
-no-em-dash, no-semicolons, correct-grammar, define-acronyms, date-format, active-voice, zombie-test, show-dont-tell,
-quantify-impact (relative figure first, absolutes in round brackets), plain-headings, write-for-reader, logical-progression, no-superlatives, no-hedging (with its
-banlist), story-not-bullets, honest-and-data-driven, and no-assumptions. That file is the single
-source of truth for the voice. Write in the voice of an experienced engineering manager.
+Read [leadership-writing/house-rules.md](../leadership-writing/house-rules.md) and apply every rule in it.
+Write in the voice of an experienced engineering manager.
 
 Promo-doc-specific rules (genre requirements, not general voice):
 
@@ -107,15 +101,11 @@ Promo-doc-specific rules (genre requirements, not general voice):
 - `(TO BE CONFIRMED)` at the end of the sentence: the data exists but the number or its source
   is unconfirmed.
 
-No other form. No square brackets, no `TODO` code spans, no `TBD`, no `(unverified)` in this
-genre. Resolve every marker you can before the section is called final, and leave the rest
-visible: a marker is a fact about the evidence, not a flaw in the writing.
+Resolve every marker you can before the section is called final, and leave the rest visible: a
+marker is a fact about the evidence, not a flaw in the writing. The clause after `TO BE COLLECTED:`
+names the artifact, never the reason it is missing (the reason lives in the impact-data stage
+document, D75). The lint's `marker-form` and `marker-direction` fail every other spelling and placement.
 
-The marker is the last token of its sentence. Nothing follows it but the full stop, and the clause
-after `TO BE COLLECTED:` names the artifact (`the adoption metric`, `quote from the on-call lead`),
-never the reason it is missing. The reason, who was asked and what was searched live in the
-impact-data stage document (D75). The lint fails a marker followed by a clause and a collect-marker
-that explains.
 
 ## The impact-data stage document (marker-propagation, rollup-counts-held)
 
@@ -163,31 +153,21 @@ reads the rows the lint's matcher skips. Conventions the lint relies on:
 
 ## Scope of Role is about the team and the level (scope-no-candidate)
 
-`## Scope of Role` describes the team (what it owns, its scale) and what the PROPOSED level is
-expected to be on this team. It never describes the candidate: no name, no alias, no hire or join
-date, no "joined" or "hired", no prior team. Those facts live in the header block and in the
-stories. The text is the two paragraphs the scope file holds for the level pair, copied, not
-rewritten per candidate. The lint's `scope-no-candidate` fails the section on the candidate's name
-(from the title and the Employee Name line, plus the alias the instance sets through
-`PROMO_LINT_CANDIDATE_ALIAS`), a hire or join word, or a prior-team sentence.
+`## Scope of Role` is the two paragraphs the scope file holds for the level pair, copied, not
+rewritten per candidate: the team and what the proposed level is expected to be on it. The lint's
+`scope-no-candidate` fails a candidate name, alias, hire or join word or prior-team sentence there.
+
 
 ## Candidate facts (candidate-facts, tenure-months)
 
 The `candidate-facts` block in the per-candidate decisions file is an owner input: the prior roles
-with their months, the date the current level started, the months in level, and the pronoun the
-document uses for the candidate (the instance workflow passes it to the lint as
-`PROMO_LINT_CANDIDATE_PRONOUN`, without it the lint takes the commonest of she, he, they in the
-stories). A fact the block
-does not hold prints as a TODO row for the owner in the run brief and as `(TO BE CONFIRMED)` at the
-end of the sentence that needs it. It is never inferred from a people-directory page or a hire
-date, and never invented. Two consequences:
+with their months, the date the current level started, the months in level, and the candidate's
+pronoun. A fact the block does not hold prints as a TODO row for the owner in the run brief and as
+`(TO BE CONFIRMED)` at the end of the sentence that needs it. It is never inferred from a
+people-directory page or a hire date, and never invented. The review-count window and any
+"in N months as a <title>" clause run from the date the current level started, not from the hire
+date. The lint's `tenure-months` fails a day count in the header or in Why now.
 
-- The review-count window and any "in N months as a <title>" clause run from the date the
-  current level started, not from the hire date. A candidate hired at one level and promoted
-  since has a shorter window than their tenure on the team.
-- Tenure prints in months, never in days. The header's `Time in Current Level` is a month count,
-  and so is every tenure figure in Why now. The lint's `tenure-months` fails a day count in either
-  place.
 
 ## The owner ranks the stories (owner-ranked-stories)
 
@@ -219,49 +199,23 @@ sub-heading, no link, no criterion in brackets and no marker. Procedure:
 
 A project with no story is not named in Why now, it goes to the Appendix (D14). No sentence names
 more than three projects. The candidate is the grammatical subject of every sentence. The lint's
-`why-now-one-paragraph` fails a second paragraph, a bullet, a sub-heading, a link, a bracketed
-criterion, a bold span over six words with no digit, and a bold project name with no numbered
-sentence. `why-now-opener` fails a first sentence with no month count, with a review count or with
-a trait word. The gate's `why-now-no-list` and `why-now-rollup` read the rest.
+`why-now-one-paragraph`, `why-now-opener` and `why-now-rollup` fail the shapes above, the gate's
+`why-now-no-list` reads the rest.
 
 ## Show, don't tell (no-trait-words, obstacle-first, figure-has-verb, reuse-named, candidate-subject-share)
 
-The house rule `show-dont-tell` lists the seven techniques, the house rule `no-superlatives` holds
-the denylist of trait words and claim phrases, and the lint's `no-trait-words` reads that list from
-`house-rules.md` at run time, so there is one list. In a story:
+The house rules `show-dont-tell` and `no-superlatives` carry the seven techniques and the one
+denylist. The lint's `story-lead`, `obstacle-first`, `candidate-subject-share`, `no-trait-words`,
+`figure-has-verb` and `reuse-named` read them, so nothing is repeated here. The D24 altitude form
+"A strong <level> would have" is the one exemption from the denylist.
 
-- Open the situation paragraph with the bold lead `**Qn YYYY, <Project>:**` (lint `story-lead`),
-  then the obstacle in concrete nouns before the candidate's first verb: what did not exist, who
-  else owned the code. The lint's `obstacle-first` warns when no absence construction precedes
-  the candidate's first sentence.
-- Open action sentences on the candidate's name or pronoun and a verb. The lint's
-  `candidate-subject-share` warns when fewer than 60 percent of action sentences do, quoting the
-  rest.
-- Name the technique per component instead of an adjective about depth. Never deep, thorough,
-  rigorous, robust, strong, consistent, impressive, instrumental, "ability to", "well beyond",
-  "was responsible for", "owned quality", or demonstrat- followed by a trait. The lint fails each
-  one, quoting the sentence. The D24 altitude form "A strong <level> would have" is the one
-  exemption.
-- Put each result figure in the sentence with the verb that produced it (`figure-has-verb`
-  warns on a numbered sentence with no verb) and end the result paragraph on who uses the work now,
-  a named team or builder, or on the exact sentence "No reuse by others is on record."
-  (`reuse-named` warns otherwise, "stakeholders" is not a name).
 
 ## Relative first, dates MM/DD/YYYY, no markers in Why now (relative-first, date-format, why-now-no-markers)
 
-Where a Headline or a Why now sentence carries both a relative figure (a percentage, an x-factor,
-"N times") and the absolute numbers, the relative comes first and the absolutes follow in round
-brackets: "cut credential-fetch failures by 99.7% (from 4,200 a day to 11 a day)". The house rule
-`quantify-impact` carries the same line for every genre, the lint's `relative-first` fails the
-other order and absolutes left outside the brackets.
+House rules `quantify-impact` and `date-format` apply unchanged. The lint's `relative-first`,
+`date-format` and `why-now-no-markers` fail absolutes before the relative figure, a year-first date
+in body text and a marker in Why now. A quarter label (`Q3 2026`) in a story lead is not a date (D62).
 
-Dates in body text are MM/DD/YYYY (house rule `date-format`). A YYYY-MM-DD anywhere outside a URL,
-a link target or the frontmatter fails the lint's `date-format`. A quarter label (`Q3 2026`) in a
-story lead is not a date and passes (D52 amended by D62).
-
-Why now carries no marker. A figure the evidence does not hold is left out of Why now and told in
-its story with `(TO BE CONFIRMED)` or `(TO BE COLLECTED: <what>)`. The lint's `why-now-no-markers`
-fails a Why now sentence with either marker.
 
 ## Verifying supplied evidence
 
@@ -470,37 +424,14 @@ Return only the finished promotion document in markdown.
 
 ## Red flags (this genre)
 
-Stop and re-read the rule when you see yourself producing any of these, on top of the shared list:
+Stop and re-read the rule when you see yourself producing any of these, on top of the shared list.
+Every countable shape is a `scripts/promo-lint.py` rule and is not listed here.
 
-- a story that opens with what the candidate did instead of the Situation
-- a Headline with no number, or a number with nothing it is compared against
-- a reason not to promote with no named, dated example
 - a story filed under a criterion its Situation does not carry the marker for
 - a Reasons Not To Promote section that only restates strengths, or lists an aspiration as a gap
-- a claim with no code review, document or ticket linked beside it
 - a peer quote that is not verbatim from the evidence
 - a Why now ordered by time, or by anything other than the owner's `story-ranking` table
-- a Why now of more than one paragraph, a bold sentence standing alone as a win, a criterion in
-  brackets, a review count in the first sentence, or a closing sentence that names a pattern in
-  trait words instead of counts
-- a story whose first paragraph does not open `**Qn YYYY, <Project>:**`, or a printed
-  `Ownership:` sentence
-- deep, thorough, rigorous, robust, strong, consistent, impressive, "ability to", "was responsible
-  for", or demonstrat- plus a trait anywhere in your own prose
-- a result paragraph that ends on "stakeholders" or on nothing about who uses the work now
-- shared work written as a subtraction ("under X's design") in a story instead of a credit by
-  function in the same sentence
-- a Why now sentence carrying `(TO BE CONFIRMED)` or `(TO BE COLLECTED ...)`
-- a Scope of Role that names the candidate, their hire date or their previous team
-- a tenure in days, or a review window counted from the hire date instead of the level start
-- a sentence that gives the absolute numbers first and the percentage after them
-- a date written year first in body text
-- a square bracket or `TODO` where a round-bracket marker belongs
-- a promotion document written with no readiness verdict, or against a `Not ready` verdict
-- a sentence about the writing (an earlier draft, the evidence pull, what is told once below)
-- a task-tracker created or due date standing in for a completion date
-- the same code review id in two stories' action paragraphs
 - a link you could not fetch in a sentence without `(TO BE CONFIRMED)`, or `(TO BE CONFIRMED)` on a
   sentence that names no artifact (that is `(TO BE COLLECTED: <artifact>)`)
-- a heading with leverage, play, strategic, proactive, cultivating, synergy, holistic or paradigm
-- an 8-word run copied from a provider's or reviewer's text outside a quote line
+- a task-tracker created or due date standing in for a completion date
+- a project written as the candidate's with no ownership audit row behind the verb

@@ -312,8 +312,8 @@ Draft at .../prism-update.md. Reader action: nothing (dry run, not posted).
 
 ## The skills
 
-All under `skills/`, one directory each, linked into every harness. The writers never fetch and
-never publish: they turn evidence into a document and nothing else.
+All under `skills/`, one directory each, linked into every harness (`vstack check` invariant 1 keeps
+fetching out of the writers, the sink is the only publisher).
 
 | Skill | Use when | Reads |
 |---|---|---|
@@ -321,47 +321,22 @@ never publish: they turn evidence into a document and nothing else.
 | `write-talent-card` | a per-person talent-review card: rating rationale and key deliverables sections | `template.md` |
 | `write-work-summary` | a structured work summary: timeline, task, challenges, action, result, artifacts | `template.md` |
 | `write-promo-doc` | a narrative promotion document against a level rubric, with a real Reasons Not To Promote section | `template.md`, `rubric-TEMPLATE.md` |
-| `validate-writing` | the gate. `gate` mode returns pass or fail with every failure quoted and a fix; `evaluate` mode returns a scored report. Never rewrites | `checklist.md` |
-| `rewrite` | tighten supplied prose to the house rules, every fact and link preserved, nothing added | |
-| `rewrite-and-validate` | the same, then loop through the gate until it passes, at least two passes | |
+| `validate-writing` | the gate: `gate` mode is pass or fail with each failure quoted, `evaluate` mode is a scored report | `checklist.md` |
+| `rewrite` | tighten supplied prose to the house rules, facts and links preserved | |
+| `rewrite-and-validate` | the same, then the gate loop (`check.sh loop` pins the pass counts) | |
 | `score-gate` | run any draft through the gate in a fixed loop and return the final draft plus a one-line result | |
-| `gather-evidence` | the gather stage: cache-first, by connector, one `evidence.json`, never prose | |
-| `leadership-writing` | not invoked. Holds `house-rules.md` (the voice: 17 rules, 4 of them mechanical blockers), `glossary.md` (neutral defaults) and `rationalizations.md` (12 excuses with their rebuttals, 7 red flags). Every writer and the critic read all three first | |
-
-The voice in one paragraph: lead with the point and the fact behind it, active voice, no
-superlatives, no hedging, no em-dashes or semicolons, every claim tied to an artifact in the
-evidence, every missing fact labelled `(unverified)` or listed under Known Gaps, never invented.
+| `gather-evidence` | the gather stage: cache-first, by connector, one `evidence.json` | |
+| `leadership-writing` | not invoked. Holds `house-rules.md` (the voice: 17 rules, 4 of them mechanical blockers), `glossary.md` (neutral defaults) and `rationalizations.md` (12 excuses with their rebuttals, 7 red flags), read by every writer and the critic | |
 
 ## Check: the rules, and what enforces them
 
-A rule nothing enforces is a wish. [docs/RULES.md](docs/RULES.md) pairs every rule with its check.
-The checks, in the order they run:
-
-| `scripts/check.sh` group | Fails when |
-|---|---|
-| identity | a commit here is not by the personal e-mail, or `git config user.email` is wrong |
-| no-org | any public file carries a company term, internal host, ticket, chat, doc or account id |
-| schemas | a JSON file does not parse, or the example instance breaks an invariant |
-| frontmatter | a skill's `name` is not its directory name in lowercase-hyphen, or a description is empty or over 1024 characters |
-| loop | a writer skill lacks the gate loop (min 2, max 5, reads house-rules) |
-| glossary | a skill references a glossary key that is not defined |
-| triggers | a skill's description does not win its own prompts in `evals/triggers.json` (36 cases, no model) |
-| rules | `docs/RULES.md` names a check or subcommand that does not exist |
-| instance | with `VSTACK_INSTANCE` set: the instance is inside this checkout, is a remote of it, or has a public remote |
-
-And `vstack check` over an instance:
-
-1. Writers and gates never fetch: a writer receives `evidence.json` and nothing else.
-2. Every writer has exactly one gate before its sink, `min_passes` at least 2.
-3. Every sink records: a workflow with no ledger fields fails.
-4. The privacy cut: a private workflow names a private workspace, and its ledger fields may not
-   carry rating, candidate, promo, salary or feedback text.
-5. Every workflow has a `dry_run_path`, so it can run with no side effects.
-6. A writer reads at least two sources, more when `coverage` says so.
-7. Every source is a connector name, never a tool name.
-
-And after every run, the **contract**: `evidence.json` with sources and hash, `diff.md`, `draft.md`
-with its `Sources:` line, `gate.md` with enough passes, a three-line `brief.md`, `result.json`.
+A rule nothing enforces is a wish. The header of `scripts/check.sh` lists every check group and what
+it fails on, `vstack check` prints the invariant an instance broke, and the contract after every run
+(`vstack check-run <dir>`) names the artifact that is missing or malformed. The few rules a model can
+still ignore without anything failing are the table in [docs/RULES.md](docs/RULES.md).
+`tools/agent_text_inventory.py` inventories every sentence of instruction in this repository and
+classifies it (restates code, enforceable, judgment); `check.sh agent-text` keeps this file and
+RULES.md to the judgment claims.
 
 ## Commands
 
@@ -398,12 +373,13 @@ skills/                  one canonical copy of every skill
 harness/README.md        the four harnesses: exact command, skills dir, what a run leaves behind
 example/                 a complete instance for a made-up company: README, connectors.json, glossary.md, mcp-servers.json, workflows/ with sample evidence, vstack.lock
 evals/                   triggers.json, fixtures/ (synthetic evidence packs the skill evals read), results/
-scripts/check.sh         the ten check groups
+scripts/check.sh         the check groups, each one described in its header
 scripts/trigger-eval.py  the routing eval
 scripts/vault-selftest.py the vault mirror behaviours (group `vault`)
 docs/vault.sample.json   the vault mirror config, every field explained
 docs/ARCHITECTURE.md     why two repos, the layers, the run, the derived map, the scales
-docs/RULES.md            every rule and its enforcer
+docs/RULES.md            the rules nothing enforces yet
+tools/agent_text_inventory.py  the agent-facing text inventory and its check (group `agent-text`)
 ```
 
 ## Troubleshooting

@@ -18,6 +18,9 @@
 #               title is its H1, and the renderer is idempotent and never cuts a title (selftest)
 #   instance    the instance pointed at by VSTACK_INSTANCE (if set) is NOT inside this repo and is
 #               NOT a remote of it, so private files cannot be committed here by mistake
+#   agent-text  tools/agent_text_inventory.py: the root instruction files (README agent sections, docs/RULES.md) hold
+#               only reviewed one-sentence judgment claims, every deleted or converted claim in
+#               tools/agent-text/decisions.csv stays gone, and the extractor passes its selftest
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail=0
@@ -116,6 +119,15 @@ rd=$(mktemp -d); cp evals/fixtures/promo-doc-good.md "$rd/doc.md"; sed 's/^Readi
 grep -q 'warning readiness-first' "$rd/out" || { say promo-lint "FAIL: the declared draft mode prints no readiness warning"; fail=1; }
 cp evals/fixtures/promo-doc-good.readiness.md "$rd/doc.readiness.md"
 { python3 scripts/promo-lint.py "$rd/doc.md" >"$rd/out3" 2>&1 || true; }; grep -q '^readiness-banner' "$rd/out3" || { say promo-lint "FAIL: a Not ready banner over a Ready verdict does not fail readiness-banner"; fail=1; }
+# why-now-rollup: the green fixture's closing Why now sentence replaced by one in words fails, the fixture itself passes
+python3 - "$rd" <<'PY'
+import re, sys, pathlib
+src = pathlib.Path("evals/fixtures/promo-doc-good.md").read_text()
+out = re.sub(r"Across 6 projects she shipped in 2 teams' codebases and 4 services in 26 months\.", "Across these projects she showed she can ship in other teams' codebases.", src)
+assert out != src, "fixture closing sentence not found"
+pathlib.Path(sys.argv[1], "rollup.md").write_text(out)
+PY
+{ python3 scripts/promo-lint.py "$rd/rollup.md" >"$rd/out4" 2>&1 || true; }; grep -q '^why-now-rollup' "$rd/out4" || { say promo-lint "FAIL: a Why now closing sentence with no counts does not fail why-now-rollup"; fail=1; }
 rm -rf "$rd"
 # the red fixture must fail (exit 1, every lint-side class named in evals/results), the green must pass
 # both run with their stage documents (round 4c): --impact-data turns on marker-propagation, --dates
@@ -180,5 +192,12 @@ if [ -n "${VSTACK_INSTANCE:-}" ]; then
   [ $fail -eq 0 ] && say instance "ok ($inst is outside this repo and has no public remote)"
 else
   say instance "skipped (VSTACK_INSTANCE not set)"
+fi
+
+# agent-text -----------------------------------------------------------------------------------
+if python3 tools/agent_text_inventory.py selftest >/dev/null 2>&1 && out=$(python3 tools/agent_text_inventory.py check 2>&1); then
+  say agent-text "ok ($(echo "$out" | tail -1 | sed 's/^agent-text ok (//; s/)$//'))"
+else
+  say agent-text "FAIL:"; python3 tools/agent_text_inventory.py selftest 2>&1 | tail -3; python3 tools/agent_text_inventory.py check 2>&1 | head -8; fail=1
 fi
 exit $fail
