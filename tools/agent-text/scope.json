@@ -1,14 +1,10 @@
 {
-  "note": "Every file an agent reads as instruction before acting. role instruction: its claims are classified. role record: kept by owner ruling, counted in bytes only (decision logs, ADRs, glossaries, recorded reviews). role generated: rendered from code, counted only.",
+  "note": "Every file an agent reads as instruction before acting. role instruction: its claims are classified. role record: kept by owner ruling, counted in bytes only (decision logs, ADRs, glossaries, recorded reviews). role generated: rendered from code, counted only. root_files: the README sections and docs/RULES.md that held agent-facing rules were deleted by the 12/06/2026 ablation (ADR 0031), so no root instruction section remains; a section added back here is checked for unreviewed claims.",
   "root_files": [
     {
       "file": "README.md",
-      "sections": [
-        "## The skills",
-        "## Check: the rules, and what enforces them"
-      ]
-    },
-    "docs/RULES.md"
+      "sections": []
+    }
   ],
   "include": [
     {

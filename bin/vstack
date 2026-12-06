@@ -489,9 +489,9 @@ last-evidence.json untouched (content and mtime): the cache clock measures the l
 never the last run.
 
 ## 3. WRITE
-Read these files first, in this order, and apply every rule in them:
-- {skills_dir}/leadership-writing/house-rules.md
-- {skills_dir}/{writer_skill}/SKILL.md (and every file it tells you to read next to it)
+Read {skills_dir}/{writer_skill}/SKILL.md first (and every file it tells you to read next to it) and
+apply every rule in it. The countable style rules are code: scripts/style-check.py runs on the draft
+in the contract check below, and a promotion document also runs scripts/promo-lint.py.
 Glossary (your organisation's words; overrides the skill's defaults; use them verbatim):
 {org_profile}
 
@@ -501,7 +501,7 @@ items>; unavailable <connectors that were unmapped, skipped or empty>` (write `n
 A thin run must be visible to the reader, never papered over. Save it to {run_dir}/draft.md.
 
 ## 4. GATE (validation loop)
-Read {skills_dir}/{gate_skill}/SKILL.md and {skills_dir}/{gate_skill}/checklist.md.{extra_checklists}
+Read {skills_dir}/{gate_skill}/SKILL.md.{extra_checklists}
 Apply the gate to draft.md with doc type `{doc_type}`. Fix every quoted failure, re-run.
 Rules: minimum {min_passes} passes, maximum {max_passes} passes, stop when a pass has zero blockers
 and zero majors{coverage}. A fix may never invent a fact; an unfixable blocker goes under a closing
@@ -540,8 +540,7 @@ Reply with the single line: VSTACK_RESULT <status> passes=<N>
 SECOND_OPINION = """# Second opinion on a draft ({harness})
 
 You are an independent critic. You did not write this draft and you must not edit it.
-Read {skills_dir}/leadership-writing/house-rules.md, {skills_dir}/{gate_skill}/SKILL.md and
-{skills_dir}/{gate_skill}/checklist.md.{extra_checklists} Read {run_dir}/draft.md and {run_dir}/evidence.json.
+Read {skills_dir}/{gate_skill}/SKILL.md.{extra_checklists} Read {run_dir}/draft.md and {run_dir}/evidence.json.
 
 Run the gate in evaluate mode on draft.md with doc type `{doc_type}`, and additionally check
 every number, date, name and link in the draft against evidence.json.
@@ -946,11 +945,20 @@ def gather_preamble(g):
 
 
 # ----------------------------------------------------------------------------- harness
+def vstack_allow_rules(vstack_bin=None):
+    """The two engine commands the rendered prompt orders the agent to run (stage 4b `check-run`, stage 6
+    `record`), as Claude Code Bash allow rules on this checkout's absolute path. Without them every
+    task-1 dry run of the 12/06/2026 ablation ended with status `failed` although the contract was met,
+    because the agent could not run what the prompt told it to (scripts/engine-selftest.py harness-allow)."""
+    b = vstack_bin or str(Path(__file__).resolve())
+    return [f"Bash({b} check-run:*)", f"Bash({b} record:*)", f"Bash(python3 {b} check-run:*)", f"Bash(python3 {b} record:*)"]
+
+
 def harness_cmd(harness, prompt_file, run_dir, agent=None, model=None):
     p = str(prompt_file)
     if harness == "claude":
         cmd = ["claude", "-p", "--output-format", "text", "--permission-mode", "acceptEdits",
-               "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Bash(mkdir:*)", "Bash(cp:*)", "Bash(cat:*)"]
+               "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Bash(mkdir:*)", "Bash(cp:*)", "Bash(cat:*)"] + vstack_allow_rules()
         if model:
             cmd += ["--model", model]
         return cmd, open(prompt_file).read()
@@ -2306,7 +2314,7 @@ def new_workflow(args):
 # Per-event documents (one-pagers, talent cards, promo drafts: one Chorus doc per event, none in documents.json) are
 # listed live from their Chorus folders (`folders`) or named one by one (`docs` objects with a `subfolder`) and land at
 # `<vault>/<folder>/<subfolder>/<title>.md` (ADR 0028). The record hook mirrors the one a run just landed.
-# Config is <instance>/vault.json (docs/vault.sample.json). The engine writes files into the vault clone only; pushing
+# Config is <instance>/vault.json (written by `vstack vault init`, fields in vault_config below). The engine writes files into the vault clone only; pushing
 # the clone wherever it syncs is the instance's own batch, which runs `vstack vault sync` between its pull and push.
 VAULT_FILE = "vault.json"
 VAULT_DEFAULTS = {"enabled": True, "folder": "Documents", "docs": "all", "exclude": [], "adr_folder": "", "source": "docs", "doc_url": "",

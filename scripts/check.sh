@@ -5,10 +5,11 @@
 #   no-org      no company-specific term, internal host, ticket id, chat id, account id or e-mail domain
 #   schemas     every JSON file parses; the example instance passes `vstack check`
 #   frontmatter every SKILL.md has name + description
-#   loop        every writer skill carries the validation loop (gate, min 2, max 5, reads house-rules)
+#   loop        every writer loops: the prompt template carries the pass rules, vstack check refuses min_passes < 2
+#               or max_passes > 5 (live on a copy of the example instance), the contract refuses a short gate.md
 #   glossary    every glossary key a skill references is defined in leadership-writing/glossary.md
 #   triggers    every skill description wins its own prompts and loses the others (evals/triggers.json)
-#   rules       every row in docs/RULES.md names an enforcer that exists
+#   rules       every check.sh group and vstack subcommand named in README.md exists
 #   promo-lint  scripts/promo-lint.py fails the red promo-doc fixture and passes the green one
 #   engine      scripts/engine-selftest.py: record replaces by run id, gather steps render, ${instance} expands, kirocrew dry runs never schedule
 #   vault       scripts/vault-selftest.py: the vault mirror names files deterministically, writes nothing on a second run,
@@ -18,8 +19,8 @@
 #               title is its H1, and the renderer is idempotent and never cuts a title (selftest)
 #   instance    the instance pointed at by VSTACK_INSTANCE (if set) is NOT inside this repo and is
 #               NOT a remote of it, so private files cannot be committed here by mistake
-#   agent-text  tools/agent_text_inventory.py: the root instruction files (README agent sections, docs/RULES.md) hold
-#               only reviewed one-sentence judgment claims, every deleted or converted claim in
+#   agent-text  tools/agent_text_inventory.py: no root instruction section holds an unreviewed claim (the README agent
+#               sections and docs/RULES.md were deleted on 12/06/2026, ADR 0031), every deleted or converted claim in
 #               tools/agent-text/decisions.csv stays gone, and the extractor passes its selftest
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -78,35 +79,49 @@ out=$(python3 bin/vstack verify-skills --dirs skills --skills $(ls skills) 2>&1)
 [ $fail -eq 0 ] && say frontmatter "ok ($(ls skills/*/SKILL.md | wc -l | tr -d ' ') skills, spec-conformant names and descriptions, frontmatter parses)"
 
 # loop -----------------------------------------------------------------------------------------
-for s in write-talent-card write-work-summary write-promo-doc write-exec-update rewrite rewrite-and-validate; do
-  f="skills/$s/SKILL.md"
-  grep -q 'validate-writing' "$f" || { say loop "FAIL: $f never invokes validate-writing"; fail=1; }
-  grep -qiE 'minimum of two passes|at least two|minimum of TWO' "$f" || { say loop "FAIL: $f has no minimum-pass rule"; fail=1; }
-  grep -qiE 'maximum of five|maxRounds|cap(ped)? (the loop )?at five|five passes|at 5 total passes' "$f" || { say loop "FAIL: $f has no maximum-pass cap"; fail=1; }
-  grep -q 'house-rules' "$f" || { say loop "FAIL: $f never reads house-rules"; fail=1; }
-done
-[ $fail -eq 0 ] && say loop "ok (6 writer skills: gate, min 2, max 5, house-rules)"
+# every writer loops through the gate. Since the 12/06/2026 ablation (ADR 0031) the loop lives in the engine,
+# not in skill prose: the rendered prompt carries the pass rules, `vstack check` refuses a writer whose gate has
+# min_passes under 2 or max_passes over 5 (proven live on a copy of the example instance), and the contract
+# refuses a gate.md under min_passes.
+grep -q 'Rules: minimum {min_passes} passes, maximum {max_passes} passes' bin/vstack || { say loop "FAIL: the prompt template lost the gate pass rules"; fail=1; }
+grep -q 'gate.min_passes must be >= 2' bin/vstack || { say loop "FAIL: vstack check no longer refuses min_passes < 2"; fail=1; }
+grep -q 'must be between min_passes and 5' bin/vstack || { say loop "FAIL: vstack check no longer caps max_passes at 5"; fail=1; }
+grep -q 'passes, workflow requires' bin/vstack || { say loop "FAIL: the contract no longer refuses a gate.md under min_passes"; fail=1; }
+ld=$(mktemp -d); cp -r example "$ld/inst"
+python3 - "$ld/inst/workflows/program-update.json" <<'PY'
+import json, sys
+p = sys.argv[1]; w = json.load(open(p)); w["gate"]["min_passes"] = 1; json.dump(w, open(p, "w"))
+PY
+if python3 bin/vstack check --instance "$ld/inst" >/dev/null 2>&1; then say loop "FAIL: vstack check passed a writer gate with min_passes 1"; fail=1; fi
+python3 - "$ld/inst/workflows/program-update.json" <<'PY'
+import json, sys
+p = sys.argv[1]; w = json.load(open(p)); w["gate"]["min_passes"] = 2; w["gate"]["max_passes"] = 6; json.dump(w, open(p, "w"))
+PY
+if python3 bin/vstack check --instance "$ld/inst" >/dev/null 2>&1; then say loop "FAIL: vstack check passed a writer gate with max_passes 6"; fail=1; fi
+rm -rf "$ld"
+[ $fail -eq 0 ] && say loop "ok (gate loop in the prompt template, min 2 and max 5 refused by vstack check, gate.md passes in the contract)"
 
 # glossary -------------------------------------------------------------------------------------
-keys=$(grep -rhoE '`(principles|rating|levels|roles)\.[a-z_0-9]+`' skills --include=*.md | tr -d '`' | sort -u)
+keys=$(grep -rhoE '`(principles|rating|levels|roles)\.[a-z_0-9]+`' skills --include=*.md | tr -d '`' | sort -u || true)
 for k in $keys; do
   leaf=${k#*.}
   grep -q "^- \*\*${leaf}\*\*" skills/leadership-writing/glossary.md || { say glossary "FAIL: $k not defined in glossary.md"; fail=1; }
 done
-[ $fail -eq 0 ] && say glossary "ok ($(echo "$keys" | wc -l | tr -d ' ') glossary keys all defined)"
+[ $fail -eq 0 ] && say glossary "ok ($(echo "$keys" | grep -c . || true) glossary keys all defined)"
 
 # triggers -------------------------------------------------------------------------------------
 if out=$(python3 scripts/trigger-eval.py 2>&1); then say triggers "ok ($(echo "$out" | tail -1 | sed 's/trigger eval: //'))"; else say triggers "FAIL:"; echo "$out" | head -8; fail=1; fi
 
 # rules ----------------------------------------------------------------------------------------
-# every check.sh group and vstack subcommand named in docs/RULES.md exists in this repo
-for ref in $(grep -oE 'check\.sh [a-z-]+' docs/RULES.md | awk '{print $2}' | sort -u); do
-  grep -q "^# $ref " scripts/check.sh || { say rules "FAIL: docs/RULES.md names check.sh group '$ref' which does not exist"; fail=1; }
+# every check.sh group and vstack subcommand named in README.md exists in this repo (docs/RULES.md, the former
+# subject of this group, was deleted by the 12/06/2026 ablation, ADR 0031)
+for ref in $(grep -oE 'check\.sh [a-z-]+' README.md | awk '{print $2}' | sort -u); do
+  grep -q "^# $ref " scripts/check.sh || { say rules "FAIL: README.md names check.sh group '$ref' which does not exist"; fail=1; }
 done
-for sc in $(grep -oE '`vstack [a-z-]+' docs/RULES.md | awk '{print $2}' | sort -u); do
-  grep -q "add_parser(\"$sc\")" bin/vstack || { say rules "FAIL: docs/RULES.md names vstack subcommand '$sc' which does not exist"; fail=1; }
+for sc in $(grep -oE '`vstack [a-z-]+' README.md | awk '{print $2}' | sort -u); do
+  grep -q "add_parser(\"$sc\")" bin/vstack || { say rules "FAIL: README.md names vstack subcommand '$sc' which does not exist"; fail=1; }
 done
-[ $fail -eq 0 ] && say rules "ok ($(grep -c '^| ' docs/RULES.md) rows, every enforcer exists)"
+[ $fail -eq 0 ] && say rules "ok (every check.sh group and vstack subcommand README.md names exists)"
 
 # promo-lint -----------------------------------------------------------------------------------
 # readiness mode draft_with_readiness: the green fixture with a Not ready verdict fails readiness-first,
