@@ -30,3 +30,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0024](0024-a-compose-box-write-reads-the-box-first-and-never-replaces-the-owners-text.md) | A compose-box write reads the box first and never replaces the owner's text | accepted |
 | [0025](0025-a-reusing-run-never-refreshes-the-gather-cache.md) | A reusing run never refreshes the gather cache: the cache clock measures the last real gather | accepted |
 | [0026](0026-every-landed-document-and-every-adr-has-one-deterministic-copy-in-the-vault.md) | Every landed document and every ADR has one deterministic copy in the notes vault | accepted |
+| [0027](0027-the-vault-mirror-removes-its-own-orphans.md) | The vault mirror removes its own orphans | accepted |

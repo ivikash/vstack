@@ -2523,6 +2523,26 @@ def vault_plan(inst_dir, cfg):
     return [(f"{cfg['folder']}/{vault_filename(d['title'])}", d) for d in vault_docs(inst_dir, cfg)]
 
 
+def vault_prune(cfg, folder_rel, keep, pointer_prefix):
+    """Remove the mirror's own orphans in one vault folder (ADR 0027): a `.md` the plan no longer names, whose frontmatter
+    says `kind: ai-artifact` and whose `document:` pointer starts with `pointer_prefix` (so a note the owner put there by
+    hand, or another writer's, is never touched). A renumbered or renamed source therefore leaves no stale copy.
+    Returns [{path, state: removed}]."""
+    folder = Path(cfg["path"]) / folder_rel
+    out = []
+    if not folder.is_dir():
+        return out
+    for p in sorted(folder.glob("*.md")):
+        rel = f"{folder_rel}/{p.name}"
+        if rel in keep:
+            continue
+        fm, _ = vault_split_frontmatter(p.read_text(encoding="utf-8", errors="replace"))
+        if fm.get("kind") == "ai-artifact" and str(fm.get("document", "")).startswith(pointer_prefix):
+            p.unlink()
+            out.append({"path": rel, "state": "removed"})
+    return out
+
+
 def vault_sync_docs(inst_dir, cfg, run_root, only_ids=None, quiet=False):
     """Write every configured document (or only `only_ids`) into the vault. Returns [{path, doc_id, state, read_from}]."""
     reader, why = vault_reader(inst_dir, cfg)
@@ -2551,6 +2571,8 @@ def vault_sync_docs(inst_dir, cfg, run_root, only_ids=None, quiet=False):
     finally:
         if reader:
             reader[0].close()
+    if only_ids is None:
+        out += vault_prune(cfg, cfg["folder"], {rel for rel, _ in vault_plan(inst_dir, cfg)}, f"{cfg['source']} ")
     return out
 
 
@@ -2623,6 +2645,9 @@ def vault_sync_adrs(inst_dir, cfg):
                       "kind": "ai-artifact", "document": f"{label.lower()} adr {src_rel}", "generated": vault_stamp()}
             text = vault_frontmatter(fields) + "\n" + body
         out.append({"path": rel, "state": vault_write(Path(cfg["path"]) / rel, text)})
+    planned = {rel for rel, _, _, _ in vault_adr_plan(inst_dir, cfg)}
+    for label, _ in vault_adr_sources(inst_dir, cfg):
+        out += vault_prune(cfg, f"{cfg['adr_folder']}/{label}", planned, f"{label.lower()} adr")
     return out
 
 
@@ -2708,12 +2733,14 @@ def vault(args):
         if not args.docs_only:
             results += vault_sync_adrs(inst_dir, cfg)
         changed = [r for r in results if r["state"] in ("written", "created")]
+        removed = [r["path"] for r in results if r["state"] == "removed"]
         if args.json:
-            print(json.dumps({"vault": cfg["path"], "results": results, "changed": [r["path"] for r in changed]}, indent=1))
+            print(json.dumps({"vault": cfg["path"], "results": results, "changed": [r["path"] for r in changed], "removed": removed}, indent=1))
         else:
             for r in results:
                 print(f"  {r['state']:9} {r['path']}" + (f" (from {r['read_from']})" if r.get("read_from") else ""))
-            print(f"vault sync: {len(changed)} written, {sum(r['state'] == 'unchanged' for r in results)} unchanged, {sum(r['state'] == 'skipped' for r in results)} skipped")
+            print(f"vault sync: {len(changed)} written, {sum(r['state'] == 'unchanged' for r in results)} unchanged, "
+                  f"{sum(r['state'] == 'skipped' for r in results)} skipped, {len(removed)} removed")
         return 0
     if args.vault_cmd == "check":
         results = vault_check(inst_dir, cfg, args.run_root)

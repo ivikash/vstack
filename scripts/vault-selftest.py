@@ -12,6 +12,8 @@ no model call, seconds.
   deterministic  two syncs into two empty vaults give byte-identical files apart from the generated stamp
   fallback       with the document server unreachable, sync takes the latest landed draft for that document and the
                  copy says status: landed-from-draft
+  prune          a source renamed or renumbered leaves no stale copy: the old vault note (the mirror's own, by its
+                 `document:` pointer) is removed and reported, a hand-written note in the same folder stays (ADR 0027)
   check-record   `vstack vault check` is `same` after a sync and `drift` (exit 1) once the vault copy is edited by hand,
                  and `vstack record` on a run that landed in a configured document rewrites that one copy
 
@@ -130,6 +132,23 @@ def main():
         strip = lambda b: re.sub(rb"^generated: .*$", b"generated: -", b, flags=re.M)
         pairs = [(p, vault_b / p.relative_to(vault)) for p in vault.rglob("*.md")]
         ok("deterministic", pairs and all(q.exists() and strip(p.read_bytes()) == strip(q.read_bytes()) for p, q in pairs), str(pairs[:1]))
+
+        # prune: renumber the ADR source, drop a document from the plan, leave a hand-written note beside the copies
+        (inst / "adr" / "0001-first.md").rename(inst / "adr" / "0002-second.md")
+        hand = vault / "Meta/Decisions/Factory/My own note.md"; hand.write_text("---\nkind: note\n---\nmine\n")
+        stray = vault / "Mirror/Docs/Stray.md"; stray.write_text("---\nkind: ai-artifact\ndocument: other-system x1\n---\nnot ours\n")
+        cfg_p = dict(cfg, exclude=["d3", "d2"]); (inst / "vault.json").write_text(json.dumps(cfg_p))
+        r = sh("vault", "--instance", str(inst), "--run-root", str(runs), "sync", "--json")
+        out3 = json.loads(r.stdout)
+        ok("prune", sorted(out3["removed"]) == ["Meta/Decisions/Factory/Factory ADR 0001-first.md", "Mirror/Docs/Planning.md"]
+           and not (vault / "Meta/Decisions/Factory/Factory ADR 0001-first.md").exists() and (vault / "Meta/Decisions/Factory/Factory ADR 0002-second.md").exists()
+           and hand.exists() and stray.exists() and not (vault / "Mirror/Docs/Planning.md").exists()
+           and "[[Factory ADR 0002-second]]" in (vault / "Meta/Decisions/Factory/Factory ADR Index.md").read_text()
+           and "0001-first" not in (vault / "Meta/Decisions/Factory/Factory ADR Index.md").read_text(), json.dumps(out3["removed"]))
+        r = sh("vault", "--instance", str(inst), "--run-root", str(runs), "sync", "--json")
+        ok("prune-idempotent", json.loads(r.stdout)["removed"] == [] and json.loads(r.stdout)["changed"] == [], r.stdout[-300:])
+        (inst / "vault.json").write_text(json.dumps(cfg)); stray.unlink(); hand.unlink()
+        sh("vault", "--instance", str(inst), "--run-root", str(runs), "sync", "--docs-only")
 
         # fallback: server gone, latest landed draft is used, status says so
         run = runs / "weekly-update" / "print-20260101-000000-aaaaaa"; run.mkdir(parents=True)
