@@ -25,6 +25,8 @@ Subcommands
   record        stage 6 for a run dir: meta.json, scorecard.json, one runs.jsonl line (idempotent, any harness)
   reflect       stage 7: diff the landed document against draft.md 24 h and 7 d after landing, file
                 proposals, mistakes and deletions, fill owner_edit_ratio (--render prints the worker prompt)
+  vault         init | sync | check: one deterministic copy of every landed document and ADR in a notes vault
+                (vault.json in the instance, ADR 0026); `record` refreshes the copy of the document a run landed in
 
 Most commands take --instance DIR (or $VSTACK_INSTANCE): the private directory holding
 connectors.json, glossary.md, workflows/ and vstack.lock. With it, --connectors, --glossary and
@@ -1390,6 +1392,7 @@ def record(args):
     post = (cell or {}).get("record", {}).get("post_record") if cell else None
     inst_dir = instance_of(wf, getattr(args, "instance", None)) if (wf or getattr(args, "instance", None)) else None
     meta, appended = record_run(run_dir, cell, args.ledger_root, post_record=post, tools=connectors_of(inst_dir))
+    vault_after_record(inst_dir, meta.get("result"), str(run_dir.parent.parent))
     print(f"record: {meta['workflow']} {meta['run_id']} status={meta['result'].get('status')} contract={'MET' if meta['contract']['met'] else 'UNMET'} "
           f"runs.jsonl={'appended' if appended else 'already present'} scorecard={json.dumps(meta['scorecard'])}")
     return 0
@@ -2297,6 +2300,432 @@ def new_workflow(args):
 
 
 # ----------------------------------------------------------------------------- main
+# ----------------------------------------------------------------------------- vault mirror (ADR 0026)
+# Every landed document has one deterministic copy in the owner's notes vault: `<vault>/<folder>/<title>.md`, title
+# from documents.json, overwritten in place, same inputs give byte-identical files, a second run writes nothing.
+# Config is <instance>/vault.json (docs/vault.sample.json). The engine writes files into the vault clone only; pushing
+# the clone wherever it syncs is the instance's own batch, which runs `vstack vault sync` between its pull and push.
+VAULT_FILE = "vault.json"
+VAULT_DEFAULTS = {"enabled": True, "folder": "Documents", "docs": "all", "exclude": [], "adr_folder": "", "source": "docs", "doc_url": "",
+                  "read_connector": "docs.read", "read_args": {"doc_id": "${doc_id}"}, "frontmatter": {}}
+# characters a note name may not carry on any filesystem or in a wiki link (`/ \ : * ? " < > |` plus `# ^ [ ]`)
+VAULT_NAME_RX = re.compile(r'[\\/:*?"<>|#^\[\]]+')
+VAULT_UNTRUSTED_RX = re.compile(r"^Untrusted document data below.*$")
+VAULT_GENERATED_RX = re.compile(r"^generated: .*$", re.M)
+
+
+def vault_filename(title):
+    """One stable note name per document title: forbidden characters become one space, runs of whitespace collapse,
+    trailing dots and spaces go (a folder name may not end in either), an empty result is `untitled`."""
+    t = VAULT_NAME_RX.sub(" ", str(title))
+    t = re.sub(r"\s+", " ", t).strip().rstrip(". ").strip()
+    return (t or "untitled") + ".md"
+
+
+def vault_config(inst_dir):
+    """vault.json merged over the defaults, with `path` expanded. None when the instance has no vault.json."""
+    p = Path(inst_dir).expanduser() / VAULT_FILE
+    if not p.exists():
+        return None
+    cfg = dict(VAULT_DEFAULTS)
+    cfg.update(load(p))
+    if not cfg.get("path"):
+        die(f"{p}: `path` (the vault clone) is required")
+    cfg["path"] = str(Path(cfg["path"]).expanduser())
+    return cfg
+
+
+def vault_docs(inst_dir, cfg):
+    """The documents the mirror covers, as [{id, title, workflow}], in documents.json order. `docs: "all"` is every
+    rolling document except `exclude` ids, a list names ids (strings) or {id, title} objects for a document
+    documents.json does not list."""
+    docs_file = Path(inst_dir).expanduser() / "documents.json"
+    rolling = (load(docs_file).get("rolling") or []) if docs_file.exists() else []
+    by_id = {d.get("id"): d for d in rolling if d.get("id")}
+    wanted = cfg.get("docs", "all")
+    excluded = set(cfg.get("exclude") or [])
+    if wanted == "all":
+        chosen = [by_id[k] for k in by_id if k not in excluded]
+    else:
+        chosen = []
+        for w in wanted:
+            if isinstance(w, dict):
+                chosen.append({**by_id.get(w.get("id"), {}), **w})
+            elif w in by_id:
+                chosen.append(by_id[w])
+            else:
+                die(f"{VAULT_FILE}: doc id {w!r} is not in documents.json rolling, give it as {{\"id\", \"title\"}}")
+    return [{"id": d["id"], "title": d.get("title") or d["id"], "workflow": d.get("writer") or d.get("workflow") or ""} for d in chosen]
+
+
+def vault_yaml_value(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(vault_yaml_value(x) for x in v) + "]"
+    s = str(v)
+    if s == "" or s != s.strip() or re.search(r"^[\[\]{}&*!|>'\"%@`#-]|: | #|^(true|false|null|yes|no|~)$|^-?\d+(\.\d+)?$", s, re.I):
+        return json.dumps(s)
+    return s
+
+
+def vault_frontmatter(fields):
+    """Keys sorted, one line each, so the same fields give the same bytes whatever order they were collected in."""
+    return "---\n" + "".join(f"{k}: {vault_yaml_value(v)}\n" for k, v in sorted(fields.items())) + "---\n"
+
+
+def vault_stamp():
+    return dt.datetime.now(dt.timezone.utc).strftime("%m/%d/%Y %H:%M UTC")
+
+
+def vault_write(path, text):
+    """Write `text` unless the file already holds it apart from its `generated:` line. Returns `written`, `unchanged`
+    or `created`. The generated stamp therefore says when the content last changed, and a second run writes zero bytes."""
+    path = Path(path)
+    if path.exists():
+        old = path.read_text(encoding="utf-8")
+        if VAULT_GENERATED_RX.sub("generated: -", old) == VAULT_GENERATED_RX.sub("generated: -", text):
+            return "unchanged"
+        verb = "written"
+    else:
+        verb = "created"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return verb
+
+
+def vault_clean_readback(text):
+    """The reader's own lines are no part of the document: the block delimiters (`<!-- id=... hash=... -->`), the
+    untrusted-content wrapper and its warning line (ADR 0022)."""
+    lines = [l for l in text.splitlines() if not READER_LINE_RX.match(l) and not VAULT_UNTRUSTED_RX.match(l)]
+    out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
+    return out + "\n" if out else ""
+
+
+class McpStdio:
+    """A minimal MCP stdio client (standard library only): start the server command, initialise, call one tool. The
+    same tool and arguments the connector names for the worker, so the mirror reads through the land stage's own path."""
+
+    def __init__(self, command, args=(), timeout=120):
+        self.timeout = timeout
+        self.proc = subprocess.Popen([command, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        self.n = 0
+        self.rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "vstack", "version": "0"}})
+        self.send({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
+
+    def send(self, msg):
+        self.proc.stdin.write(json.dumps(msg) + "\n"); self.proc.stdin.flush()
+
+    def rpc(self, method, params):
+        import select
+        self.n += 1; my = self.n
+        self.send({"jsonrpc": "2.0", "id": my, "method": method, "params": params})
+        deadline = dt.datetime.now().timestamp() + self.timeout
+        while True:
+            left = deadline - dt.datetime.now().timestamp()
+            if left <= 0:
+                raise TimeoutError(f"{method}: no reply in {self.timeout}s")
+            ready, _, _ = select.select([self.proc.stdout], [], [], left)
+            if not ready:
+                continue
+            line = self.proc.stdout.readline()
+            if not line:
+                raise RuntimeError(f"{method}: server closed the pipe")
+            try:
+                m = json.loads(line)
+            except ValueError:
+                continue
+            if m.get("id") == my:
+                if "error" in m:
+                    raise RuntimeError(json.dumps(m["error"])[:500])
+                return m.get("result")
+
+    def call(self, tool, args):
+        r = self.rpc("tools/call", {"name": tool, "arguments": args})
+        text = "\n".join(c.get("text", "") for c in (r or {}).get("content", []) if c.get("type") == "text")
+        if (r or {}).get("isError"):
+            raise RuntimeError(text[:500])
+        return text
+
+    def close(self):
+        try:
+            self.proc.stdin.close(); self.proc.terminate(); self.proc.wait(timeout=5)
+        except Exception:
+            pass
+
+
+def vault_reader(inst_dir, cfg):
+    """The MCP client for cfg.read_connector, from the instance's connectors.json and mcp-servers.json, or
+    (None, reason) when either is missing. Started once per sync, closed by the caller."""
+    tools = connectors_of(inst_dir).get("connectors", {})
+    conn = tools.get(cfg["read_connector"])
+    if not conn:
+        return None, f"connector {cfg['read_connector']!r} is not in connectors.json"
+    servers_file = Path(inst_dir).expanduser() / "mcp-servers.json"
+    if not servers_file.exists():
+        return None, "mcp-servers.json missing"
+    server = load(servers_file).get("servers", {}).get(conn["server"])
+    if not server:
+        return None, f"server {conn['server']!r} is not in mcp-servers.json"
+    if not shutil.which(server["command"]):
+        return None, f"{server['command']} is not on PATH"
+    try:
+        return (McpStdio(server["command"], server.get("args", [])), conn["tool"]), ""
+    except Exception as e:
+        return None, f"{server['command']} did not start ({e})"
+
+
+def vault_read_doc(reader, cfg, doc_id):
+    """The document's markdown through the read connector, cleaned of the reader's lines. Raises on any failure."""
+    client, tool = reader
+    args = expand_deep(json.loads(json.dumps(cfg["read_args"])), {"doc_id": doc_id})
+    return vault_clean_readback(client.call(tool, args))
+
+
+def vault_latest_draft(run_root, doc_id, workflow=None):
+    """The newest run whose result.json landed in doc_id (or, failing that, the workflow's newest landed run): its
+    draft.md, as the fallback when the document system cannot be read. None when there is none."""
+    root = Path(run_root).expanduser()
+    if not root.exists():
+        return None
+    best = None
+    dirs = sorted((root / workflow).glob("*") if workflow and (root / workflow).exists() else root.glob("*/*"), key=lambda p: p.name)
+    for d in dirs:
+        rf = d / "result.json"
+        if not rf.exists() or not (d / "draft.md").exists():
+            continue
+        try:
+            landed = (load(rf) or {}).get("landed")
+        except Exception:
+            continue
+        lid = ((landed.get("chorus") or {}).get("doc_id") or landed.get("doc_id")) if isinstance(landed, dict) else None
+        if lid == doc_id:
+            best = d
+    return (best / "draft.md").read_text(encoding="utf-8") if best else None
+
+
+def vault_doc_text(cfg, doc, body, read_from):
+    src = f"{cfg['source']} {doc['id']}"
+    if cfg.get("doc_url"):
+        src += " " + expand(cfg["doc_url"], {"doc_id": doc["id"]})
+    fields = dict(cfg.get("frontmatter") or {})
+    fields.update({"title": doc["title"], "kind": "ai-artifact", "source": src, "workflow": doc.get("workflow") or "", "generated": vault_stamp(),
+                   "status": "landed" if read_from == "document" else "landed-from-draft"})
+    return vault_frontmatter(fields) + "\n" + body
+
+
+def vault_plan(inst_dir, cfg):
+    """(relative path, doc) for every configured document, the list `init` prints and `sync` writes."""
+    return [(f"{cfg['folder']}/{vault_filename(d['title'])}", d) for d in vault_docs(inst_dir, cfg)]
+
+
+def vault_sync_docs(inst_dir, cfg, run_root, only_ids=None, quiet=False):
+    """Write every configured document (or only `only_ids`) into the vault. Returns [{path, doc_id, state, read_from}]."""
+    reader, why = vault_reader(inst_dir, cfg)
+    if not reader and not quiet:
+        print(f"vault: document system unreadable ({why}), falling back to the latest landed draft per document")
+    out = []
+    try:
+        for rel, doc in vault_plan(inst_dir, cfg):
+            if only_ids is not None and doc["id"] not in only_ids:
+                continue
+            body, read_from = None, None
+            if reader:
+                try:
+                    body, read_from = vault_read_doc(reader, cfg, doc["id"]), "document"
+                except Exception as e:
+                    if not quiet:
+                        print(f"vault: {doc['id']} unreadable ({str(e)[:120]}), trying the latest landed draft")
+            if body is None:
+                body = vault_latest_draft(run_root, doc["id"], doc.get("workflow"))
+                read_from = "draft" if body is not None else None
+            if body is None:
+                out.append({"path": rel, "doc_id": doc["id"], "state": "skipped", "read_from": None})
+                continue
+            state = vault_write(Path(cfg["path"]) / rel, vault_doc_text(cfg, doc, body, read_from))
+            out.append({"path": rel, "doc_id": doc["id"], "state": state, "read_from": read_from})
+    finally:
+        if reader:
+            reader[0].close()
+    return out
+
+
+def vault_split_frontmatter(text):
+    """(fields, body) of a markdown file with an optional simple `key: value` frontmatter block."""
+    m = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
+    if not m:
+        return {}, text
+    fields = {}
+    for line in m.group(1).splitlines():
+        km = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        if km:
+            v = km.group(2).strip()
+            if v.startswith("[") and v.endswith("]"):
+                v = [x.strip().strip("'\"") for x in v[1:-1].split(",") if x.strip()]
+            elif len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+                v = v[1:-1]
+            fields[km.group(1)] = v
+    return fields, text[m.end():].lstrip("\n")
+
+
+def vault_adr_sources(inst_dir, cfg):
+    """[(label, repo dir, ADR dir)]: the instance's adr/ under `Factory`, the engine's docs/adr under `Engine`.
+    An instance may rename either in vault.json `adr_labels: {"instance": ..., "engine": ...}`."""
+    labels = {"instance": "Factory", "engine": "Engine", **(cfg.get("adr_labels") or {})}
+    out = []
+    inst_adr = Path(inst_dir).expanduser() / "adr"
+    if inst_adr.exists():
+        out.append((labels["instance"], inst_adr))
+    if (HERE / "docs" / "adr").exists():
+        out.append((labels["engine"], HERE / "docs" / "adr"))
+    return out
+
+
+def vault_adr_plan(inst_dir, cfg):
+    """(relative vault path, label, source file, source relative path) for every ADR file plus one index note per label, sorted so the
+    same tree gives the same list."""
+    if not cfg.get("adr_folder"):
+        return []
+    plan = []
+    for label, adr_dir in vault_adr_sources(inst_dir, cfg):
+        files = sorted(p for p in adr_dir.rglob("*.md") if p.name.lower() != "readme.md")
+        for p in files:
+            rel = p.relative_to(adr_dir).as_posix()
+            plan.append((f"{cfg['adr_folder']}/{label}/{vault_filename(f'{label} ADR {rel[:-3]}')}", label, p, rel))
+        plan.append((f"{cfg['adr_folder']}/{label}/{vault_filename(f'{label} ADR Index')}", label, None, ""))
+    return plan
+
+
+def vault_sync_adrs(inst_dir, cfg):
+    """Mirror every ADR file and write one index note per label. Returns [{path, state}]."""
+    out, rows = [], {}
+    extra = dict(cfg.get("frontmatter") or {})
+    for rel, label, src, src_rel in vault_adr_plan(inst_dir, cfg):
+        if src is None:
+            lines = [f"# {label} ADR index", "", f"One row per decision record mirrored from the {label.lower()} repository by `vstack vault sync`. "
+                     "Edit the record in its repository, never here: the next sync overwrites this folder.", "",
+                     "| ADR | Title | Status | Date |", "|---|---|---|---|"]
+            for note, (title, status, date) in sorted(rows.get(label, {}).items()):
+                lines.append(f"| [[{note}]] | {title} | {status} | {date} |")
+            fields = {**extra, "title": Path(rel).stem, "kind": "ai-artifact", "source": f"{label.lower()} adr index", "generated": vault_stamp(), "status": "landed"}
+            text = vault_frontmatter(fields) + "\n" + "\n".join(lines) + "\n"
+        else:
+            fm, body = vault_split_frontmatter(src.read_text(encoding="utf-8"))
+            note = Path(rel).stem
+            rows.setdefault(label, {})[note] = (fm.get("title") or src.stem, fm.get("status", ""), fm.get("date", ""))
+            # the vault's own keys (realm, area, prompt_ref) win over the record's, the record keeps its title, date,
+            # status and tags, so the copy reads as a vault note and still says what the record says
+            fields = {**fm, **extra, **({"tags": fm["tags"]} if fm.get("tags") else {}), "title": fm.get("title") or src.stem,
+                      "kind": "ai-artifact", "source": f"{label.lower()} adr {src_rel}", "generated": vault_stamp()}
+            text = vault_frontmatter(fields) + "\n" + body
+        out.append({"path": rel, "state": vault_write(Path(cfg["path"]) / rel, text)})
+    return out
+
+
+def vault_check(inst_dir, cfg, run_root):
+    """Drift between the document system and the vault copies: for each document, `same`, `drift` (the body in the
+    vault differs from what a sync would write now), `missing` (no vault copy) or `unreadable`."""
+    reader, why = vault_reader(inst_dir, cfg)
+    out = []
+    try:
+        for rel, doc in vault_plan(inst_dir, cfg):
+            target = Path(cfg["path"]) / rel
+            if not reader:
+                out.append({"path": rel, "doc_id": doc["id"], "state": "unreadable", "why": why}); continue
+            try:
+                body = vault_read_doc(reader, cfg, doc["id"])
+            except Exception as e:
+                out.append({"path": rel, "doc_id": doc["id"], "state": "unreadable", "why": str(e)[:120]}); continue
+            if not target.exists():
+                out.append({"path": rel, "doc_id": doc["id"], "state": "missing"}); continue
+            want = VAULT_GENERATED_RX.sub("generated: -", vault_doc_text(cfg, doc, body, "document"))
+            have = VAULT_GENERATED_RX.sub("generated: -", target.read_text(encoding="utf-8"))
+            out.append({"path": rel, "doc_id": doc["id"], "state": "same" if want == have else "drift"})
+    finally:
+        if reader:
+            reader[0].close()
+    return out
+
+
+def vault_after_record(inst_dir, result, run_root):
+    """The mirror stage after `vstack record`: when the run landed in a configured document, rewrite that one vault
+    copy. Never fatal, never writes when vault.json is missing or disabled."""
+    try:
+        if not inst_dir:
+            return
+        cfg = vault_config(inst_dir)
+        if not cfg or not cfg.get("enabled", True):
+            return
+        landed = (result or {}).get("landed")
+        doc_id = ((landed.get("chorus") or {}).get("doc_id") or landed.get("doc_id")) if isinstance(landed, dict) else None
+        if not doc_id or doc_id not in {d["id"] for d in vault_docs(inst_dir, cfg)}:
+            return
+        for r in vault_sync_docs(inst_dir, cfg, run_root, only_ids={doc_id}, quiet=True):
+            print(f"vault: {r['state']} {r['path']}" + (f" (from {r['read_from']})" if r.get("read_from") else ""))
+    except SystemExit:
+        raise
+    except Exception as e:
+        print(f"vault: mirror skipped ({e})", file=sys.stderr)
+
+
+def vault(args):
+    inst_dir = args.instance or os.environ.get("VSTACK_INSTANCE")
+    if not inst_dir:
+        die("vault needs --instance or $VSTACK_INSTANCE")
+    inst = Path(inst_dir).expanduser()
+    if args.vault_cmd == "init":
+        cfg_file = inst / VAULT_FILE
+        cfg = load(cfg_file) if cfg_file.exists() else {}
+        cfg.update({"path": str(Path(args.path).expanduser()), "folder": args.folder.strip("/"), "enabled": True})
+        cfg.setdefault("docs", "all"); cfg.setdefault("adr_folder", args.adr_folder or cfg.get("adr_folder", ""))
+        for k in ("source", "doc_url", "read_connector", "read_args", "frontmatter"):
+            cfg.setdefault(k, VAULT_DEFAULTS[k])
+        if args.adr_folder:
+            cfg["adr_folder"] = args.adr_folder.strip("/")
+        cfg_file.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n")
+        full = vault_config(inst_dir)
+        (Path(full["path"]) / full["folder"]).mkdir(parents=True, exist_ok=True)
+        plan = vault_plan(inst_dir, full)
+        print(f"vault init: wrote {cfg_file}, folder {Path(full['path']) / full['folder']}")
+        print(f"dry run: {len(plan)} document file(s) `vstack vault sync` would write")
+        for rel, d in plan:
+            print(f"  {rel}  <- {d['id']} ({d.get('workflow') or 'no workflow'})")
+        adrs = vault_adr_plan(inst_dir, full)
+        if adrs:
+            print(f"dry run: {len(adrs)} ADR file(s) (indexes included) under {full['adr_folder']}/")
+        return 0
+    cfg = vault_config(inst_dir)
+    if not cfg:
+        die(f"{inst / VAULT_FILE} missing: run `vstack vault init --path <vault> --folder <folder>` first")
+    if args.vault_cmd == "sync":
+        if not cfg.get("enabled", True):
+            print("vault: disabled in vault.json, nothing written"); return 0
+        results = vault_sync_docs(inst_dir, cfg, args.run_root)
+        if not args.docs_only:
+            results += vault_sync_adrs(inst_dir, cfg)
+        changed = [r for r in results if r["state"] in ("written", "created")]
+        if args.json:
+            print(json.dumps({"vault": cfg["path"], "results": results, "changed": [r["path"] for r in changed]}, indent=1))
+        else:
+            for r in results:
+                print(f"  {r['state']:9} {r['path']}" + (f" (from {r['read_from']})" if r.get("read_from") else ""))
+            print(f"vault sync: {len(changed)} written, {sum(r['state'] == 'unchanged' for r in results)} unchanged, {sum(r['state'] == 'skipped' for r in results)} skipped")
+        return 0
+    if args.vault_cmd == "check":
+        results = vault_check(inst_dir, cfg, args.run_root)
+        drift = [r for r in results if r["state"] != "same"]
+        if args.json:
+            print(json.dumps(results, indent=1))
+        else:
+            for r in results:
+                print(f"  {r['state']:10} {r['path']}" + (f" ({r['why']})" if r.get("why") else ""))
+            print(f"vault check: {len(results) - len(drift)} same, {len(drift)} not")
+        return 1 if drift else 0
+    die("vault takes init, sync or check")
+
+
 def main():
     ap = argparse.ArgumentParser(prog="vstack", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2340,6 +2769,15 @@ def main():
     sp.add_argument("--instance", help="instance directory; fills --connectors, --glossary and --workflows (default: $VSTACK_INSTANCE)")
     sp.add_argument("--connectors", "--tools", dest="tools"); sp.add_argument("--glossary", "--org-profile", dest="org_profile"); sp.add_argument("--vstack-bin", default=str(HERE / "bin/vstack")); sp.add_argument("--log-dir", default=str(HOME / ".local/state/vstack/logs"))
     sp = sub.add_parser("gen-mcp"); sp.add_argument("--servers", required=True); sp.add_argument("--target", required=True)
+    sp = sub.add_parser("vault")  # mirror every landed document and ADR into a notes vault (ADR 0026)
+    sp.add_argument("--instance", help="instance directory (default: $VSTACK_INSTANCE)")
+    sp.add_argument("--run-root", default=str(HOME / ".local/state/vstack/runs"), help="run directories, the draft fallback when the document system is unreadable")
+    vsub = sp.add_subparsers(dest="vault_cmd", required=True)
+    vp = vsub.add_parser("init", help="write vault.json, create the folder, print the dry-run list of files sync would write")
+    vp.add_argument("--path", required=True, help="the vault clone"); vp.add_argument("--folder", required=True, help="folder inside the vault for the document copies")
+    vp.add_argument("--adr-folder", help="folder inside the vault for the ADR mirror (one sub-folder per repository)")
+    vp = vsub.add_parser("sync", help="write every configured document and ADR now, idempotent"); vp.add_argument("--json", action="store_true"); vp.add_argument("--docs-only", action="store_true", help="documents only, skip the ADR mirror")
+    vp = vsub.add_parser("check", help="report drift between the document system and the vault copies, exit 1 on any"); vp.add_argument("--json", action="store_true")
     sp = sub.add_parser("new-workflow")  # the fixed intake (ADR 0006): seven questions, defaults from the nearest workflow, the files a workflow needs on day one
     sp.add_argument("id", help="new workflow id, lowercase words joined by hyphens")
     sp.add_argument("--instance", help="instance directory (default: $VSTACK_INSTANCE)")
@@ -2356,6 +2794,8 @@ def main():
 
     if args.cmd == "new-workflow":
         sys.exit(new_workflow(args))
+    if args.cmd == "vault":
+        sys.exit(vault(args))
 
     if args.cmd in ("check", "map"):
         args.tools = None; args.org_profile = None

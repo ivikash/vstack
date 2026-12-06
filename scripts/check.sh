@@ -11,6 +11,8 @@
 #   rules       every row in docs/RULES.md names an enforcer that exists
 #   promo-lint  scripts/promo-lint.py fails the red promo-doc fixture and passes the green one
 #   engine      scripts/engine-selftest.py: record replaces by run id, gather steps render, ${instance} expands, kirocrew dry runs never schedule
+#   vault       scripts/vault-selftest.py: the vault mirror names files deterministically, writes nothing on a second run,
+#               falls back to the latest landed draft, reports drift, and `record` refreshes the landed document's copy
 #   instance    the instance pointed at by VSTACK_INSTANCE (if set) is NOT inside this repo and is
 #               NOT a remote of it, so private files cannot be committed here by mistake
 set -euo pipefail
@@ -157,6 +159,9 @@ fi
 
 # engine ---------------------------------------------------------------------------------------
 if out=$(python3 scripts/engine-selftest.py 2>&1); then say engine "ok ($(echo "$out" | wc -l | tr -d ' ') behaviours)"; else say engine "FAIL:"; echo "$out" | sed 's/^/    /'; fail=1; fi
+
+# vault ----------------------------------------------------------------------------------------
+if out=$(python3 scripts/vault-selftest.py 2>&1); then say vault "ok ($(echo "$out" | wc -l | tr -d ' ') behaviours)"; else say vault "FAIL:"; echo "$out" | sed 's/^/    /'; fail=1; fi
 
 # instance -------------------------------------------------------------------------------------
 if [ -n "${VSTACK_INSTANCE:-}" ]; then

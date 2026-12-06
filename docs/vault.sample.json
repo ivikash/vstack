@@ -1,0 +1,29 @@
+{
+  "_note": "Copy to <instance>/vault.json, or run `vstack vault init --path <vault> --folder <folder>` which writes it. Every landed document in documents.json gets one deterministic copy at <path>/<folder>/<title>.md, every ADR one copy under <adr_folder>/<label>/, both overwritten in place. The engine writes into the vault clone only: pushing the clone wherever it syncs is your own batch, which runs `vstack vault sync` between its pull and its push (ADR 0026).",
+  "path": "~/notes/my-vault",
+  "folder": "Documents/Landed",
+  "enabled": true,
+  "docs": "all",
+  "exclude": [],
+  "adr_folder": "Meta/Decisions",
+  "adr_labels": {"instance": "Factory", "engine": "Engine"},
+  "source": "docs",
+  "doc_url": "https://docs.example.com/d/${doc_id}",
+  "read_connector": "docs.read",
+  "read_args": {"doc_id": "${doc_id}"},
+  "frontmatter": {"realm": "work", "area": "ai", "tags": ["ai", "landed"], "prompt_ref": "vstack vault sync"},
+  "_fields": {
+    "path": "the vault clone on this machine, `~` allowed",
+    "folder": "folder inside the vault for the document copies, created by init",
+    "enabled": "false turns the mirror off everywhere (sync writes nothing, record skips it)",
+    "docs": "\"all\" is every rolling document in documents.json, or a list of ids and {\"id\", \"title\"} objects for documents it does not list",
+    "exclude": "ids left out of \"all\" (a document that already has another copy in the vault)",
+    "adr_folder": "folder inside the vault for the ADR mirror, empty turns it off. One sub-folder per repository: the instance's adr/ and the engine's docs/adr",
+    "adr_labels": "the sub-folder names, Factory and Engine by default",
+    "source": "the document system's name, written as `source: <source> <doc id> <doc_url>` in each copy",
+    "doc_url": "link template, ${doc_id} expands",
+    "read_connector": "the connectors.json connector the land stages read documents with; its mcp-servers.json server is started on stdio",
+    "read_args": "the tool arguments, ${doc_id} expands",
+    "frontmatter": "extra keys every copy carries, your vault's own contract (realm, area, tags, prompt_ref)"
+  }
+}

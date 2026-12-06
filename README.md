@@ -168,6 +168,29 @@ run on any host use `print` (or `vstack render`), follow the prompt yourself, th
 The command prints `meta.json` when the harness returns. Look for `"status": "ok"` or
 `"known_gaps"` and `"contract": {"met": true}`. The run directory it names holds every artifact.
 
+### Back up to Obsidian
+
+Every document a workflow lands can have one copy in a notes vault (Obsidian or any folder of
+markdown): `<vault>/<folder>/<title>.md`, one file per document in `documents.json`, overwritten in
+place. The same inputs give byte-identical files and a second run writes nothing, so the vault is a
+deterministic backup anyone can rebuild from the two repositories and the document system. The
+decision records of both repositories are mirrored the same way, one file per ADR plus an index note.
+
+```bash
+$V vault init --path ~/notes/my-vault --folder "Documents/Landed" --adr-folder "Meta/Decisions"
+#   writes <instance>/vault.json, creates the folder, prints the files sync would write (a dry run)
+$V vault sync     # writes every configured document and ADR now, idempotent
+$V vault check    # exit 1 and one `drift` line per document whose vault copy differs from the document system
+```
+
+`vault.json` ([docs/vault.sample.json](docs/vault.sample.json)) names three things. The read
+connector is the same tool the land stages read documents with, started on stdio. The frontmatter
+keys are the ones your vault's contract wants. The exclude list names documents to leave out. When the document system cannot be read, sync
+takes the latest landed draft of that document and the copy says `status: landed-from-draft`. After
+`vstack record`, the copy of the document that run landed in is refreshed. The engine writes into the
+vault clone only: if the clone syncs somewhere (a bucket, a phone), your own batch pulls, runs
+`vstack vault sync`, and pushes.
+
 ### Write your first workflow
 
 A workflow is one JSON file. This is the example instance's workflow with a comment on each field:
@@ -345,6 +368,9 @@ with its `Sources:` line, `gate.md` with enough passes, a three-line `brief.md`,
 | `vstack retro [--days n] [--trend-runs k]` | per-workflow runs, contract misses, gate passes, a scorecard trend table, flags for a field worse two runs in a row, recurring Known Gaps |
 | `vstack record <run-dir> [--workflow f]` | stage 6 for any harness path: meta.json, `scorecard.json`, one `runs.jsonl` line (idempotent by run id). The rendered prompt tells the worker to run it, so an asynchronous run is counted too |
 | `vstack reflect <run-dir> --age 24h\|7d [--render] [--dry-run]` | stage 7: `--render` prints the worker prompt that reads the landed document back into `landed-<age>.md`, then the engine drops the reader's own lines and escapes from the read-back (ADR 0022), cuts both sides to the span the run wrote (ADR 0020), canonicalises emphasised links, diffs by block, classifies each change (wording, fact, structure, deletion), writes `reflect-<age>.json`, fills `owner_edit_ratio`, and files proposals, mistakes and deletion counts in the instance context. A run whose section a later run re-landed is recorded as superseded and scores nothing, a ratio at or above 0.5 is recorded as suspect and files nothing (ADR 0021). `--dry-run` prints the diff and what would be filed, writes nothing |
+| `vstack vault init --path d --folder f [--adr-folder a]` | write `vault.json`, create the folder, print the dry-run list of files `sync` would write |
+| `vstack vault sync [--json] [--docs-only]` | one deterministic copy of every configured document (`<folder>/<title>.md`, read through the read connector, else the latest landed draft) and of every ADR (`<adr_folder>/<label>/`), overwritten in place, nothing written when nothing changed |
+| `vstack vault check [--json]` | `same`, `drift`, `missing` or `unreadable` per document, exit 1 when any is not `same` |
 | `vstack reflect --due` | every landed run 24 h or 7 d old that has no reflect of that age yet, one `<run-dir> --age <age>` per line |
 
 Every command accepts `--instance DIR` or reads `$VSTACK_INSTANCE` and fills `--connectors`,
@@ -359,8 +385,10 @@ skills/                  one canonical copy of every skill
 harness/README.md        the four harnesses: exact command, skills dir, what a run leaves behind
 example/                 a complete instance for a made-up company: README, connectors.json, glossary.md, mcp-servers.json, workflows/ with sample evidence, vstack.lock
 evals/                   triggers.json, fixtures/ (synthetic evidence packs the skill evals read), results/
-scripts/check.sh         the nine check groups
+scripts/check.sh         the ten check groups
 scripts/trigger-eval.py  the routing eval
+scripts/vault-selftest.py the vault mirror behaviours (group `vault`)
+docs/vault.sample.json   the vault mirror config, every field explained
 docs/ARCHITECTURE.md     why two repos, the layers, the run, the derived map, the scales
 docs/RULES.md            every rule and its enforcer
 ```

@@ -29,3 +29,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0023](0023-a-workflow-runs-its-own-counting-script-inside-the-contract.md) | A workflow runs its own counting script inside the contract: draft_contract.checks | accepted |
 | [0024](0024-a-compose-box-write-reads-the-box-first-and-never-replaces-the-owners-text.md) | A compose-box write reads the box first and never replaces the owner's text | accepted |
 | [0025](0025-a-reusing-run-never-refreshes-the-gather-cache.md) | A reusing run never refreshes the gather cache: the cache clock measures the last real gather | accepted |
+| [0026](0026-every-landed-document-and-every-adr-has-one-deterministic-copy-in-the-vault.md) | Every landed document and every ADR has one deterministic copy in the notes vault | accepted |
