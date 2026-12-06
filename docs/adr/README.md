@@ -32,3 +32,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0026](0026-every-landed-document-and-every-adr-has-one-deterministic-copy-in-the-vault.md) | Every landed document and every ADR has one deterministic copy in the notes vault | accepted |
 | [0027](0027-the-vault-mirror-removes-its-own-orphans.md) | The vault mirror removes its own orphans | accepted |
 | [0028](0028-per-event-documents-have-one-copy-in-the-vault-too.md) | Per-event documents have one copy in the vault too: folders listed live, one copy at record time | accepted |
+| [0029](0029-the-adr-index-is-rendered-from-the-files-h1-lines.md) | The ADR index is rendered from the files' H1 lines: nothing cut, nothing written twice | accepted |

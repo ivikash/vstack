@@ -14,6 +14,8 @@
 #   vault       scripts/vault-selftest.py: the vault mirror names files deterministically, writes nothing on a second run,
 #               falls back to the latest landed draft, removes its own orphans, reports drift, mirrors every document of a
 #               configured folder under its sub-folder, and `record` refreshes or creates the landed document's copy
+#   adr-index   scripts/adr-index.py: docs/adr/README.md is what the ADR files' H1 lines render, every frontmatter
+#               title is its H1, and the renderer is idempotent and never cuts a title (selftest)
 #   instance    the instance pointed at by VSTACK_INSTANCE (if set) is NOT inside this repo and is
 #               NOT a remote of it, so private files cannot be committed here by mistake
 set -euo pipefail
@@ -163,6 +165,9 @@ if out=$(python3 scripts/engine-selftest.py 2>&1); then say engine "ok ($(echo "
 
 # vault ----------------------------------------------------------------------------------------
 if out=$(python3 scripts/vault-selftest.py 2>&1); then say vault "ok ($(echo "$out" | wc -l | tr -d ' ') behaviours)"; else say vault "FAIL:"; echo "$out" | sed 's/^/    /'; fail=1; fi
+
+# adr-index ------------------------------------------------------------------------------------
+if out=$(python3 scripts/adr-index.py --selftest 2>&1); then say adr-index "ok ($(echo "$out" | wc -l | tr -d ' ') behaviours, README.md is what the files render)"; else say adr-index "FAIL:"; echo "$out" | sed 's/^/    /'; fail=1; fi
 
 # instance -------------------------------------------------------------------------------------
 if [ -n "${VSTACK_INSTANCE:-}" ]; then

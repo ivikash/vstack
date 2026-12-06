@@ -1,5 +1,5 @@
 ---
-title: 0025 A reusing run never refreshes the gather cache
+title: 0025 A reusing run never refreshes the gather cache: the cache clock measures the last real gather
 date: 2026-12-03
 area: factory
 realm: public
@@ -7,7 +7,7 @@ kind: note
 tags: [meta, decision, factory]
 status: accepted
 ---
-# 0025 A reusing run never refreshes the gather cache
+# 0025 A reusing run never refreshes the gather cache: the cache clock measures the last real gather
 
 ## Context
 The GATHER stage of every rendered prompt opens with the cache rule: when `<cache>/last-evidence.json` is newer than `cache.ttl_hours`, reuse it, otherwise fetch. The DIFF stage then read "Then copy evidence.json to last-evidence.json", on every run.

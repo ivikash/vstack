@@ -1,5 +1,5 @@
 ---
-title: 0028 Per-event documents have one copy in the vault too
+title: 0028 Per-event documents have one copy in the vault too: folders listed live, one copy at record time
 date: 2026-12-06
 area: factory
 realm: public
@@ -7,7 +7,7 @@ kind: note
 tags: [meta, decision, factory]
 status: accepted
 ---
-# 0028 Per-event documents have one copy in the vault too
+# 0028 Per-event documents have one copy in the vault too: folders listed live, one copy at record time
 
 ## Context
 ADR 0026 gave every rolling document of `documents.json` and every ADR one deterministic copy in the notes vault. A workflow that lands one document per event (a one-pager per ask, a talent card per report per cycle, a promotion draft per candidate, an OpsWin per tracker row, a weekly update per week, a sync-meeting doc per meeting) never lists its documents in `documents.json`: the document system's folder is the list. On 12/06/2026 the owner asked whether all those Chorus documents were synced to Obsidian as well and ruled that the backup must be easy, deterministic and usable by everybody who uses this package. Eight one-pagers, seventeen talent cards, sixteen promotion drafts, six OpsWins, the weekly updates, eleven sync-meeting docs and one deck had no vault copy.
