@@ -185,7 +185,7 @@ $V vault check    # exit 1 and one `drift` line per document whose vault copy di
 
 `vault.json` ([docs/vault.sample.json](docs/vault.sample.json)) names three things. The read
 connector is the same tool the land stages read documents with, started on stdio. The frontmatter
-keys are the ones your vault's contract wants. The exclude list names documents to leave out. When the document system cannot be read, sync
+keys are the ones your vault's contract wants, `source` included when the contract names its writers. The exclude list names documents to leave out. When the document system cannot be read, sync
 takes the latest landed draft of that document and the copy says `status: landed-from-draft`. After
 `vstack record`, the copy of the document that run landed in is refreshed. The engine writes into the
 vault clone only: if the clone syncs somewhere (a bucket, a phone), your own batch pulls, runs

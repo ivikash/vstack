@@ -2507,11 +2507,13 @@ def vault_latest_draft(run_root, doc_id, workflow=None):
 
 
 def vault_doc_text(cfg, doc, body, read_from):
-    src = f"{cfg['source']} {doc['id']}"
+    """`document: <system> <doc id> <url>` points at the original. `source` is the writer, from the vault's own
+    frontmatter keys when they name one (a vault contract usually lists its writers), else the document system."""
+    pointer = f"{cfg['source']} {doc['id']}"
     if cfg.get("doc_url"):
-        src += " " + expand(cfg["doc_url"], {"doc_id": doc["id"]})
-    fields = dict(cfg.get("frontmatter") or {})
-    fields.update({"title": doc["title"], "kind": "ai-artifact", "source": src, "workflow": doc.get("workflow") or "", "generated": vault_stamp(),
+        pointer += " " + expand(cfg["doc_url"], {"doc_id": doc["id"]})
+    fields = {"source": cfg["source"], **(cfg.get("frontmatter") or {})}
+    fields.update({"title": doc["title"], "kind": "ai-artifact", "document": pointer, "workflow": doc.get("workflow") or "", "generated": vault_stamp(),
                    "status": "landed" if read_from == "document" else "landed-from-draft"})
     return vault_frontmatter(fields) + "\n" + body
 
@@ -2609,7 +2611,7 @@ def vault_sync_adrs(inst_dir, cfg):
                      "| ADR | Title | Status | Date |", "|---|---|---|---|"]
             for note, (title, status, date) in sorted(rows.get(label, {}).items()):
                 lines.append(f"| [[{note}]] | {title} | {status} | {date} |")
-            fields = {**extra, "title": Path(rel).stem, "kind": "ai-artifact", "source": f"{label.lower()} adr index", "generated": vault_stamp(), "status": "landed"}
+            fields = {"source": cfg["source"], **extra, "title": Path(rel).stem, "kind": "ai-artifact", "document": f"{label.lower()} adr index", "generated": vault_stamp(), "status": "landed"}
             text = vault_frontmatter(fields) + "\n" + "\n".join(lines) + "\n"
         else:
             fm, body = vault_split_frontmatter(src.read_text(encoding="utf-8"))
@@ -2617,8 +2619,8 @@ def vault_sync_adrs(inst_dir, cfg):
             rows.setdefault(label, {})[note] = (fm.get("title") or src.stem, fm.get("status", ""), fm.get("date", ""))
             # the vault's own keys (realm, area, prompt_ref) win over the record's, the record keeps its title, date,
             # status and tags, so the copy reads as a vault note and still says what the record says
-            fields = {**fm, **extra, **({"tags": fm["tags"]} if fm.get("tags") else {}), "title": fm.get("title") or src.stem,
-                      "kind": "ai-artifact", "source": f"{label.lower()} adr {src_rel}", "generated": vault_stamp()}
+            fields = {"source": cfg["source"], **fm, **extra, **({"tags": fm["tags"]} if fm.get("tags") else {}), "title": fm.get("title") or src.stem,
+                      "kind": "ai-artifact", "document": f"{label.lower()} adr {src_rel}", "generated": vault_stamp()}
             text = vault_frontmatter(fields) + "\n" + body
         out.append({"path": rel, "state": vault_write(Path(cfg["path"]) / rel, text)})
     return out

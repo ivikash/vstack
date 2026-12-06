@@ -11,7 +11,7 @@
   "doc_url": "https://docs.example.com/d/${doc_id}",
   "read_connector": "docs.read",
   "read_args": {"doc_id": "${doc_id}"},
-  "frontmatter": {"realm": "work", "area": "ai", "tags": ["ai", "landed"], "prompt_ref": "vstack vault sync"},
+  "frontmatter": {"realm": "work", "area": "ai", "tags": ["ai", "landed"], "source": "my-agent", "prompt_ref": "vstack vault sync"},
   "_fields": {
     "path": "the vault clone on this machine, `~` allowed",
     "folder": "folder inside the vault for the document copies, created by init",
@@ -20,10 +20,10 @@
     "exclude": "ids left out of \"all\" (a document that already has another copy in the vault)",
     "adr_folder": "folder inside the vault for the ADR mirror, empty turns it off. One sub-folder per repository: the instance's adr/ and the engine's docs/adr",
     "adr_labels": "the sub-folder names, Factory and Engine by default",
-    "source": "the document system's name, written as `source: <source> <doc id> <doc_url>` in each copy",
+    "source": "the document system's name, written as `document: <source> <doc id> <doc_url>` in each copy, and as `source:` unless frontmatter names one",
     "doc_url": "link template, ${doc_id} expands",
     "read_connector": "the connectors.json connector the land stages read documents with; its mcp-servers.json server is started on stdio",
     "read_args": "the tool arguments, ${doc_id} expands",
-    "frontmatter": "extra keys every copy carries, your vault's own contract (realm, area, tags, prompt_ref)"
+    "frontmatter": "extra keys every copy carries, your vault's own contract (realm, area, tags, prompt_ref, and `source` when the contract names its writers)"
   }
 }

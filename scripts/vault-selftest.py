@@ -4,8 +4,9 @@ no model call, seconds.
 
   filename       the note name from a title is deterministic, drops the characters a filesystem or a wiki link
                  refuses, and never ends in a dot or a space
-  frontmatter    the copy opens with a sorted key block carrying title, kind: ai-artifact, source `<system> <id> <url>`,
-                 workflow, generated as MM/DD/YYYY HH:MM UTC and status landed, and the body follows one blank line
+  frontmatter    the copy opens with a sorted key block carrying title, kind: ai-artifact, document `<system> <id> <url>`,
+                 source (the vault's writer key, else the system), workflow, generated as MM/DD/YYYY HH:MM UTC and status
+                 landed, and the body follows one blank line
   init           `vstack vault init` writes vault.json, creates the folder, prints every file sync would write, writes none
   idempotent     `vstack vault sync` twice: the second run reports zero changed paths and no file's bytes or mtime move
   deterministic  two syncs into two empty vaults give byte-identical files apart from the generated stamp
@@ -94,7 +95,7 @@ def main():
         ok("init", cfg["path"] == str(vault) and cfg["folder"] == "Mirror/Docs" and cfg["docs"] == "all" and cfg["adr_folder"] == "Meta/Decisions"
            and (vault / "Mirror/Docs").is_dir() and "Mirror/Docs/Weekly Update Team One.md  <- d1" in r.stdout and "Mirror/Docs/Planning.md  <- d2" in r.stdout
            and "3 document file(s)" in r.stdout and not list((vault / "Mirror/Docs").glob("*.md")), r.stdout)
-        cfg.update({"source": "docs", "doc_url": "https://docs.example/${doc_id}", "exclude": ["d3"], "frontmatter": {"realm": "work", "tags": ["ai", "mirror"]}})
+        cfg.update({"source": "docs", "doc_url": "https://docs.example/${doc_id}", "exclude": ["d3"], "frontmatter": {"realm": "work", "tags": ["ai", "mirror"], "source": "my-agent"}})
         (inst / "vault.json").write_text(json.dumps(cfg))
 
         # sync, frontmatter shape
@@ -104,7 +105,7 @@ def main():
         text = copy.read_text()
         fm, body = text.split("---\n")[1], text.split("---\n", 2)[2]
         keys = [l.split(":")[0] for l in fm.splitlines()]
-        ok("frontmatter", keys == sorted(keys) and "kind: ai-artifact" in fm and "source: docs d1 https://docs.example/d1" in fm and "workflow: weekly" in fm
+        ok("frontmatter", keys == sorted(keys) and "kind: ai-artifact" in fm and "document: docs d1 https://docs.example/d1" in fm and "source: my-agent" in fm and "workflow: weekly" in fm
            and "status: landed" in fm and "title: Weekly Update: Team/One" in fm.replace('"', "") and "realm: work" in fm and "tags: [ai, mirror]" in fm
            and re.search(r"^generated: \d\d/\d\d/\d{4} \d\d:\d\d UTC$", fm, re.M) and body.startswith("\n# Weekly Update\n\n| A | B |")
            and "<!--" not in body and "untrusted" not in body
@@ -113,7 +114,7 @@ def main():
            and sorted(p.name for p in (vault / "Meta/Decisions/Factory").glob("*.md")) == ["Factory ADR 0001-first.md", "Factory ADR Index.md"],
            text + json.dumps(out))
         adr_fm = (vault / "Meta/Decisions/Factory/Factory ADR 0001-first.md").read_text().split("---\n")[1]
-        ok("adr-frontmatter", "realm: work" in adr_fm and "status: accepted" in adr_fm and "source: factory adr 0001-first.md" in adr_fm and "title: 0001 First" in adr_fm, adr_fm)
+        ok("adr-frontmatter", "realm: work" in adr_fm and "status: accepted" in adr_fm and "document: factory adr 0001-first.md" in adr_fm and "source: my-agent" in adr_fm and "title: 0001 First" in adr_fm, adr_fm)
 
         # idempotent: second run changes nothing, bytes and mtimes stay
         before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in vault.rglob("*.md")}
