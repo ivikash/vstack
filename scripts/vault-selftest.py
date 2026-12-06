@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Vault mirror self-test (ADR 0026, 0027, 0028): eighteen behaviours proven against a throwaway instance and a fake
+"""Vault mirror self-test (ADR 0026, 0027, 0028): nineteen behaviours proven against a throwaway instance and a fake
 document server, no model call, seconds.
 
   filename       the note name from a title is deterministic, drops the characters a filesystem or a wiki link
                  refuses, and never ends in a dot or a space
+  readback-canon the reader's own lines go and an inline tag's attributes are sorted, so two reads of an unchanged
+                 document give one text (a `<link>` whose attribute order changes between reads is not drift)
   frontmatter    the copy opens with a sorted key block carrying title, kind: ai-artifact, document `<system> <id> <url>`,
                  source (the vault's writer key, else the system), workflow, generated as MM/DD/YYYY HH:MM UTC and status
                  landed, and the body follows one blank line
@@ -95,6 +97,12 @@ def main():
         ok("filename", f("People Pulse - Daily") == "People Pulse - Daily.md" and f('A/B: "C" *?<>|#^[x] .') == "A B C x.md"
            and f("  Two   spaces  ") == "Two spaces.md" and f("") == "untitled.md" and f("Trailing...") == "Trailing.md"
            and f("Chief of Staff") == f("Chief of Staff"), f('A/B: "C" *?<>|#^[x] .'))
+
+        # readback-canon: the reader's inline tags come back with attributes in no fixed order, the copy sorts them
+        c = eng.vault_clean_readback
+        ok("readback-canon", c('<untrusted-content nonce=x>\n<!-- id=a hash=1 -->\na <link href="https://h/x" target="_self" class="null">d</link> <img src="a" alt="b"/> 1 < 2\n</untrusted-content>')
+           == c('a <link class="null" target="_self" href="https://h/x">d</link> <img alt="b" src="a" /> 1 < 2\n')
+           == 'a <link class="null" href="https://h/x" target="_self">d</link> <img alt="b" src="a"/> 1 < 2\n', c('a <link href="h" target="_self">d</link>'))
 
         # a throwaway instance: documents.json, connectors.json, mcp-servers.json pointing at the fake server
         inst = tmp / "inst"; inst.mkdir()

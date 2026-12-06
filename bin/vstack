@@ -2316,6 +2316,9 @@ VAULT_DEFAULTS = {"enabled": True, "folder": "Documents", "docs": "all", "exclud
 VAULT_NAME_RX = re.compile(r'[\\/:*?"<>|#^\[\]]+')
 VAULT_UNTRUSTED_RX = re.compile(r"^Untrusted document data below.*$")
 VAULT_GENERATED_RX = re.compile(r"^generated: .*$", re.M)
+# an inline tag the reader returns with its attributes in no fixed order (`<link href=... target=...>` one read,
+# `<link target=... href=...>` the next); the copy sorts them so two reads of an unchanged document give one text
+VAULT_TAG_RX = re.compile(r'<([A-Za-z][\w-]*)((?:\s+[\w:-]+="[^"]*")+)\s*(/?)>')
 
 
 def vault_filename(title):
@@ -2445,11 +2448,19 @@ def vault_write(path, text):
     return verb
 
 
+VAULT_ATTR_RX = re.compile(r'[\w:-]+="[^"]*"')
+
+
+def vault_sorted_tag(m):
+    return "<" + m.group(1) + " " + " ".join(sorted(VAULT_ATTR_RX.findall(m.group(2)))) + m.group(3) + ">"
+
+
 def vault_clean_readback(text):
     """The reader's own lines are no part of the document: the block delimiters (`<!-- id=... hash=... -->`), the
     untrusted-content wrapper and its warning line (ADR 0022)."""
     lines = [l for l in text.splitlines() if not READER_LINE_RX.match(l) and not VAULT_UNTRUSTED_RX.match(l)]
     out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
+    out = VAULT_TAG_RX.sub(vault_sorted_tag, out)
     return out + "\n" if out else ""
 
 
