@@ -10,7 +10,7 @@ prune rule is dated before results exist. A later edit to the rule, the rubric o
 invalidates the run and needs a new registration dated after this one. Results go in
 `docs/ablation/results/<date>.md` and never in this file.
 
-The subject is the 727 J claims (irreducible judgment) that `tools/agent_text_inventory.py` left in
+The subject is the 740 J claims (irreducible judgment) that `tools/agent_text_inventory.py` left in
 the instruction files after the 12/06/2026 prune (`tools/agent-text/inventory.csv` at commit
 bb7c01d). R and E claims are already gone or converted. The question is whether the J text changes
 what an agent produces, measured on two real tasks.
