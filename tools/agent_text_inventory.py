@@ -218,13 +218,17 @@ def json_units(path, text, field_patterns):
 
 
 def shell_units(path, text, var_regex):
-    """Yield (line_no, text) for the quoted message literals of a shell script, by a regex that
-    captures the literal in group 1 (the cron messages of a setup script)."""
-    rx = re.compile(var_regex)
+    """Yield (line_no, text) for the quoted message literals of a shell script, by one regex or a
+    list of them, each capturing the literal in group 1 (the cron messages of a setup script).
+    shortcut: a literal that spans lines is read up to its first line end, upgrade when a message
+    needs to be classified past that."""
+    rxs = [re.compile(r) for r in ([var_regex] if isinstance(var_regex, str) else var_regex)]
     for k, l in enumerate(text.split("\n")):
-        m = rx.search(l)
-        if m:
-            yield k + 1, m.group(1)
+        for rx in rxs:
+            m = rx.search(l)
+            if m and m.group(1).strip():
+                yield k + 1, m.group(1)
+                break
 
 
 def load_scope():
@@ -244,6 +248,15 @@ def load_scope():
     return scope, files
 
 
+def record_ranges(scope, rel):
+    """Line ranges of an instruction file that are records kept by owner ruling (scope.json
+    record_sections: {file: [heading, ...]}), counted in bytes and never classified."""
+    heads = scope.get("record_sections", {}).get(rel)
+    if not heads:
+        return []
+    return root_ranges({"root_files": [{"file": rel, "sections": heads}]}).get(rel, [])
+
+
 def load_decisions():
     f = DATA / "decisions.csv"
     rows = []
@@ -256,7 +269,7 @@ def load_decisions():
     return rows, by_key
 
 
-def claims_of(rel, role, json_fields, shell_rx):
+def claims_of(rel, role, json_fields, shell_rx, skip_ranges=()):
     p = ROOT / rel
     text = p.read_text(errors="replace")
     nbytes, nlines = len(text.encode()), text.count("\n") + 1
@@ -270,6 +283,8 @@ def claims_of(rel, role, json_fields, shell_rx):
     else:
         units = md_units(p, text)
     for line, unit in units:
+        if any(a <= line <= b for a, b in skip_ranges):
+            continue
         for s in sentences(unit):
             if is_claim(s):
                 out.append((line, s))
@@ -283,7 +298,15 @@ def scan(write=True):
     totals = {}
     seen_keys = set()
     for rel, role, jf, srx in files:
-        nbytes, nlines, claims = claims_of(rel, role, jf, srx)
+        skip = record_ranges(scope, rel)
+        nbytes, nlines, claims = claims_of(rel, role, jf, srx, skip)
+        if skip:
+            lines_all = (ROOT / rel).read_text(errors="replace").split("\n")
+            kept = sum(len(("\n".join(lines_all[a - 1:b])).encode()) for a, b in skip)
+            rec = totals.setdefault("record", {"files": 0, "bytes": 0, "lines": 0, "claims": 0, "R": 0, "E": 0, "J": 0, "bytes_R": 0, "bytes_E": 0, "bytes_J": 0})
+            rec["bytes"] += kept
+            rec["lines"] += sum(b - a + 1 for a, b in skip)
+            nbytes -= kept
         t = totals.setdefault(role, {"files": 0, "bytes": 0, "lines": 0, "claims": 0, "R": 0, "E": 0, "J": 0, "bytes_R": 0, "bytes_E": 0, "bytes_J": 0})
         t["files"] += 1
         t["bytes"] += nbytes
@@ -410,6 +433,8 @@ def selftest():
     assert len(ju) == 1 and "REPLACES" in ju[0][1], ju
     su = list(shell_units(Path("s.sh"), 'x=1\n  [people-pulse-daily]="vstack render a.json --harness kirocrew"\n', r'^\s*\[[^]]*\]="(.*)"\s*$'))
     assert su == [(2, "vstack render a.json --harness kirocrew")], su
+    su2 = list(shell_units(Path("s.sh"), 'X_MSG="Do the thing. Never send."\nadd_cron "n" "k" "$(wf_cron w)" "$(wf_msg w \'Draft only, never post\')"\n', [r'_MSG="(.*)"\s*$', r"wf_msg [a-z-]+ '([^']*)"]))
+    assert [u[1] for u in su2] == ["Do the thing. Never send.", "Draft only, never post"], su2
     assert words("one two three-four 5") == 4
     print("agent_text_inventory selftest ok")
 
