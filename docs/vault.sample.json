@@ -1,29 +1,36 @@
 {
-  "_note": "Copy to <instance>/vault.json, or run `vstack vault init --path <vault> --folder <folder>` which writes it. Every landed document in documents.json gets one deterministic copy at <path>/<folder>/<title>.md, every ADR one copy under <adr_folder>/<label>/, both overwritten in place. The engine writes into the vault clone only: pushing the clone wherever it syncs is your own batch, which runs `vstack vault sync` between its pull and its push (ADR 0026).",
+  "_note": "Copy to <instance>/vault.json, or run `vstack vault init --path <vault> --folder <folder>` which writes it. Every landed document in documents.json gets one deterministic copy at <path>/<folder>/<title>.md, every ADR one copy under <adr_folder>/<label>/, both overwritten in place. Per-event documents (one document per event, never in documents.json) come from `folders` (every document of a document-system folder, listed live) and from `docs` objects with a `subfolder`, and land at <path>/<folder>/<subfolder>/<title>.md (ADR 0028). The engine writes into the vault clone only: pushing the clone wherever it syncs is your own batch, which runs `vstack vault sync` between its pull and its push (ADR 0026).",
   "path": "~/notes/my-vault",
   "folder": "Documents/Landed",
   "enabled": true,
-  "docs": "all",
+  "docs": ["all", {"id": "DECK000000", "subfolder": "Decks", "kind": "deck"}, {"id": "WEEK000000", "title": "[12/04/2026] Weekly Update", "subfolder": "Weekly Updates", "kind": "weekly-update"}],
   "exclude": [],
+  "folders": [
+    {"chorus_folder_id": "fld_onepagers", "vault_subfolder": "One Pagers", "kind": "one-pager"},
+    {"chorus_folder_id": "fld_talentcards", "vault_subfolder": "Talent Cards", "kind": "talent-card"}
+  ],
   "adr_folder": "Meta/Decisions",
   "adr_labels": {"instance": "Factory", "engine": "Engine"},
   "source": "docs",
   "doc_url": "https://docs.example.com/d/${doc_id}",
   "read_connector": "docs.read",
   "read_args": {"doc_id": "${doc_id}"},
+  "list_args": {"folder_id": "${folder_id}"},
   "frontmatter": {"realm": "work", "area": "ai", "tags": ["ai", "landed"], "source": "my-agent", "prompt_ref": "vstack vault sync"},
   "_fields": {
     "path": "the vault clone on this machine, `~` allowed",
     "folder": "folder inside the vault for the document copies, created by init",
     "enabled": "false turns the mirror off everywhere (sync writes nothing, record skips it)",
-    "docs": "\"all\" is every rolling document in documents.json, or a list of ids and {\"id\", \"title\"} objects for documents it does not list",
-    "exclude": "ids left out of \"all\" (a document that already has another copy in the vault)",
+    "docs": "\"all\" is every rolling document in documents.json. A list may hold \"all\", rolling ids, and {\"id\", \"title\", \"subfolder\", \"kind\"} objects: a single document documents.json does not list, written under <folder>/<subfolder>/ when `subfolder` is set. `title` may be left out when the document sits in a configured folder (the listing supplies it), otherwise it is required. `kind` becomes the copy's `workflow` key",
+    "exclude": "ids left out everywhere (a document that already has another copy in the vault, or one in a listed folder you do not want)",
+    "folders": "document-system folders mirrored whole: every prose document of `chorus_folder_id` lands at <folder>/<vault_subfolder>/<title>.md with `workflow: <kind>` and the sub-folder slug added to `tags`. Listed live on every sync through the read connector's tool with `list_args`. A document already named by `docs` or documents.json is not written again from a folder. Two titles that give one note name both take ` (<doc id>)`. A folder whose listing fails keeps every copy that run",
     "adr_folder": "folder inside the vault for the ADR mirror, empty turns it off. One sub-folder per repository: the instance's adr/ and the engine's docs/adr",
     "adr_labels": "the sub-folder names, Factory and Engine by default",
     "source": "the document system's name, written as `document: <source> <doc id> <doc_url>` in each copy, and as `source:` unless frontmatter names one",
-    "doc_url": "link template, ${doc_id} expands",
+    "doc_url": "link template, ${doc_id} expands. Also how `vstack record` reads the document id out of a run's `landed` link",
     "read_connector": "the connectors.json connector the land stages read documents with; its mcp-servers.json server is started on stdio",
     "read_args": "the tool arguments, ${doc_id} expands",
+    "list_args": "the same tool's arguments for listing one folder, ${folder_id} expands. The reply is read in the Chorus list-content shape (`docs[]` with doc_id, title, doc_type, and `next_cursor` for the next page, sent back as `cursor`)",
     "frontmatter": "extra keys every copy carries, your vault's own contract (realm, area, tags, prompt_ref, and `source` when the contract names its writers)"
   }
 }

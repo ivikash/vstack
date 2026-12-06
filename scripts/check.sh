@@ -12,8 +12,8 @@
 #   promo-lint  scripts/promo-lint.py fails the red promo-doc fixture and passes the green one
 #   engine      scripts/engine-selftest.py: record replaces by run id, gather steps render, ${instance} expands, kirocrew dry runs never schedule
 #   vault       scripts/vault-selftest.py: the vault mirror names files deterministically, writes nothing on a second run,
-#               falls back to the latest landed draft, removes its own orphans, reports drift, and `record` refreshes the
-#               landed document's copy
+#               falls back to the latest landed draft, removes its own orphans, reports drift, mirrors every document of a
+#               configured folder under its sub-folder, and `record` refreshes or creates the landed document's copy
 #   instance    the instance pointed at by VSTACK_INSTANCE (if set) is NOT inside this repo and is
 #               NOT a remote of it, so private files cannot be committed here by mistake
 set -euo pipefail

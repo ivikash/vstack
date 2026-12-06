@@ -189,7 +189,18 @@ keys are the ones your vault's contract wants, `source` included when the contra
 takes the latest landed draft of that document and the copy says `status: landed-from-draft`. After
 `vstack record`, the copy of the document that run landed in is refreshed. A full sync also removes
 its own orphans: a copy whose source was renamed, renumbered or excluded goes, a note it did not write
-stays (ADR 0027). The engine writes into the
+stays (ADR 0027).
+
+Per-event documents are covered too (ADR 0028). A one-pager, a talent card or a promotion draft is one
+document per event, and nothing in `documents.json` names it. The `vault.json` key `folders` names each
+document folder once, as `{chorus_folder_id, vault_subfolder, kind}`, and `docs` may name a single
+document as `{id, subfolder, kind, title}`. Sync lists every folder through the same read connector and writes
+`<folder>/<subfolder>/<title>.md` per document, `workflow: <kind>` and the sub-folder slug in `tags`.
+Two titles that give one note name both take ` (<doc id>)`, so the result never depends on listing
+order. A document already mirrored as a rolling document is not written twice. A folder whose listing
+fails keeps every copy, since nothing there is known to be an orphan. The record stage finds the
+document a run just landed by its id in the configured folders and writes that one copy at once. A
+new one-pager reaches the vault without waiting for the next full sync. The engine writes into the
 vault clone only: if the clone syncs somewhere (a bucket, a phone), your own batch pulls, runs
 `vstack vault sync`, and pushes.
 

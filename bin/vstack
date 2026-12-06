@@ -2303,11 +2303,15 @@ def new_workflow(args):
 # ----------------------------------------------------------------------------- vault mirror (ADR 0026)
 # Every landed document has one deterministic copy in the owner's notes vault: `<vault>/<folder>/<title>.md`, title
 # from documents.json, overwritten in place, same inputs give byte-identical files, a second run writes nothing.
+# Per-event documents (one-pagers, talent cards, promo drafts: one Chorus doc per event, none in documents.json) are
+# listed live from their Chorus folders (`folders`) or named one by one (`docs` objects with a `subfolder`) and land at
+# `<vault>/<folder>/<subfolder>/<title>.md` (ADR 0028). The record hook mirrors the one a run just landed.
 # Config is <instance>/vault.json (docs/vault.sample.json). The engine writes files into the vault clone only; pushing
 # the clone wherever it syncs is the instance's own batch, which runs `vstack vault sync` between its pull and push.
 VAULT_FILE = "vault.json"
 VAULT_DEFAULTS = {"enabled": True, "folder": "Documents", "docs": "all", "exclude": [], "adr_folder": "", "source": "docs", "doc_url": "",
-                  "read_connector": "docs.read", "read_args": {"doc_id": "${doc_id}"}, "frontmatter": {}}
+                  "read_connector": "docs.read", "read_args": {"doc_id": "${doc_id}"}, "frontmatter": {},
+                  "folders": [], "list_args": {"folder_id": "${folder_id}"}}
 # characters a note name may not carry on any filesystem or in a wiki link (`/ \ : * ? " < > |` plus `# ^ [ ]`)
 VAULT_NAME_RX = re.compile(r'[\\/:*?"<>|#^\[\]]+')
 VAULT_UNTRUSTED_RX = re.compile(r"^Untrusted document data below.*$")
@@ -2336,26 +2340,71 @@ def vault_config(inst_dir):
 
 
 def vault_docs(inst_dir, cfg):
-    """The documents the mirror covers, as [{id, title, workflow}], in documents.json order. `docs: "all"` is every
-    rolling document except `exclude` ids, a list names ids (strings) or {id, title} objects for a document
-    documents.json does not list."""
+    """The documents the mirror names statically, as [{id, title, workflow, subfolder}], in documents.json order.
+    `docs: "all"` is every rolling document except `exclude` ids. A list names rolling ids (strings), the word "all",
+    or {id, title, subfolder, kind} objects: a single per-event document (a deck, one weekly update) mirrored under
+    `<folder>/<subfolder>/`. Its title may be left out when the document sits in a configured folder (the listing
+    supplies it); otherwise it is required. Folder entries (`folders`) are listed live by vault_folder_docs."""
     docs_file = Path(inst_dir).expanduser() / "documents.json"
     rolling = (load(docs_file).get("rolling") or []) if docs_file.exists() else []
     by_id = {d.get("id"): d for d in rolling if d.get("id")}
     wanted = cfg.get("docs", "all")
     excluded = set(cfg.get("exclude") or [])
-    if wanted == "all":
-        chosen = [by_id[k] for k in by_id if k not in excluded]
-    else:
-        chosen = []
-        for w in wanted:
-            if isinstance(w, dict):
-                chosen.append({**by_id.get(w.get("id"), {}), **w})
-            elif w in by_id:
+    chosen = []
+    for w in ([wanted] if isinstance(wanted, str) else wanted):
+        if w == "all":
+            chosen += [by_id[k] for k in by_id if k not in excluded]
+        elif isinstance(w, dict):
+            if not w.get("id"):
+                die(f"{VAULT_FILE}: every object in `docs` needs an `id`")
+            if w["id"] in excluded:
+                continue
+            chosen.append({**by_id.get(w["id"], {}), **w})
+        elif w in by_id:
+            if w not in excluded:
                 chosen.append(by_id[w])
-            else:
-                die(f"{VAULT_FILE}: doc id {w!r} is not in documents.json rolling, give it as {{\"id\", \"title\"}}")
-    return [{"id": d["id"], "title": d.get("title") or d["id"], "workflow": d.get("writer") or d.get("workflow") or ""} for d in chosen]
+        else:
+            die(f"{VAULT_FILE}: doc id {w!r} is not in documents.json rolling, give it as {{\"id\", \"title\"}}")
+    return [{"id": d["id"], "title": d.get("title") or "", "workflow": d.get("writer") or d.get("workflow") or d.get("kind") or "",
+             "subfolder": str(d.get("subfolder") or "").strip("/")} for d in chosen]
+
+
+def vault_folders(cfg):
+    """The configured Chorus-style folders, each {chorus_folder_id, vault_subfolder, kind}, validated."""
+    out = []
+    for f in cfg.get("folders") or []:
+        if not f.get("chorus_folder_id") or not str(f.get("vault_subfolder") or "").strip("/"):
+            die(f"{VAULT_FILE}: every `folders` entry needs `chorus_folder_id` and `vault_subfolder`: {f}")
+        out.append({"id": f["chorus_folder_id"], "subfolder": str(f["vault_subfolder"]).strip("/"), "kind": f.get("kind") or ""})
+    return out
+
+
+def vault_list_folder(reader, cfg, folder_id):
+    """Every document row of one folder through the read connector's tool with `list_args`, following `next_cursor`
+    pages. Returns [{id, title, doc_type}]. shortcut: the reply is read in the Chorus list-content shape (`docs[]`
+    with doc_id, title, doc_type, and next_cursor), make the field names configurable when a second document system
+    needs the folder mirror."""
+    client, tool = reader
+    rows, cursor, pages = [], None, 0
+    while True:
+        args = expand_deep(json.loads(json.dumps(cfg["list_args"])), {"folder_id": folder_id})
+        if cursor:
+            args["cursor"] = cursor
+        text = vault_clean_readback(client.call(tool, args))
+        try:
+            reply = json.loads(text)
+        except ValueError:
+            reply = json.loads(text[text.find("{"):text.rfind("}") + 1])
+        for d in reply.get("docs") or []:
+            if d.get("doc_id"):
+                rows.append({"id": d["doc_id"], "title": d.get("title") or d["doc_id"], "doc_type": d.get("doc_type") or "prose"})
+        cursor, pages = reply.get("next_cursor"), pages + 1
+        if not cursor or pages >= 50:
+            return rows
+
+
+def vault_subfolder_slug(sub):
+    return re.sub(r"[^a-z0-9]+", "-", sub.lower()).strip("-")
 
 
 def vault_yaml_value(v):
@@ -2513,14 +2562,72 @@ def vault_doc_text(cfg, doc, body, read_from):
     if cfg.get("doc_url"):
         pointer += " " + expand(cfg["doc_url"], {"doc_id": doc["id"]})
     fields = {"source": cfg["source"], **(cfg.get("frontmatter") or {})}
+    if doc.get("subfolder"):
+        # the vault contract's `tags: [<area>, <sub-folder slug>]`: the per-event copies add their sub-folder
+        tags = list(fields.get("tags") or []) if isinstance(fields.get("tags"), (list, tuple)) else [fields["tags"]] if fields.get("tags") else []
+        slug = vault_subfolder_slug(doc["subfolder"])
+        fields["tags"] = tags + ([slug] if slug and slug not in tags else [])
     fields.update({"title": doc["title"], "kind": "ai-artifact", "document": pointer, "workflow": doc.get("workflow") or "", "generated": vault_stamp(),
                    "status": "landed" if read_from == "document" else "landed-from-draft"})
     return vault_frontmatter(fields) + "\n" + body
 
 
-def vault_plan(inst_dir, cfg):
+def vault_plan_full(inst_dir, cfg, reader=None):
+    """([(relative path, doc)], [(subfolder, why)]): every document the mirror covers, sorted by path, plus the
+    sub-folders whose live listing failed (no reader, or the folder unreadable), which a sync then leaves alone.
+
+    Rolling documents go to `<folder>/<title>.md`. Single `docs` entries with a `subfolder` and every document of a
+    `folders` entry go to `<folder>/<subfolder>/<title>.md`. One document has one copy: an id named statically (rolling
+    or `docs`) is not written again from a folder listing, and `exclude` applies everywhere. Two documents whose titles
+    give the same note name both get ` (<doc id>)` after the title, so the result does not depend on listing order.
+    Non-prose rows (spreadsheets, canvases) are left out: the read connector cannot return their markdown."""
+    static = vault_docs(inst_dir, cfg)
+    excluded = set(cfg.get("exclude") or [])
+    seen = {d["id"] for d in static}
+    docs, unlisted, by_folder = list(static), [], {}
+    for f in vault_folders(cfg):
+        if not reader:
+            unlisted.append((f["subfolder"], "no reader")); continue
+        try:
+            rows = vault_list_folder(reader, cfg, f["id"])
+        except Exception as e:
+            unlisted.append((f["subfolder"], str(e)[:120])); continue
+        by_folder[f["id"]] = rows
+        for r in rows:
+            if r["id"] in seen or r["id"] in excluded or r["doc_type"] != "prose":
+                continue
+            seen.add(r["id"])
+            docs.append({"id": r["id"], "title": r["title"], "workflow": f["kind"], "subfolder": f["subfolder"]})
+    listed_titles = {r["id"]: r["title"] for rows in by_folder.values() for r in rows}
+    for d in docs:
+        if not d["title"]:
+            d["title"] = listed_titles.get(d["id"]) or ""
+        if not d["title"]:
+            if reader is None and d.get("subfolder"):
+                d["title"] = d["id"]  # a single document whose title only the listing knows, unreadable this run
+            else:
+                die(f"{VAULT_FILE}: document {d['id']} has no title: give it one in `docs`, or put the document in a configured folder")
+    names = {}  # by note name across every sub-folder: a vault keeps basenames unique, not only within one folder
+    for d in docs:
+        names.setdefault(vault_filename(d["title"]), []).append(d)
+    plan = []
+    for name, group in names.items():
+        for d in group:
+            fn = name if len(group) == 1 else vault_filename(f"{d['title']} ({d['id']})")
+            sub = d.get("subfolder") or ""
+            plan.append((f"{cfg['folder']}/{sub}/{fn}" if sub else f"{cfg['folder']}/{fn}", d))
+    return sorted(plan, key=lambda x: x[0]), unlisted
+
+
+def vault_plan(inst_dir, cfg, reader=None):
     """(relative path, doc) for every configured document, the list `init` prints and `sync` writes."""
-    return [(f"{cfg['folder']}/{vault_filename(d['title'])}", d) for d in vault_docs(inst_dir, cfg)]
+    return vault_plan_full(inst_dir, cfg, reader)[0]
+
+
+def vault_subfolders(inst_dir, cfg):
+    """Every sub-folder the mirror owns under `folder`: from `folders` and from single `docs` entries, sorted."""
+    subs = {f["subfolder"] for f in vault_folders(cfg)} | {d["subfolder"] for d in vault_docs(inst_dir, cfg) if d.get("subfolder")}
+    return sorted(subs)
 
 
 def vault_prune(cfg, folder_rel, keep, pointer_prefix):
@@ -2550,7 +2657,11 @@ def vault_sync_docs(inst_dir, cfg, run_root, only_ids=None, quiet=False):
         print(f"vault: document system unreadable ({why}), falling back to the latest landed draft per document")
     out = []
     try:
-        for rel, doc in vault_plan(inst_dir, cfg):
+        plan, unlisted = vault_plan_full(inst_dir, cfg, reader)
+        for sub, w in unlisted:
+            if not quiet:
+                print(f"vault: folder {cfg['folder']}/{sub} not listed ({w}), its copies are left as they are", file=sys.stderr)
+        for rel, doc in plan:
             if only_ids is not None and doc["id"] not in only_ids:
                 continue
             body, read_from = None, None
@@ -2572,8 +2683,37 @@ def vault_sync_docs(inst_dir, cfg, run_root, only_ids=None, quiet=False):
         if reader:
             reader[0].close()
     if only_ids is None:
-        out += vault_prune(cfg, cfg["folder"], {rel for rel, _ in vault_plan(inst_dir, cfg)}, f"{cfg['source']} ")
+        keep = {rel for rel, _ in plan}
+        out += vault_prune(cfg, cfg["folder"], keep, f"{cfg['source']} ")
+        skipped = {sub for sub, _ in unlisted}
+        for sub in vault_subfolders(inst_dir, cfg):
+            if sub not in skipped:  # a folder whose listing failed keeps every copy: nothing is known to be an orphan
+                out += vault_prune(cfg, f"{cfg['folder']}/{sub}", keep, f"{cfg['source']} ")
     return out
+
+
+def vault_landed_doc_id(result, cfg):
+    """The document id a run landed in, from result.json `landed`: `landed.<system>.doc_id`, `landed.doc_id`, a `url`,
+    or the whole value when it is a string (a bare id, or a link in the `doc_url` shape). None when there is none."""
+    landed = (result or {}).get("landed")
+    cands = []
+    if isinstance(landed, dict):
+        blocks = [landed] + [v for k, v in sorted(landed.items()) if isinstance(v, dict)]  # `landed.chorus`, `landed.<system>`
+        cands += [b.get("doc_id") for b in blocks] + [b.get("url") for b in blocks]
+    elif isinstance(landed, str):
+        cands.append(landed)
+    rx = None
+    if cfg.get("doc_url") and "${doc_id}" in cfg["doc_url"]:
+        rx = re.compile(re.escape(cfg["doc_url"]).replace(re.escape("${doc_id}"), r"([A-Za-z0-9_-]+)"))
+    for c in cands:
+        if not c or not isinstance(c, str):
+            continue
+        if re.fullmatch(r"[A-Za-z0-9_-]+", c.strip()):
+            return c.strip()
+        m = rx.search(c) if rx else None
+        if m:
+            return m.group(1)
+    return None
 
 
 def vault_split_frontmatter(text):
@@ -2657,7 +2797,10 @@ def vault_check(inst_dir, cfg, run_root):
     reader, why = vault_reader(inst_dir, cfg)
     out = []
     try:
-        for rel, doc in vault_plan(inst_dir, cfg):
+        plan, unlisted = vault_plan_full(inst_dir, cfg, reader)
+        for sub, w in unlisted:
+            out.append({"path": f"{cfg['folder']}/{sub}/", "doc_id": "", "state": "unreadable", "why": w})
+        for rel, doc in plan:
             target = Path(cfg["path"]) / rel
             if not reader:
                 out.append({"path": rel, "doc_id": doc["id"], "state": "unreadable", "why": why}); continue
@@ -2685,11 +2828,17 @@ def vault_after_record(inst_dir, result, run_root):
         cfg = vault_config(inst_dir)
         if not cfg or not cfg.get("enabled", True):
             return
-        landed = (result or {}).get("landed")
-        doc_id = ((landed.get("chorus") or {}).get("doc_id") or landed.get("doc_id")) if isinstance(landed, dict) else None
-        if not doc_id or doc_id not in {d["id"] for d in vault_docs(inst_dir, cfg)}:
+        doc_id = vault_landed_doc_id(result, cfg)
+        if not doc_id:
             return
-        for r in vault_sync_docs(inst_dir, cfg, run_root, only_ids={doc_id}, quiet=True):
+        if doc_id not in {d["id"] for d in vault_docs(inst_dir, cfg)} and not vault_folders(cfg):
+            return
+        # a per-event document is found by listing the configured folders, so a new one-pager reaches the vault
+        # the moment its run is recorded, without waiting for the next full sync
+        done = vault_sync_docs(inst_dir, cfg, run_root, only_ids={doc_id}, quiet=True)
+        if not done:
+            print(f"vault: {doc_id} is not a mirrored document (not rolling, not in `docs`, not in a configured folder)")
+        for r in done:
             print(f"vault: {r['state']} {r['path']}" + (f" (from {r['read_from']})" if r.get("read_from") else ""))
     except SystemExit:
         raise
@@ -2707,18 +2856,27 @@ def vault(args):
         cfg = load(cfg_file) if cfg_file.exists() else {}
         cfg.update({"path": str(Path(args.path).expanduser()), "folder": args.folder.strip("/"), "enabled": True})
         cfg.setdefault("docs", "all"); cfg.setdefault("adr_folder", args.adr_folder or cfg.get("adr_folder", ""))
-        for k in ("source", "doc_url", "read_connector", "read_args", "frontmatter"):
+        for k in ("source", "doc_url", "read_connector", "read_args", "frontmatter", "folders", "list_args"):
             cfg.setdefault(k, VAULT_DEFAULTS[k])
         if args.adr_folder:
             cfg["adr_folder"] = args.adr_folder.strip("/")
         cfg_file.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n")
         full = vault_config(inst_dir)
         (Path(full["path"]) / full["folder"]).mkdir(parents=True, exist_ok=True)
-        plan = vault_plan(inst_dir, full)
+        for sub in vault_subfolders(inst_dir, full):
+            (Path(full["path"]) / full["folder"] / sub).mkdir(parents=True, exist_ok=True)
+        reader, why = vault_reader(inst_dir, full) if full.get("folders") else (None, "")
+        try:
+            plan, unlisted = vault_plan_full(inst_dir, full, reader)
+        finally:
+            if reader:
+                reader[0].close()
         print(f"vault init: wrote {cfg_file}, folder {Path(full['path']) / full['folder']}")
         print(f"dry run: {len(plan)} document file(s) `vstack vault sync` would write")
         for rel, d in plan:
             print(f"  {rel}  <- {d['id']} ({d.get('workflow') or 'no workflow'})")
+        for sub, w in unlisted:
+            print(f"  (folder {full['folder']}/{sub} not listed: {w})")
         adrs = vault_adr_plan(inst_dir, full)
         if adrs:
             print(f"dry run: {len(adrs)} ADR file(s) (indexes included) under {full['adr_folder']}/")
