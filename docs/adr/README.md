@@ -34,3 +34,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0028](0028-per-event-documents-have-one-copy-in-the-vault-too.md) | Per-event documents have one copy in the vault too: folders listed live, one copy at record time | accepted |
 | [0029](0029-the-adr-index-is-rendered-from-the-files-h1-lines.md) | The ADR index is rendered from the files' H1 lines: nothing cut, nothing written twice | accepted |
 | [0030](0030-agent-facing-prose-is-inventoried-classified-and-pruned.md) | Agent-facing prose is inventoried, classified and pruned to the judgment claims, the ablation is pre-registered | accepted |
+| [0031](0031-a-pre-registered-prune-names-the-task-classes-that-exercise-every-file-in-scope.md) | A pre-registered prune names the task classes that exercise every file in scope, the 12/06/2026 result is recorded and nothing is pruned | accepted |
