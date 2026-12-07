@@ -946,11 +946,20 @@ def gather_preamble(g):
 
 
 # ----------------------------------------------------------------------------- harness
+def vstack_allow_rules(vstack_bin=None):
+    """The two engine commands the rendered prompt orders the agent to run (stage 4b `check-run`, stage 6
+    `record`), as Claude Code Bash allow rules on this checkout's absolute path. Without them every
+    task-1 dry run of the 12/06/2026 ablation ended with status `failed` although the contract was met,
+    because the agent could not run what the prompt told it to (scripts/engine-selftest.py harness-allow)."""
+    b = vstack_bin or str(Path(__file__).resolve())
+    return [f"Bash({b} check-run:*)", f"Bash({b} record:*)", f"Bash(python3 {b} check-run:*)", f"Bash(python3 {b} record:*)"]
+
+
 def harness_cmd(harness, prompt_file, run_dir, agent=None, model=None):
     p = str(prompt_file)
     if harness == "claude":
         cmd = ["claude", "-p", "--output-format", "text", "--permission-mode", "acceptEdits",
-               "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Bash(mkdir:*)", "Bash(cp:*)", "Bash(cat:*)"]
+               "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Bash(mkdir:*)", "Bash(cp:*)", "Bash(cat:*)"] + vstack_allow_rules()
         if model:
             cmd += ["--model", model]
         return cmd, open(prompt_file).read()
