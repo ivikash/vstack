@@ -672,7 +672,8 @@ def check(text, rules, glossary_texts=(), known_terms_set=(), bare_terms_map=Non
     if bare_terms_map:
         for bare, longs in bare_terms_map.items():
             pats = [re.escape(bare) + r"\s*\((?!\d)[^)\n]{3,}\)"] + [re.escape(x).replace(r"\ ", r"[\s-]+") for x in longs]
-            BARE = re.compile(r"(?<![\w])(?:" + "|".join(pats) + r")(?![\w])", re.I)
+            # a term joined into an identifier or a path (content-creator-split/, ~/content-creator) is a name, not the term in prose
+            BARE = re.compile(r"(?<![\w/-])(?:" + "|".join(pats) + r")(?![\w-])", re.I)
             for i, l in enumerate(lines):
                 if _exempt(l, prefixes) or l.strip().startswith("<!--"):
                     continue
