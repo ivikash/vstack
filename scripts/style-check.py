@@ -420,7 +420,8 @@ def check(text, rules, glossary_texts=(), known_terms_set=(), bare_terms_map=Non
                 continue
             t = _links_replaced(l)
             t = re.sub(r"https?://\S+", "URL", t)
-            for m in re.finditer(r"(?<![\w/])(\d{4}-\d{2}-\d{2})(?![\w/])", t):
+            # a date joined into a file name (report-2026-12-07.md, 2026-12-07.diff) is a token, not prose
+            for m in re.finditer(r"(?<![\w/-])(\d{4}-\d{2}-\d{2})(?![\w/-]|\.\w)", t):
                 add("iso-date", f"{m.group(0)}: {t[max(0, m.start() - 30):m.end() + 20]}", i + 1)
 
     # links whose label is the URL
@@ -582,7 +583,9 @@ def check(text, rules, glossary_texts=(), known_terms_set=(), bare_terms_map=Non
                     continue  # `more regions`: the noun is the unit
                 m = cand
                 break
-            if m and re.search(r"\d", t) and not units.search(t):
+            # a year, a date or a clock time is not a quantity: "the saved form for RenderATL 2027" carries no figure
+            figures = re.sub(r"\b\d{1,2}/\d{1,2}/\d{4}\b|\b\d{1,2}:\d{2}\b|\b(?:19|20)\d{2}\b", "", t)
+            if m and re.search(r"\d", figures) and not units.search(t):
                 add("quantity-without-unit", f"{m.group(0)}: {t[max(0, m.start() - 40):m.end() + 40]}", lineno)
 
     # a sentence that cites a figure does not repeat the date the figure draws (owner review 1)
