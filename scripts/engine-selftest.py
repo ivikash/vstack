@@ -434,6 +434,22 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     assert json.load(open(old_dir / "reflect-24h.json"))["status"] == "superseded" and "1 superseded" in r.stderr, r.stderr
     print("reflect-superseded ok")
 
+    # reflect-in-place: a view rewritten whole each run (sink.document.rewrite "in_place") opens its draft with a content
+    # heading that differs per wake, so the heading match above never fires. Any later landed run on the document replaced it.
+    view_a = row("20261129-100000-aaaaaa", "docCCCCCCCCC", "# Inbox\n\n## Open threads\n\n| a |\n| --- |\n| 1 |\n")
+    view_b = row("20261129-110000-bbbbbb", "docCCCCCCCCC", "# Inbox\n\n## Needs you\n\n| a |\n| --- |\n| 2 |\n")
+    vrows = [view_a, view_b]
+    assert vm.superseded_by(vrows, view_a["run_id"], wf_id, "docCCCCCCCCC", "## Open threads") is None, "the heading rule alone must stay as it was"
+    assert vm.superseded_by(vrows, view_a["run_id"], wf_id, "docCCCCCCCCC", "## Open threads", True) == view_b["run_id"], "an in-place view was not superseded by the later wake"
+    assert vm.superseded_by(vrows, view_b["run_id"], wf_id, "docCCCCCCCCC", "## Needs you", True) is None, "the newest wake was called superseded"
+    vinst = tmp / "inst-view"
+    (vinst / "workflows").mkdir(parents=True, exist_ok=True)
+    (vinst / "workflows" / "view-wf.json").write_text(json.dumps({"sink": {"document": {"rewrite": "in_place"}}}))
+    (vinst / "workflows" / "plain-wf.json").write_text(json.dumps({"sink": {"document": {"kind": "rolling"}}}))
+    assert vm._rewrites_in_place(vinst, "view-wf") is True and vm._rewrites_in_place(vinst, "plain-wf") is False
+    assert vm._rewrites_in_place(vinst, "no-such-wf") is False and vm._rewrites_in_place(None, "view-wf") is False
+    print("reflect-in-place ok")
+
     # reflect-suspect (ADR 0021): a read-back that shares almost nothing with the draft is a wrong base, not an owner
     # rewrite. The ratio is recorded as suspect, the scorecard is left alone and nothing is filed or auto-applied
     new_dir = pathlib.Path(new["run_dir"])

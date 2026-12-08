@@ -1718,17 +1718,32 @@ def _draft_heading(run_dir):
     return next((l for l in p.read_text().splitlines() if l.startswith("## ")), "") if p.exists() else ""
 
 
-def superseded_by(rows, run_id, workflow, doc_id, heading):
+def superseded_by(rows, run_id, workflow, doc_id, heading, in_place=False):
     """The id of a later landed run of the same workflow on the same document and section, else None (ADR 0021).
     Later means a greater run id: the id carries the start time, while a re-landing copies `started` from the run it
     replaces. A rolling document's later run writes a new section under its own heading, so it supersedes nothing.
-    A run with no heading on either side is taken as the same section (a whole-document landing)."""
+    A run with no heading on either side is taken as the same section (a whole-document landing).
+    A workflow whose sink.document.rewrite is "in_place" rewrites the whole view each run (the Inbox, the dashboard): the first
+    heading of its draft is a content heading that changes from wake to wake (`## Open threads`, then `## Needs you`), so any
+    later landed run on the document replaced this one and the heading is not compared (the 12/07/2026 Inbox reflect read a
+    later wake's view as 195 owner edits, ratio 1.0)."""
     if not doc_id or not run_id:
         return None
     later = sorted(m["run_id"] for m in rows
                    if m.get("run_id", "") > run_id and (m.get("workflow") or m.get("cell")) == workflow and _landed_doc(m) == doc_id
-                   and (not heading or not _draft_heading(m.get("run_dir", "")) or _draft_heading(m.get("run_dir", "")) == heading))
+                   and (in_place or not heading or not _draft_heading(m.get("run_dir", "")) or _draft_heading(m.get("run_dir", "")) == heading))
     return later[-1] if later else None
+
+
+def _rewrites_in_place(inst, workflow):
+    """True when the workflow's sink.document.rewrite is "in_place" in the instance's workflows/<workflow>.json."""
+    if not inst or not workflow:
+        return False
+    p = Path(inst) / "workflows" / f"{workflow}.json"
+    try:
+        return ((json.loads(p.read_text()).get("sink") or {}).get("document") or {}).get("rewrite") == "in_place"
+    except (OSError, ValueError):
+        return False
 
 
 def _reflect_record(run_dir, ledger_root, age, out, line):
@@ -1760,7 +1775,7 @@ def reflect(args):
             age_h = (nowt - m["_started"]).total_seconds() / 3600
             for age, lo, hi in (("24h", 24, 7 * 24), ("7d", 7 * 24, 10 * 24)):
                 if lo <= age_h < hi and not (rd / f"reflect-{age}.json").exists():
-                    later = superseded_by(rows, m.get("run_id"), m.get("workflow") or m.get("cell"), doc, _draft_heading(rd))
+                    later = superseded_by(rows, m.get("run_id"), m.get("workflow") or m.get("cell"), doc, _draft_heading(rd), _rewrites_in_place(inst, m.get("workflow") or m.get("cell")))
                     if later:
                         # recorded here so the worker never reads the document back for a run that no longer owns it
                         out = {"age": age, "doc_id": doc, "status": "superseded", "superseded_by": later, "computed_at": now()}
@@ -1788,7 +1803,7 @@ def reflect(args):
     sc = run_dir / "scorecard.json"
     card = load(sc) if sc.exists() else scorecard(run_dir)
     run_id = card.get("run_id") or run_dir.name.split("-", 1)[-1]
-    later = superseded_by(runs_from_ledger(ledger_root), run_id, workflow, doc_id, heading)
+    later = superseded_by(runs_from_ledger(ledger_root), run_id, workflow, doc_id, heading, _rewrites_in_place(inst, workflow))
     if later:
         out = {"age": age, "doc_id": doc_id, "status": "superseded", "superseded_by": later, "computed_at": now()}
         if not args.dry_run and not args.render:
