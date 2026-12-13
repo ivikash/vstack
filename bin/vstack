@@ -293,6 +293,10 @@ def check(workflows_dir, private_component):
         sr = g.get("style_rules")
         if isinstance(sr, str) and sr.strip() and not Path(sr.replace("${instance}", str(inst_dir))).expanduser().exists():
             fails.append(f"{cid}: gate.style_rules names a file that does not exist: {sr}")
+    # act stage: `act` in stages.order and an `actions` block go together, so a run is never told there is an act
+    # stage without its actions, and an action never sits in a workflow no prompt carries (ADR 0032)
+    for cid, (p, c) in cells.items():
+        fails += check_act(cid, c)
     return fails, cells
 
 
@@ -459,8 +463,7 @@ All paths below are absolute. Read files with your file-reading tool; never gues
 - Record or it did not happen: the final stage appends one ledger line and one result file.
 - Evidence only: no metric, name, date or link that is not in the gathered evidence.
 - Organisation vocabulary comes from the glossary below, not from memory.
-- Runner contract: stage 1 uses read-only tools (read, list, search, get). The only write outside
-  the run directory is stage 5, through the one sink connector named there. Never post, send, react,
+- Runner contract: stage 1 uses read-only tools (read, list, search, get). {runner_writes} Never post, send, react,
   mark as read, or create anything anywhere else, in any stage, for any reason.
 - Rationalizations are listed in {skills_dir}/leadership-writing/rationalizations.md. If you
   notice yourself reaching for one, do what its rebuttal says.
@@ -509,7 +512,7 @@ and zero majors{coverage}. A fix may never invent a fact; an unfixable blocker g
 count on its first line as `passes: N`. Verification before completion: every rule the report
 marks passed names what it checked (a quoted span or a count), and every failure quotes the
 offending text. "Verified" with nothing quoted is itself a failure.{style_check}
-
+{act}
 ## 4b. CONTRACT CHECK (before anything leaves the run directory)
 Run with your shell: `{vstack_bin} check-run {run_dir} --workflow {workflow_file}`
 It must print `contract: MET`. If it lists unmet items, fix draft.md (never the rule) and re-run
@@ -828,6 +831,7 @@ def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, ski
         dc_lines += "- lines no countable style rule reads in this workflow's draft (the owner's agreed shape, every other line still follows the rules):\n"
         for r in dc.get("style_exempt", []):
             dc_lines += f"  - /{r['pattern']}/ ({r.get('why', '')})\n"
+    act = act_text(cell, tools, tool_for, dry_run, no_publish)
     return PROMPT.format(
         id=cell["id"], kind=cell["kind"], harness=harness, dry=" [DRY RUN]" if dry_run else (" [NO-PUBLISH]" if no_publish else ""),
         run_dir=run_dir, gather_mode=gather_mode, gather=gather, draft_contract_lines=dc_lines,
@@ -839,6 +843,7 @@ def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, ski
         gate_skill=gate.get("skill", "validate-writing"), doc_type=gate.get("doc_type", "passage"),
         min_passes=gate.get("min_passes", 2), max_passes=gate.get("max_passes", 5), coverage=cov,
         extra_checklists=extra_checklists_text(gate), style_check=style_check_text(cell, run_dir, workflow_file, instance_of(workflow_file)),
+        runner_writes=RUNNER_WRITES_ACT if act else RUNNER_WRITES, act=act,
         land=land, ledger_path=f"{ledger_root}/{cell.get('ledger', {}).get('file', cell['id'] + '.jsonl')}",
         ledger_fields=", ".join(cell.get("ledger", {}).get("fields", [])),
         run_id=run_id, dry_json="true" if dry_run else "false", nopub_json="true" if no_publish else "false",
@@ -864,6 +869,112 @@ def compose_box_text(guard):
             f"\"draft\": \"<returned id>\"}}`, and add one Known Gaps line to draft.md: `compose box kept: <the same first 8 words>`.\n"
             f"- A write whose reply reports that it replaced an existing draft is a contract failure, not a thing to repair afterwards: "
             f"record it under `landed.replaced_existing` and the run is unmet. One `compose_box` entry per target in `landed.drafts`.")
+
+
+RUNNER_WRITES = "The only write outside\n  the run directory is stage 5, through the one sink connector named there."
+RUNNER_WRITES_ACT = ("The only writes outside\n  the run directory are the actions of stage 4a, each through the connector it names, and stage 5,\n"
+                     "  through the one sink connector named there.")
+
+
+def act_listed(cell):
+    """True when the workflow's stages.order names the `act` stage. stages.order is the instance's own list of the
+    stages a run goes through. The engine reads it for this one name (ADR 0032)."""
+    st = (cell or {}).get("stages")
+    order = st.get("order") if isinstance(st, dict) else None
+    return isinstance(order, list) and "act" in order
+
+
+def actions_of(cell):
+    """(note, [(name, fields), ...]) of a workflow's `actions` block, the actions in file order. `actions` is an
+    object: the key `note` is one line about the whole stage, every other key names one action whose value is an
+    object with a `connector` and whatever else the action needs (tool, when, to, text, never, ...). An `actions`
+    value that is missing, empty, not an object or holds a note alone gives no action."""
+    a = (cell or {}).get("actions")
+    if not isinstance(a, dict):
+        return None, []
+    return a.get("note"), [(k, v) for k, v in a.items() if k != "note"]
+
+
+def check_act(cid, c):
+    """The act-stage invariant (ADR 0032): a workflow lists `act` in stages.order exactly when it has an `actions`
+    block that names an action, every action is an object with a namespaced connector, and `act` sits where the
+    prompt renders it, after the gate and before the contract check and the land. One line per finding, each
+    opening with the workflow id, so `run` pre-flight refuses the workflow before any prompt is rendered."""
+    listed, has = act_listed(c), "actions" in c
+    if listed and not has:
+        return [f"{cid}: stages.order lists `act` and the workflow has no `actions` block (an act stage with no action to make)"]
+    if has and not listed:
+        return [f"{cid}: the workflow has an `actions` block and stages.order does not list `act` (the actions never reach the run prompt)"]
+    if not has:
+        return []
+    fails = []
+    _, acts = actions_of(c)
+    if not acts:
+        fails.append(f"{cid}: `actions` names no action (it is an object of named actions, the key `note` is not one) and stages.order lists `act`")
+    for name, a in acts:
+        if not isinstance(a, dict):
+            fails.append(f"{cid}: action `{name}` is not an object (connector, tool, when and the fields the action needs)")
+        elif not a.get("connector"):
+            fails.append(f"{cid}: action `{name}` has no connector (actions are made through a connector name, never a tool name)")
+        elif "." not in str(a["connector"]):
+            fails.append(f"{cid}: action `{name}` connector '{a['connector']}' is not namespaced (e.g. chat.draft)")
+    order = c["stages"]["order"]
+    i = order.index("act")
+    if ("gate" in order and order.index("gate") > i) or any(s in order and order.index(s) < i for s in ("contract-check", "land")):
+        fails.append(f"{cid}: stages.order places `act` outside its place (after gate, before contract-check and land), the prompt renders it as stage 4a")
+    return fails
+
+
+def act_text(cell, tools, tool_for, dry_run, no_publish):
+    """The ACT stage (4a) of the prompt: every entry of the workflow's `actions` block, nothing summarised. Empty
+    for a workflow whose stages.order does not list `act` or whose `actions` names no action, so its prompt is
+    byte for byte what it was (`check` refuses the mismatch of the two, check_act). Each action is its connector
+    bound to the server and tool of connectors.json, then tool, when, and every other field in file order, strings
+    as written (`${...}` already expanded by render), other values as JSON. A dry run or a no-publish run lists
+    the actions and makes none. An action connector with a `compose_box` guard carries the read-first rule of
+    ADR 0024 (ADR 0032)."""
+    if not act_listed(cell):
+        return ""
+    note, acts = actions_of(cell)
+    if not acts:
+        return ""
+
+    def val(v):
+        return v.replace("\n", "\n  ") if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+
+    out = ["", "## 4a. ACT (the side effects of this workflow, after the gate and before the contract check)"]
+    if dry_run or no_publish:
+        why = "Dry run" if dry_run else "No-publish run"
+        out.append(f"{why}: make NONE of the actions below and call no tool for them. They are listed so the draft can say what a\n"
+                   f"live run does at this stage.")
+    else:
+        out.append("The gate has passed. Make the side effects this workflow names, and only these. They are the `actions` block of\n"
+                   "the workflow file, every field as the file gives it. Each action goes through the connector it names and through no\n"
+                   "other tool. An action that cannot be made is reported as a gap, never made another way.")
+    if note is not None:
+        out.append(f"Note: {val(note)}")
+    roles = (tools or {}).get("connectors") or (tools or {}).get("roles") or {}
+    for name, a in acts:
+        out += ["", f"### Action `{name}`"]
+        if not isinstance(a, dict):
+            out.append(f"- {val(a)}")
+            continue
+        conn = a.get("connector")
+        out.append(f"- connector `{conn}` -> {tool_for(conn)}" if conn else "- connector: (none named; report this as a gap and make no write)")
+        if "tool" in a:
+            out.append(f"- tool: {val(a['tool'])}")
+        out.append(f"- when: {val(a['when'])}" if "when" in a else "- when: every run (the workflow gives this action no `when`)")
+        out += [f"- {k}: {val(v)}" for k, v in a.items() if k not in ("connector", "tool", "when")]
+        guard = (roles.get(conn) or {}).get("compose_box") if conn else None
+        if isinstance(guard, dict):
+            rd, keep = guard.get("read") or {}, guard.get("keep_with") or {}
+            keep_args = ", ".join(f"{k}: {json.dumps(v)}" for k, v in keep.items()) or "the Drafts-list location"
+            out.append(f"- compose-box rule (connector `compose_box` guard): a compose box may hold text the owner typed, and the write "
+                       f"replaces it. Before the write, read the box with MCP server `{rd.get('server', '?')}`, tool `{rd.get('tool', '?')}` "
+                       f"with arguments {json.dumps(rd.get('args', {}))} and look for {rd.get('match', 'an entry attached to the target compose box')}. "
+                       f"Box empty: write. Box not empty: never call the write with its default location, call it with {keep_args} so the "
+                       f"owner's text stays where it is, and say `compose box kept` where this action's result is written.")
+    return "\n".join(out) + "\n"
 
 
 def extra_checklists_text(gate):

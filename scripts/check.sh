@@ -10,7 +10,8 @@
 #   triggers    every skill description wins its own prompts and loses the others (evals/triggers.json)
 #   rules       every row in docs/RULES.md names an enforcer that exists
 #   promo-lint  scripts/promo-lint.py fails the red promo-doc fixture and passes the green one
-#   engine      scripts/engine-selftest.py: record replaces by run id, gather steps render, ${instance} expands, kirocrew dry runs never schedule
+#   engine      scripts/engine-selftest.py: record replaces by run id, gather steps render, ${instance} expands, kirocrew dry runs never schedule,
+#               the act stage renders every action of the workflow and `check` refuses `act` without `actions` or `actions` without `act`
 #   vault       scripts/vault-selftest.py: the vault mirror names files deterministically, writes nothing on a second run,
 #               falls back to the latest landed draft, removes its own orphans, reports drift, mirrors every document of a
 #               configured folder under its sub-folder, and `record` refreshes or creates the landed document's copy

@@ -112,8 +112,16 @@ named, or fails with the offending text quoted and a fix. Fix, re-run, at least 
 most five, stop at zero blockers and zero majors. An unfixable blocker goes under Known Gaps. A
 fix may never invent a fact.
 
+**Act (harness, only for a workflow that names actions).** A workflow whose `stages.order` lists
+`act` carries an `actions` block: a `note` and one entry per side effect, each with the connector it
+goes through, its tool, its `when` and whatever else it needs. The prompt renders the block whole as
+stage 4a, after the gate and before the contract check, with each connector bound to its server and
+tool. A dry run and a no-publish run list the actions and make none. `vstack check` refuses `act`
+without `actions` and `actions` without `act` ([ADR 0032](adr/0032-the-act-stage-renders-every-action-of-the-workflow-into-the-prompt.md)).
+
 **Land (harness).** The draft reaches the sink connector: a compose box, a `[Draft]` document, a mail
-draft. Never sent. This is the only write outside the run directory in the whole run.
+draft. Never sent. This is the only write outside the run directory in the whole run, unless the
+workflow names actions for stage 4a.
 
 **Brief (harness).** Three lines a busy reader decides from without opening the draft: what landed
 with one status word, the one fact that needs attention with its source, where the draft is and

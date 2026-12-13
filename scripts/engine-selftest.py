@@ -19,10 +19,20 @@
                    beside a real wording edit in the same row the proposed regex names the removed words and carries no
                    emphasis marker, and the filed before and after text agree on the spelling (ADR 0020). `--dry-run`
                    prints the diff and writes nothing
+  act-stage        a workflow whose stages.order lists `act` and that has an `actions` block renders stage 4a between the
+                   gate and the contract check: the note, then each action with its connector bound, tool, when (every run
+                   when the workflow gives none) and every other field as written, a `${config.x}` expanded, a backtick and
+                   a brace kept, an object or a list as JSON, the compose_box guard of a guarded connector. A dry run and a
+                   no-publish run list the actions and make none. The prompt under --run-root is the rendered prompt. A
+                   workflow with no act stage renders without stage 4a and with the one-write rule, the same bytes before
+                   and after an act stage came and went. `check` prints one line naming the workflow, and render stops at
+                   pre-flight, for `act` with no `actions`, `actions` with no `act`, an `actions` value that is empty, null
+                   or a note alone, an action with no connector, an action that is not an object, and `act` placed before
+                   the gate (ADR 0032)
 
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
-import json, os, pathlib, shutil, subprocess, sys, tempfile
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 VSTACK = HERE / "bin" / "vstack"
@@ -233,6 +243,84 @@ def main():
         wf["sink"] = old_sink; wf_path.write_text(json.dumps(wf, indent=2))
         (rd / "draft.md").write_text(good_draft)
         print("compose-box   ok")
+
+        # act-stage: a workflow whose stages.order lists `act` and that has an `actions` block renders stage 4a between
+        # the gate and the contract check with every entry of the block, a workflow without one renders as it did, and
+        # `check` refuses the two halves apart (ADR 0032)
+        def norm(text):
+            m = re.search(r"/print-(\d{8}-\d{6}-[0-9a-f]{6})", text)
+            return text.replace(m.group(1), "RUN") if m else text
+        saved = wf_path.read_text()
+        one_write = "The only write outside\n  the run directory is stage 5, through the one sink connector named there."
+        plain = sh("render", str(wf_path), *common).stdout
+        assert "4a. ACT" not in plain and one_write in plain, "a workflow with no act stage renders an act stage or lost the one-write rule"
+        gate_stage = plain[plain.index("## 4. GATE"):plain.index("## 4b. CONTRACT CHECK")]
+        assert "\n## " not in gate_stage[1:] and gate_stage.endswith("\n\n") and not gate_stage.endswith("\n\n\n"), \
+            "without an act stage the gate no longer runs straight into the contract check, one blank line between them"
+        wf = json.loads(saved)
+        wf["config"]["stateFile"] = "${instance}/state.json"
+        wf["stages"] = {"order": ["gather", "diff", "write", "gate", "act", "contract-check", "land", "brief", "record"]}
+        wf["actions"] = {
+            "note": "two side effects, both idempotent through ${config.stateFile}",
+            "file_note": {"connector": "docs.write", "tool": "create one private note", "title": "Read `${config.program}` notes {draft}",
+                          "fields": {"private": True, "minutes": 30}, "steps": ["read back", "then record"]},
+            "ask_owner": {"connector": "chat.draft", "when": "the status document has no entry for ${config.program}",
+                          "to": "the owner's own box, never a channel", "text": "one ask, under 40 words"}}
+        wf_path.write_text(json.dumps(wf, indent=2))
+        r = sh("check", "--instance", str(inst), check=False)
+        assert r.returncode == 0, f"check failed a workflow with an act stage and its actions:\n{r.stdout}{r.stderr}"
+        r = sh("render", str(wf_path), *common)
+        p = r.stdout
+        i_gate, i_act, i_cc = p.index("## 4. GATE"), p.index("## 4a. ACT"), p.index("## 4b. CONTRACT CHECK")
+        assert i_gate < i_act < i_cc, "the act stage is not between the gate and the contract check"
+        act = p[i_act:i_cc]
+        assert act.endswith("\n\n") and not act.endswith("\n\n\n"), "the act stage does not end with one blank line before the contract check"
+        assert "The gate has passed. Make the side effects this workflow names, and only these." in act, "the live act stage does not order the actions"
+        assert f"Note: two side effects, both idempotent through {inst.resolve()}/state.json\n" in act, "actions.note not rendered or its ${config.x} not expanded"
+        assert "### Action `note`" not in act, "actions.note rendered as an action"
+        assert act.index("### Action `file_note`") < act.index("### Action `ask_owner`"), "actions not rendered in file order"
+        assert "- connector `docs.write` -> MCP server `docs-mcp`, tool `write_document`" in act, "an action's connector is not bound to its server and tool"
+        assert "- tool: create one private note\n" in act, "an action's tool text not rendered"
+        assert act.count("- when: every run (the workflow gives this action no `when`)\n") == 1, "an action with no `when` does not say every run, once"
+        assert "- title: Read `Project Lantern` notes {draft}\n" in act, "an action text with a backtick, a brace and a ${config.x} is not rendered as written"
+        assert '- fields: {"private": true, "minutes": 30}\n' in act and '- steps: ["read back", "then record"]\n' in act, "an object or list field of an action is not rendered whole"
+        assert "- when: the status document has no entry for Project Lantern\n" in act, "an action's `when` not rendered or not expanded"
+        assert "- to: the owner's own box, never a channel\n" in act and "- text: one ask, under 40 words\n" in act, "an action's other fields not rendered"
+        assert "${" not in act, "a ${...} reference left unexpanded in the act stage"
+        i_ask = act.index("### Action `ask_owner`")
+        assert "- compose-box rule" in act[i_ask:] and "`list_drafts`" in act[i_ask:] and 'location: "drafts"' in act[i_ask:], "an action connector's compose_box guard not rendered"
+        assert "- compose-box rule" not in act[:i_ask], "the compose-box rule rendered on an action whose connector has no guard"
+        assert one_write not in p and "The only writes outside\n  the run directory are the actions of stage 4a, each through the connector it names, and stage 5,\n" in p, \
+            "the runner contract of an act workflow still allows the stage 5 write only"
+        newest = sorted((runs / wf["id"]).glob("print-*"))[-1]
+        assert (newest / "prompt.md").read_text() + "\n" == p, "the prompt written under --run-root is not the rendered prompt"
+        for flag, why in (("--dry-run", "Dry run"), ("--no-publish", "No-publish run")):
+            q = sh("render", str(wf_path), *common, flag).stdout
+            qa = q[q.index("## 4a. ACT"):q.index("## 4b. CONTRACT CHECK")]
+            assert f"{why}: make NONE of the actions below and call no tool for them." in qa and "The gate has passed" not in qa, f"{flag} orders the actions"
+            assert "### Action `file_note`" in qa and "### Action `ask_owner`" in qa, f"{flag} does not list the actions"
+
+        def refused(mutate, words):
+            w = json.loads(json.dumps(wf)); mutate(w); wf_path.write_text(json.dumps(w, indent=2))
+            c = sh("check", "--instance", str(inst), check=False)
+            lines = [l for l in c.stdout.splitlines() if l.startswith(f"  FAIL {wf['id']}: ") and words in l]
+            assert c.returncode != 0 and len(lines) == 1, f"check did not print one line naming the workflow for: {words}\n{c.stdout}{c.stderr}"
+            pre = sh("render", str(wf_path), *common, check=False)
+            assert pre.returncode != 0 and "4a. ACT" not in pre.stdout and words in pre.stdout, f"render went past pre-flight for: {words}"
+        refused(lambda w: w.pop("actions"), "stages.order lists `act` and the workflow has no `actions` block")
+        refused(lambda w: w.pop("stages"), "has an `actions` block and stages.order does not list `act`")
+        refused(lambda w: w["stages"]["order"].remove("act"), "has an `actions` block and stages.order does not list `act`")
+        refused(lambda w: w.update(actions={}), "`actions` names no action")
+        refused(lambda w: w.update(actions=None), "`actions` names no action")
+        refused(lambda w: w.update(actions={"note": "nothing else"}), "`actions` names no action")
+        refused(lambda w: w["actions"]["file_note"].pop("connector"), "action `file_note` has no connector")
+        refused(lambda w: w["actions"].update(file_note="create one private note"), "action `file_note` is not an object")
+        refused(lambda w: w["stages"].update(order=["gather", "act", "gate", "land"]), "places `act` outside its place")
+        wf_path.write_text(saved)
+        wf = json.loads(saved)
+        again = sh("render", str(wf_path), *common).stdout
+        assert norm(again) == norm(plain), "the prompt of a workflow with no act stage changed after an act stage came and went"
+        print("act-stage     ok")
 
         # new-workflow: the seven intake questions of ADR 0006, in that order, with defaults from the nearest workflow,
         # write the five files plus a dry run, pass `check` inside the instance, never overwrite, and refuse a bad regex

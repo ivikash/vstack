@@ -276,6 +276,53 @@
     "sample_evidence": {
       "type": "string",
       "description": "sample evidence used by --dry-run, relative to the workflow file. Default: <workflow>.sample.json beside it"
+    },
+    "stages": {
+      "type": "object",
+      "description": "the instance's own list of the stages a run goes through. The engine reads one name in it, `act`: a workflow lists `act` exactly when it has an `actions` block (vstack check, ADR 0032)",
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "stage names in run order. `act` sits after `gate` and before `contract-check` and `land`, where the prompt renders it as stage 4a"
+        }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "the side effects a run makes besides the landing, rendered whole into stage 4a of the prompt when stages.order lists `act` (ADR 0032). The key `note` is one line about the whole stage, every other key names one action",
+      "properties": {
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "connector"
+        ],
+        "properties": {
+          "connector": {
+            "type": "string",
+            "pattern": "^[a-z]+\\.[a-z_]+$",
+            "description": "namespaced connector name the action is made through, resolved through connectors.json"
+          },
+          "tool": {
+            "type": "string",
+            "description": "how the connector's tool is called for this action"
+          },
+          "when": {
+            "type": "string",
+            "description": "the condition under which the action is made. Without it the prompt says every run"
+          }
+        },
+        "additionalProperties": {
+          "description": "any other field the action needs (to, text, never, title, ...), rendered as written: a string as text, anything else as JSON"
+        }
+      }
     }
   }
 }
