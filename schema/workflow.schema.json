@@ -277,6 +277,34 @@
       "type": "string",
       "description": "sample evidence used by --dry-run, relative to the workflow file. Default: <workflow>.sample.json beside it"
     },
+    "args": {
+      "type": "object",
+      "description": "the arguments of a run, one key per argument. An entry that is an object with `what` and `from` declares a value of the run: config does not define the key, `${config.<key>}` stays in the prompt as its name, and the prompt names it under `Values of this run` with where the run gets it (ADR 0033). An entry that is a plain string describes an argument and declares nothing",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": [
+              "what",
+              "from"
+            ],
+            "properties": {
+              "what": {
+                "type": "string",
+                "description": "the value in plain words"
+              },
+              "from": {
+                "type": "string",
+                "description": "where the run gets the value"
+              }
+            }
+          }
+        ]
+      }
+    },
     "stages": {
       "type": "object",
       "description": "the instance's own list of the stages a run goes through. The engine reads one name in it, `act`: a workflow lists `act` exactly when it has an `actions` block (vstack check, ADR 0032)",

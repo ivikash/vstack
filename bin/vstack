@@ -49,6 +49,9 @@ def load(p):
         return json.load(f)
 
 
+REF = re.compile(r"\$\{([a-zA-Z0-9_.]+)\}")
+
+
 def expand(s, env):
     """${config.x} / ${run_id} / ${harness} substitution inside strings."""
     def one(m):
@@ -60,7 +63,7 @@ def expand(s, env):
             else:
                 return m.group(0)
         return str(cur)
-    return re.sub(r"\$\{([a-zA-Z0-9_.]+)\}", one, s)
+    return REF.sub(one, s)
 
 
 def slug(s):
@@ -75,6 +78,63 @@ def expand_deep(obj, env):
     if isinstance(obj, dict):
         return {k: expand_deep(v, env) for k, v in obj.items()}
     return obj
+
+
+def resolve_config(config, env=None):
+    """A workflow's config with every reference inside a config value expanded, to any depth (ADR 0033). `expand`
+    is one pass, so a value that itself holds a reference (a window text that names two files of the same config, a
+    path built from another key) reached the prompt with that reference as text. Each key is resolved once, the keys
+    it names first. A reference to a key that is being resolved (a value that names itself, directly or through
+    another key) stays as text, and so does a reference to a key the config does not define: `check` reports both
+    (check_refs). A name that is not `config.<key>` is expanded from `env` (instance, run_id, run_dir, harness) when
+    env holds it. A value that holds no reference comes back as it is, an empty value stays empty."""
+    if not isinstance(config, dict):
+        return config
+    rest = {k: v for k, v in (env or {}).items() if k != "config"}
+    done, stack = {}, []
+
+    def value(key):
+        if key not in done:
+            stack.append(key)
+            try:
+                done[key] = deep(config[key])
+            finally:
+                stack.pop()
+        return done[key]
+
+    def one(m):
+        parts = m.group(1).split(".")
+        if parts[0] != "config":
+            return expand(m.group(0), rest)
+        if len(parts) < 2 or parts[1] not in config or parts[1] in stack:
+            return m.group(0)
+        cur = value(parts[1])
+        for part in parts[2:]:
+            if isinstance(cur, dict) and part in cur:
+                cur = cur[part]
+            else:
+                return m.group(0)
+        return str(cur)
+
+    def deep(obj):
+        if isinstance(obj, str):
+            return REF.sub(one, obj)
+        if isinstance(obj, list):
+            return [deep(x) for x in obj]
+        if isinstance(obj, dict):
+            return {k: deep(v) for k, v in obj.items()}
+        return obj
+
+    return {k: value(k) for k in config}
+
+
+def expand_cell(cell, env):
+    """expand_deep over a whole workflow with its config resolved first (resolve_config), so a reference expands
+    the same way in every field: a source ref, a window text, draft_contract, the act stage, a nested list."""
+    env = dict(env)
+    if "config" in env:
+        env["config"] = resolve_config(env["config"], env)
+    return expand_deep(cell, env)
 
 
 def sha(p):
@@ -225,7 +285,7 @@ def check(workflows_dir, private_component):
                 fails.append(f"{cid}: sink writes documents but sink.document.kind is not 'rolling' or 'per_event' (document budget)")
                 continue
             if doc["kind"] == "rolling":
-                title = expand(str(doc.get("title", "")), {"config": c.get("config", {})}).strip()
+                title = expand(str(doc.get("title", "")), {"config": resolve_config(c.get("config", {}))}).strip()
                 if title not in rolling and str(doc.get("id", "")).strip() not in rolling_ids:
                     fails.append(f"{cid}: rolling document {title!r} is not in documents.json rolling list (a new document per run is not allowed, document budget)")
             else:
@@ -297,6 +357,9 @@ def check(workflows_dir, private_component):
     # stage without its actions, and an action never sits in a workflow no prompt carries (ADR 0032)
     for cid, (p, c) in cells.items():
         fails += check_act(cid, c)
+    # every reference a run prompt would hold as text is a finding, one line per workflow and name (ADR 0033)
+    for cid, (p, c) in cells.items():
+        fails += check_refs(cid, p, c)
     return fails, cells
 
 
@@ -467,7 +530,7 @@ All paths below are absolute. Read files with your file-reading tool; never gues
   mark as read, or create anything anywhere else, in any stage, for any reason.
 - Rationalizations are listed in {skills_dir}/leadership-writing/rationalizations.md. If you
   notice yourself reaching for one, do what its rebuttal says.
-
+{per_run}
 ## Done means
 This run is complete only when every file below exists in {run_dir}; `vstack check-run` reads
 them and marks the run `contract_unmet` otherwise. A claim in your reply is not evidence.
@@ -771,9 +834,18 @@ def check_draft_checks(draft, contract):
 
 
 def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, skills_dir, cache_root, ledger_root, fixture=None, no_publish=False, workflow_file=None):
+    """The run prompt of a workflow. Every `${...}` reference is expanded, a config value to any depth, and a value
+    of the run that `args` declares is named in the prompt with what it is and where the run gets it (ADR 0033)."""
+    return render_refs(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, skills_dir, cache_root, ledger_root,
+                       fixture=fixture, no_publish=no_publish, workflow_file=workflow_file)[0]
+
+
+def render_refs(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, skills_dir, cache_root, ledger_root, fixture=None, no_publish=False, workflow_file=None):
+    """(prompt, names): the run prompt and every reference name the workflow left in it as text, in order of first
+    appearance. The glossary text is the organisation's own and is not read for references."""
     env = {"config": cell.get("config", {}), "run_id": run_id, "harness": harness, "run_dir": str(run_dir),
            "instance": instance_of(workflow_file)}
-    cell = expand_deep(cell, env)
+    cell = expand_cell(cell, env)
     roles = tools.get("connectors", tools.get("roles", {}))
 
     def tool_for(role):
@@ -832,7 +904,7 @@ def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, ski
         for r in dc.get("style_exempt", []):
             dc_lines += f"  - /{r['pattern']}/ ({r.get('why', '')})\n"
     act = act_text(cell, tools, tool_for, dry_run, no_publish)
-    return PROMPT.format(
+    fields = dict(
         id=cell["id"], kind=cell["kind"], harness=harness, dry=" [DRY RUN]" if dry_run else (" [NO-PUBLISH]" if no_publish else ""),
         run_dir=run_dir, gather_mode=gather_mode, gather=gather, draft_contract_lines=dc_lines,
         vstack_bin=str(Path(__file__).resolve()), workflow_file=workflow_file or "<workflow.json>",
@@ -848,6 +920,82 @@ def render(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id, ski
         ledger_fields=", ".join(cell.get("ledger", {}).get("fields", [])),
         run_id=run_id, dry_json="true" if dry_run else "false", nopub_json="true" if no_publish else "false",
     )
+    names = []
+    for m in REF.finditer(PROMPT.format(per_run="", **{**fields, "org_profile": ""})):
+        if m.group(1) not in names:
+            names.append(m.group(1))
+    return PROMPT.format(per_run=per_run_text(cell, names), **fields), names
+
+
+def per_run_of(cell):
+    """{name: (what, from)} for every value of the run a workflow declares: an entry of its `args` block that is an
+    object with a `what` (the value in plain words) and a `from` (where the run gets it). An `args` entry that is a
+    plain string describes an argument and declares nothing the prompt can carry (ADR 0033)."""
+    a = (cell or {}).get("args")
+    out = {}
+    for k, v in (a.items() if isinstance(a, dict) else ()):
+        if isinstance(v, dict) and str(v.get("what") or "").strip() and str(v.get("from") or "").strip():
+            out[k] = (str(v["what"]).strip(), str(v["from"]).strip())
+    return out
+
+
+def per_run_text(cell, names):
+    """The block of the prompt that names the values of this run: one line per `${config.<name>}` the prompt holds
+    as text and `args` declares, with what it is and where the run gets it. Empty for a prompt that holds none, so
+    that prompt is byte for byte what it was (ADR 0033)."""
+    declared = per_run_of(cell)
+    mine = [n.split(".", 1)[1] for n in names if n.startswith("config.") and n.split(".", 1)[1] in declared]
+    if not mine:
+        return ""
+    out = ["", "## Values of this run",
+           "The workflow file does not hold the values below. They belong to this one run (a person, a period), so the text",
+           "of this prompt names each one by its reference. Before stage 1, settle every value from where its line says",
+           "and read it wherever its reference stands. A value this run cannot settle from there stops the run: record",
+           "the gap in result.json and land nothing. Never pick a value yourself."]
+    for k in mine:
+        what, frm = declared[k]
+        out.append(f"- `${{config.{k}}}`: {what}. Where this run gets it: {frm}")
+    return "\n".join(out) + "\n"
+
+
+def check_refs(cid, p, c):
+    """The reference invariant (ADR 0033): the run prompt of a workflow holds no `${...}` as text except a value of
+    the run that `args` declares with `what` and `from`. The prompt is rendered as a live run, a dry run and a
+    no-publish run with no connector map and no glossary, and every name left in any of them is one finding that
+    names the workflow and the name. A declared value that config also defines is a finding too: the prompt would
+    carry the config value and the declaration would never be read. A workflow that cannot be rendered is left to
+    the invariants that say why."""
+    c = c if isinstance(c, dict) else {}
+    config = c.get("config") if isinstance(c.get("config"), dict) else {}
+    args = c.get("args") if isinstance(c.get("args"), dict) else {}
+    declared = per_run_of(c)
+    fails = [f"{cid}: `args.{k}` declares a value of the run and config defines `{k}` (the prompt carries the config value, keep one of the two)"
+             for k in declared if k in config]
+    names = []
+    for dry, nopub in ((False, False), (True, False), (False, True)):
+        try:
+            cell = expand_deep(c, {"instance": instance_of(str(p))})
+            _, left = render_refs(cell, {"roles": {}}, "", "check", dry, "<run_dir>", "<run_id>", "<skills_dir>", "<cache_root>",
+                                  "<ledger_root>", fixture="<sample>" if dry else None, no_publish=nopub, workflow_file=str(p))
+        except Exception:  # noqa
+            continue
+        names += [n for n in left if n not in names]
+    for n in names:
+        head = f"{cid}: the run prompt holds `${{{n}}}` as text: "
+        parts = n.split(".")
+        if parts[0] != "config" or len(parts) < 2:
+            fails.append(head + "nothing expands that name (a workflow can name config.<key>, instance, run_id, run_dir and harness)")
+        elif parts[1] in declared and len(parts) == 2:
+            continue
+        elif parts[1] in config and len(parts) == 2:
+            fails.append(head + f"config defines `{parts[1]}` through a reference to itself")
+        elif parts[1] in config:
+            fails.append(head + f"config.{parts[1]} holds no `{'.'.join(parts[2:])}`")
+        elif parts[1] in args:
+            fails.append(head + f"`args.{parts[1]}` names it and does not say where the run gets it (an object with `what` and `from`)")
+        else:
+            fails.append(head + f"config does not define `{parts[1]}` and `args` does not declare it as a value of the run (an object with `what` and `from`)")
+    return fails
 
 
 def compose_box_text(guard):
@@ -1152,7 +1300,7 @@ def run(args):
     skills_dir = str(Path(args.skills_dir).expanduser())
     cache_root = str(Path(args.cache_root).expanduser())
     ledger_root = str(Path(args.ledger_root).expanduser())
-    Path(cache_root, slug(expand(cell.get("cache", {}).get("key", cell["id"]), {"config": cell.get("config", {})}))).mkdir(parents=True, exist_ok=True)
+    Path(cache_root, slug(expand(cell.get("cache", {}).get("key", cell["id"]), {"config": resolve_config(cell.get("config", {}))}))).mkdir(parents=True, exist_ok=True)
     Path(ledger_root).mkdir(parents=True, exist_ok=True)
 
     # pre-flight
@@ -1256,7 +1404,7 @@ def check_run(args):
             wf = str(cand)
     if wf:
         cell = load(Path(wf).expanduser())
-        cell = expand_deep(cell, {"config": cell.get("config", {}), "instance": instance_of(wf, getattr(args, "instance", None))})
+        cell = expand_cell(cell, {"config": cell.get("config", {}), "instance": instance_of(wf, getattr(args, "instance", None))})
     inst_dir = instance_of(wf, getattr(args, "instance", None)) if (wf or getattr(args, "instance", None)) else None
     if cell is None:
         cell = {"gate": {"min_passes": args.min_passes}}
@@ -1281,7 +1429,7 @@ def style_check(args):
     cell = {}
     if wf:
         cell = load(Path(wf).expanduser())
-        cell = expand_deep(cell, {"config": cell.get("config", {}), "instance": inst_dir})
+        cell = expand_cell(cell, {"config": cell.get("config", {}), "instance": inst_dir})
     rules = getattr(args, "rules", None) or (style_rules_for(cell, inst_dir) if inst_dir else None)
     if not rules:
         die("style-check: no rules resolved (pass --rules, or --workflow / --instance whose gate-policy.json names required_style_rules)")
@@ -1508,7 +1656,7 @@ def record(args):
             wf = str(cand)
     if wf:
         cell = load(Path(wf).expanduser())
-        cell = expand_deep(cell, {"config": cell.get("config", {}), "instance": instance_of(wf, getattr(args, "instance", None))})
+        cell = expand_cell(cell, {"config": cell.get("config", {}), "instance": instance_of(wf, getattr(args, "instance", None))})
     post = (cell or {}).get("record", {}).get("post_record") if cell else None
     inst_dir = instance_of(wf, getattr(args, "instance", None)) if (wf or getattr(args, "instance", None)) else None
     meta, appended = record_run(run_dir, cell, args.ledger_root, post_record=post, tools=connectors_of(inst_dir))
@@ -2286,6 +2434,17 @@ def build_workflow(new_id, near, answers, component, bot, policy=None):
         "config": {"mistakesFile": "${instance}/context/" + new_id + "/mistakes.md"},
         "draft_contract": {"must_not_match": rules},
     }
+    # The sources carry the nearest workflow's refs and notes, and a default answer can carry its sink ref, so the
+    # config keys those name come with them, and the keys those values name. Without them the new prompt held
+    # `${config.x}` as text (ADR 0033).
+    near_cfg = near.get("config") if isinstance(near.get("config"), dict) else {}
+    todo = [wf]
+    while todo:
+        for name in REF.findall(json.dumps(todo.pop())):
+            parts = name.split(".")
+            if parts[0] == "config" and len(parts) > 1 and parts[1] in near_cfg and parts[1] not in wf["config"]:
+                wf["config"][parts[1]] = near_cfg[parts[1]]
+                todo.append(near_cfg[parts[1]])
     return wf
 
 

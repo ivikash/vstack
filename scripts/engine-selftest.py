@@ -29,6 +29,16 @@
                    pre-flight, for `act` with no `actions`, `actions` with no `act`, an `actions` value that is empty, null
                    or a note alone, an action with no connector, an action that is not an object, and `act` placed before
                    the gate (ADR 0032)
+  prompt-refs      a `${config.x}` expands wherever render writes it (a source ref, a window text, gather.order,
+                   draft_contract, writer.extra_inputs, an action field, a list and an object inside an action) and to
+                   any depth (a value that names a value that names `${instance}`). An empty value expands to nothing.
+                   A value of the run that `args` declares with `what` and `from` stays as its reference and the prompt
+                   names it under `Values of this run`, only in the modes whose prompt holds the reference. `check`
+                   prints one line naming the workflow and the name, and render stops at pre-flight, for a typo of a
+                   real key, a typo of `instance`, a value that names itself (it ends, it never grows), a key of an
+                   object value that is not there, an `args` entry that is a plain string, and a declared value that
+                   config also defines. A workflow that holds no such reference renders the same bytes before and
+                   after (ADR 0033)
 
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
@@ -326,6 +336,59 @@ def main():
         again = sh("render", str(wf_path), *common).stdout
         assert norm(again) == norm(plain), "the prompt of a workflow with no act stage changed after an act stage came and went"
         print("act-stage     ok")
+
+        # prompt-refs: every reference render writes is expanded to any depth, a declared value of the run is named
+        # in the prompt, and `check` refuses whatever else would reach the prompt as text (ADR 0033)
+        assert "${" not in plain and "## Values of this run" not in plain, "the plain workflow holds a reference or a values block"
+        wf = json.loads(saved)
+        wf["config"].update(stateDir="${instance}/state", slug="lantern", stateFile="${config.stateDir}/${config.slug}.json",
+                            window="the week in ${config.stateFile}, read with ${config.statusDocId}", emptyNote="",
+                            lists={"files": ["${config.stateFile}"]})
+        wf["sources"][0]["ref"] = "${config.statusDocId} for ${config.window}"
+        wf["sources"][0]["notes"] = "note[${config.emptyNote}] and ${config.lists}"
+        wf["gather"]["order"] = "first ${config.window}"
+        wf["draft_contract"] = {"must_not_match": [{"pattern": "TODO", "why": "an open item goes to ${config.stateFile}"}]}
+        wf["writer"]["extra_inputs"] = ["the state ${config.stateFile}"]
+        wf["stages"] = {"order": ["gather", "diff", "write", "gate", "act", "contract-check", "land", "brief", "record"]}
+        wf["actions"] = {"file_note": {"connector": "docs.write", "steps": ["write ${config.stateFile}", {"then": "${config.window}"}]}}
+        wf["args"] = {"person": {"what": "the person this run writes about", "from": "the text that started the run, else the first row of ${config.stateFile}"},
+                      "span": "a plain line about an argument"}
+        wf["sink"]["ref"] = str(wf["sink"].get("ref", "")) + " for ${config.person}"
+        wf_path.write_text(json.dumps(wf, indent=2))
+        r = sh("check", "--instance", str(inst), check=False)
+        assert r.returncode == 0, f"check failed a workflow whose references all expand or are declared:\n{r.stdout}{r.stderr}"
+        p = sh("render", str(wf_path), *common).stdout
+        state = f"{inst.resolve()}/state/lantern.json"
+        week = f"the week in {state}, read with doc-0000"
+        assert f"ref: doc-0000 for {week}; note[] and {{'files': ['{state}']}}" in p, "a source ref or note is not expanded to depth, or an empty value is not empty"
+        assert f"Order: first {week}\n" in p, "a window text inside gather.order is not expanded to depth"
+        assert f"(an open item goes to {state})" in p, "a reference inside draft_contract is not expanded"
+        assert f" and the state {state}" in p, "a reference inside writer.extra_inputs is not expanded"
+        assert f'- steps: ["write {state}", {{"then": "{week}"}}]\n' in p, "a reference inside a list and an object of an action is not expanded"
+        assert set(re.findall(r"\$\{[^}]*\}", p)) == {"${config.person}"}, "the prompt holds a reference other than the declared value of the run"
+        block = p[p.index("do what its rebuttal says.\n") + len("do what its rebuttal says.\n"):p.index("## Done means")]
+        assert block.startswith("\n## Values of this run\n") and block.endswith("\n\n") and not block.endswith("\n\n\n"), "the values block is not one section before Done means"
+        assert f"- `${{config.person}}`: the person this run writes about. Where this run gets it: the text that started the run, else the first row of {state}\n" in block, \
+            "a declared value of the run is not named with what it is and where the run gets it"
+        assert "span" not in block and block.count("\n- ") == 1, "the values block names a value the prompt does not hold as a reference"
+        q = sh("render", str(wf_path), *common, "--dry-run").stdout
+        assert "${" not in q and "## Values of this run" not in q, "a dry run, whose prompt does not hold the reference, carries a values block or a reference"
+        refused(lambda w: w["sources"][0].update(ref="${config.statusDocID}"), "the run prompt holds `${config.statusDocID}` as text: config does not define `statusDocID`")
+        refused(lambda w: w["gather"].update(order="${instnace}/x"), "the run prompt holds `${instnace}` as text: nothing expands that name")
+        refused(lambda w: (w["config"].update(a="${config.b}", b="${config.a}"), w["gather"].update(order="${config.a}")),
+                "the run prompt holds `${config.a}` as text: config defines `a` through a reference to itself")
+        refused(lambda w: (w["config"].update(d="${config.d} ${config.d}"), w["gather"].update(order="${config.d}")),
+                "the run prompt holds `${config.d}` as text: config defines `d` through a reference to itself")
+        refused(lambda w: w["gather"].update(order="${config.lists.nope}"), "the run prompt holds `${config.lists.nope}` as text: config.lists holds no `nope`")
+        refused(lambda w: w["draft_contract"]["must_not_match"][0].update(why="${config.nope}"), "the run prompt holds `${config.nope}` as text")
+        refused(lambda w: w["actions"]["file_note"]["steps"][1].update(then="${config.nope}"), "the run prompt holds `${config.nope}` as text")
+        refused(lambda w: w["gather"].update(order="for ${config.span}"), "`args.span` names it and does not say where the run gets it")
+        refused(lambda w: w["config"].update(person="somebody"), "`args.person` declares a value of the run and config defines `person`")
+        wf_path.write_text(saved)
+        wf = json.loads(saved)
+        again = sh("render", str(wf_path), *common).stdout
+        assert norm(again) == norm(plain), "the prompt of a workflow that holds no reference changed after the prompt-refs case"
+        print("prompt-refs   ok")
 
         # new-workflow: the seven intake questions of ADR 0006, in that order, with defaults from the nearest workflow,
         # write the five files plus a dry run, pass `check` inside the instance, never overwrite, and refuse a bad regex
