@@ -269,6 +269,7 @@ def main():
         wf_path.write_text(json.dumps(wf, indent=2))
         r = sh("check", "--instance", str(inst), check=False)
         assert r.returncode == 0, f"check failed a workflow with an act stage and its actions:\n{r.stdout}{r.stderr}"
+        before = set((runs / wf["id"]).glob("print-*"))  # the run folders that exist before this render
         r = sh("render", str(wf_path), *common)
         p = r.stdout
         i_gate, i_act, i_cc = p.index("## 4. GATE"), p.index("## 4a. ACT"), p.index("## 4b. CONTRACT CHECK")
@@ -292,7 +293,11 @@ def main():
         assert "- compose-box rule" not in act[:i_ask], "the compose-box rule rendered on an action whose connector has no guard"
         assert one_write not in p and "The only writes outside\n  the run directory are the actions of stage 4a, each through the connector it names, and stage 5,\n" in p, \
             "the runner contract of an act workflow still allows the stage 5 write only"
-        newest = sorted((runs / wf["id"]).glob("print-*"))[-1]
+        # The run folder of this render is the one that was not there before it. A run id ends in six random hex
+        # characters, so the last name in sorted order is not the newest folder when two renders share a second.
+        made = set((runs / wf["id"]).glob("print-*")) - before
+        assert len(made) == 1, f"one render made {len(made)} run folders under --run-root"
+        newest = made.pop()
         assert (newest / "prompt.md").read_text() + "\n" == p, "the prompt written under --run-root is not the rendered prompt"
         for flag, why in (("--dry-run", "Dry run"), ("--no-publish", "No-publish run")):
             q = sh("render", str(wf_path), *common, flag).stdout
