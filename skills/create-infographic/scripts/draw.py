@@ -8,12 +8,20 @@ FOLDER holds content.json and sources.json. The program writes infographic.png, 
 masks.png and check-report.json into the same folder. It is the one drawing program for every
 infographic: the author of a content file never gives a coordinate and never writes drawing code.
 
-The redraw loop: after each drawing the checker (check.py) runs. When it reports a layout finding
-the program draws again with the next arrangement, at most MAX_ATTEMPTS times. When the last
-attempt still has a finding the picture is kept as infographic.FAILED.png, no infographic.png is
-left in the folder and the exit code is 1.
+Every run first removes the outputs of an earlier run. Then the content file is validated. A file
+that cannot be drawn ends the run with exit code 2 and one line per fault that names the place.
 
-Exit codes: 0 clean, 1 findings remain, 2 the content file cannot be read or drawn.
+The redraw loop: each attempt is drawn under the working name infographic.attempt.png and checked
+by check.py. On a layout finding the program draws again with the next arrangement, at most
+MAX_ATTEMPTS times. Only a picture that passed is given the name infographic.png. A picture that
+still has a finding is kept as infographic.FAILED.png and the exit code is 1.
+
+Exit codes:
+    0  clean
+    1  the picture failed its check
+    2  content.json or sources.json cannot be read or cannot be drawn
+    3  the program stopped itself: the time limit, or an error inside the program
+
 Pillow is the only dependency.
 """
 import argparse
@@ -23,20 +31,28 @@ import json
 import math
 import os
 import sys
+import time
 
-from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
+from PIL import Image, ImageDraw, PngImagePlugin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True   # keep the skill folder free of cache files
 
+import check   # noqa: E402
+
 W, H = 1080, 1350          # the delivered size in pixels
 S = 3                      # drawn at 3x and reduced
 FOOTER_BAND = 60           # the bottom band that holds the footer text and nothing else
 MAX_ATTEMPTS = 5
-CARD_TYPES = ("flow", "text", "steps", "stat", "compare")
-LAYOUT_RULES = (1, 2, 3, 4, 5, 6, 7, 15)   # the rules another arrangement can fix
+DRAW_SECONDS = 120         # draw.py ends within this time on any valid content file
+LAYOUT_RULES = (1, 2, 3, 4, 5, 6, 7, 15, 16)   # the rules another arrangement can fix
+ZOOM_MAX = 2.0             # a page with little content is drawn up to this much larger
+HEAD_ZOOM_MAX = 1.25       # the title block and the section headers grow less
+WORK = "infographic.attempt.png"
+OUTPUTS = ("infographic.png", "infographic.FAILED.png", "infographic.gif", WORK, WORK[:-4] + ".gif",
+           "masks.png", "geometry.json", "check-report.json")
 
 # One arrangement per attempt. "font" scales every text size except the two fixed ones (card number,
 # footer). 0.85 is the floor. "space" scales paddings and gaps down to fixed minimums. "back" is the
@@ -49,14 +65,6 @@ VARIANTS = [
     {"name": "small", "font": 0.9, "space": 0.7, "back": "below", "lanes": 1},
     {"name": "floor", "font": 0.85, "space": 0.6, "back": "above", "lanes": 0},
 ]
-
-AW = 8 / S        # arrow line width
-HL = 27 / S       # arrow head length
-HH = 14 / S       # arrow head half width
-PP = 14.0         # distance between two arrow ends on one side of a box
-LP = 10.0         # distance between two vertical lanes between two layers
-CP = 11.0         # distance between two channels above or below a diagram
-C0 = HL + 6       # distance from the boxes to the first channel
 
 
 def q(v):
@@ -81,12 +89,9 @@ _FONTS = {}
 
 
 def font(spec, px):
-    key = (spec["file"], spec.get("variation"), int(round(px * S)))
+    key = (spec["file"], spec.get("weight"), int(round(px * S)))
     if key not in _FONTS:
-        f = ImageFont.truetype(os.path.join(SKILL, "fonts", spec["file"]), key[2])
-        if spec.get("variation"):
-            f.set_variation_by_name(spec["variation"])
-        _FONTS[key] = f
+        _FONTS[key] = check.load_font(spec, key[2])
     return _FONTS[key]
 
 
@@ -101,68 +106,6 @@ def palette_name(content, settings):
 
 def font_name(content, settings):
     return str(content.get("font") or settings["default_font"]).strip().lower().replace(" ", "-")
-
-
-def validate(content, settings):
-    """Return the reasons the content file cannot be drawn. An empty list means it can."""
-    errs = []
-    palettes = load_json(os.path.join(SKILL, "palettes.json"))
-    pairs = load_json(os.path.join(SKILL, "fonts", "fonts.json"))["pairs"]
-    t = content.get("title")
-    if not (isinstance(t, list) and 1 <= len(t) <= 2 and all(isinstance(s, str) and s.strip() for s in t)):
-        errs.append("title must be a list of one or two strings")
-    for key in ("subtitle", "takeaway"):
-        if not isinstance(content.get(key), str):
-            errs.append(f"{key} must be a string")
-    if not isinstance(content.get("examples"), bool):
-        errs.append("examples must be true or false")
-    if palette_name(content, settings) not in palettes:
-        errs.append(f"palette must be one of {', '.join(sorted(palettes))}")
-    if font_name(content, settings) not in pairs:
-        errs.append(f"font must be one of {', '.join(sorted(pairs))}")
-    secs = content.get("sections")
-    if not (isinstance(secs, list) and 1 <= len(secs) <= 2):
-        return errs + ["sections must be a list of one or two sections"]
-    for si, sec in enumerate(secs, 1):
-        cards = sec.get("cards") if isinstance(sec, dict) else None
-        if not (isinstance(cards, list) and cards):
-            errs.append(f"section {si} needs a list of cards")
-            continue
-        for ci, card in enumerate(cards, 1):
-            where = f"section {si} card {ci}"
-            typ = card.get("type")
-            if typ not in CARD_TYPES:
-                errs.append(f"{where}: type {typ!r} is not one of {', '.join(CARD_TYPES)}")
-                continue
-            for key in ("title", "text"):
-                if not (isinstance(card.get(key), str) and card[key].strip()):
-                    errs.append(f"{where}: {key} must be a non-empty string")
-            if typ == "flow":
-                nodes, edges = card.get("nodes"), card.get("edges")
-                if not (isinstance(nodes, list) and nodes and isinstance(edges, list)):
-                    errs.append(f"{where}: a flow card needs nodes and edges")
-                    continue
-                ids = [n.get("id") for n in nodes]
-                if len(set(ids)) != len(ids) or not all(isinstance(n.get("label"), str) and n["label"] for n in nodes):
-                    errs.append(f"{where}: every node needs its own id and a label")
-                seen = set()
-                for e in edges:
-                    pair = (e.get("from"), e.get("to"))
-                    if pair[0] not in ids or pair[1] not in ids or pair[0] == pair[1] or pair in seen:
-                        errs.append(f"{where}: edge {pair[0]!r} to {pair[1]!r} must join two different nodes once")
-                    seen.add(pair)
-            elif typ == "steps":
-                if not (isinstance(card.get("steps"), list) and card["steps"] and all(isinstance(s, str) for s in card["steps"])):
-                    errs.append(f"{where}: a steps card needs a list of step strings")
-            elif typ == "stat":
-                if not (isinstance(card.get("value"), str) and card["value"] and isinstance(card.get("label"), str)):
-                    errs.append(f"{where}: a stat card needs value and label strings")
-            elif typ == "compare":
-                for side in ("left", "right"):
-                    col = card.get(side)
-                    if not (isinstance(col, dict) and isinstance(col.get("label"), str) and isinstance(col.get("items"), list) and col["items"]):
-                        errs.append(f"{where}: a compare card needs {side} with a label and items")
-    return errs
 
 
 def shift(el, dx, dy):
@@ -196,20 +139,34 @@ def tidy(pts):
 
 
 class Page:
-    """The palette, the font pair and the arrangement of one attempt."""
+    """The palette, the font pair, the arrangement and the zoom of one layout."""
 
-    def __init__(self, content, settings, attempt):
+    def __init__(self, content, settings, attempt, zoom=1.0):
         self.v = VARIANTS[attempt - 1]
+        self.zoom = zoom
+        self.head = min(zoom, HEAD_ZOOM_MAX)
+        self.over = False      # something does not fit at this zoom
         self.palette = palette_name(content, settings)
         self.pal = load_json(os.path.join(SKILL, "palettes.json"))[self.palette]
         self.font_pair = font_name(content, settings)
         self.pair = load_json(os.path.join(SKILL, "fonts", "fonts.json"))["pairs"][self.font_pair]
 
     def fs(self, px):
-        return round(px * self.v["font"] * S) / S
+        return round(px * self.v["font"] * self.zoom * S) / S
 
-    def sp(self, px):
-        return px * self.v["space"]
+    def sp(self, px, floor=0.0):
+        return max(px * self.v["space"], floor) * self.zoom
+
+    def hs(self, px):
+        """A text size of the title block or a section header."""
+        return round(px * self.v["font"] * self.head * S) / S
+
+    def hp(self, px, floor=0.0):
+        return max(px * self.v["space"], floor) * self.head
+
+    def fit(self, need, room):
+        if need > room + 0.01:
+            self.over = True
 
     def width(self, s, role, px):
         return font(self.pair[role], px).getlength(s) / S
@@ -218,32 +175,25 @@ class Page:
         return -font(self.pair[role], px).getbbox("H", anchor="ls")[1] / S
 
     def wrap(self, s, role, px, maxw, first_indent=0.0, max_lines=None):
-        def greedy(width):
-            lines, cur = [], ""
-            for word in s.split():
-                trial = (cur + " " + word).strip()
-                limit = width - (first_indent if not lines else 0)
-                if cur and self.width(trial, role, px) > limit:
-                    lines.append(cur)
-                    cur = word
-                else:
-                    cur = trial
-            return lines + [cur] if cur else lines
-
-        lines = greedy(maxw)
-        if len(lines) > 1 and not (max_lines and len(lines) > max_lines):
-            # Same number of lines, as narrow as it goes: no last line of one short word.
-            lo, hi = maxw / 2, maxw
-            for _ in range(12):
-                mid = (lo + hi) / 2
-                if len(greedy(mid)) <= len(lines):
-                    hi = mid
-                else:
-                    lo = mid
-            lines = greedy(hi)
+        """Break a text into lines as wide as the room allows."""
+        lines, cur = [], ""
+        for word in s.split():
+            trial = (cur + " " + word).strip()
+            if cur and self.width(trial, role, px) > maxw - (first_indent if not lines else 0):
+                lines.append(cur)
+                cur = word
+            else:
+                cur = trial
+        if cur:
+            lines.append(cur)
+        if len(lines) > 1 and " " not in lines[-1] and lines[-2].count(" ") >= 2:
+            # no last line of one word: the last word of the line before joins it
+            head, last = lines[-2].rsplit(" ", 1)
+            lines[-2:] = [head, last + " " + lines[-1]]
         if max_lines and len(lines) > max_lines:
             # No silent cut: the surplus stays on the last line, spills, and the checker reports it.
             lines = lines[:max_lines - 1] + [" ".join(lines[max_lines - 1:])]
+            self.over = True
         return lines
 
     def text(self, id, kind, s, x, top, lh, role, px, fill, bg, container, card, anchor="l"):
@@ -269,8 +219,11 @@ class Page:
 
 
 def measure(el):
-    """Set a text element's rect from its font, size, text and position."""
-    l, t, r, b = font(el["font"], el["size"]).getbbox(el["text"], anchor="ls")
+    """Set a text element's rect to the box of its ink, from its font, size, text and position."""
+    f = font(el["font"], el["size"])
+    ink, (ox, oy) = f.getmask2(el["text"], anchor="ls")
+    box = ink.getbbox()
+    l, t, r, b = (ox + box[0], oy + box[1], ox + box[2], oy + box[3]) if box else f.getbbox(el["text"], anchor="ls")
     el["rect"] = [el["x"] + l / S, el["y"] + t / S, el["x"] + r / S, el["y"] + b / S]
     return el
 
@@ -279,9 +232,8 @@ def measure(el):
 # Flow diagram: layers left to right, right-angle connectors, back edges in their own channels
 # ---------------------------------------------------------------------------------------------
 
-def _lane_conflicts(paths):
+def _lane_conflicts(paths, m):
     """Count pairs of connectors between two layers that come closer than the arrow clearance."""
-    m = AW / 2 + 2.5
     rects = []
     for path in paths:
         rs = []
@@ -301,7 +253,6 @@ def flow(p, cid, card, width):
     pal = p.pal
     nodes = card["nodes"]
     ids = [n["id"] for n in nodes]
-    nf = p.fs(13.5)
 
     # 1. An edge that would close a cycle goes back. Every other edge goes forward.
     adj = {i: [] for i in ids}
@@ -375,19 +326,8 @@ def flow(p, cid, card, width):
         ports.setdefault((u, face if direct_out else "right"), []).append((k, "s", v))
         ports.setdefault((v, face if direct_in else "left"), []).append((k, "t", u))
 
-    # 5. Sizes.
-    base = max(p.sp(30), 24.0)
-    vg = max(p.sp(10), 8.0)
-
-    def nh(n):
-        if not real(n):
-            return LP
-        m = max(len(ports.get((n, "left"), [])), len(ports.get((n, "right"), [])))
-        return max(base, (m - 1) * PP + 16)
-
-    stack = [sum(nh(n) for n in c) + vg * (len(c) - 1) for c in cols]
-    core = max(stack)
-    bw = max(max(p.width(n["label"], "heading", nf) for n in nodes) + 2 * max(p.sp(13), 9), 56.0)
+    # 5. Sizes. A diagram is drawn at the zoom of the page, or at the largest smaller zoom at
+    #    which its boxes and lanes fit the width of the card.
     out_n, in_n, hop_n = {}, {}, {}
     for k, u, v in back:
         side, direct_out, direct_in = routes[k]
@@ -398,15 +338,43 @@ def flow(p, cid, card, width):
     for chain in chains.values():
         for a in chain[:-1]:
             hop_n[layer[a]] = hop_n.get(layer[a], 0) + 1
-    rm = 12 + LP * (out_n[L - 1] - 1) + 4 if out_n.get(L - 1) else 0.0
-    lm = 15 + LP * (in_n[0] - 1) + 4 if in_n.get(0) else 0.0
-    need = [26 + LP * max(0, hop_n.get(g, 0) + out_n.get(g, 0) + in_n.get(g + 1, 0) - 1) for g in range(L - 1)]
+
+    def across(z):
+        """Box width, the widest lane need, the two margins and the width all of it takes."""
+        nf = round(13.5 * p.v["font"] * z * S) / S
+        bw = max(max(p.width(n["label"], "heading", nf) for n in nodes) + 2 * max(13 * p.v["space"], 9) * z, 56.0 * z)
+        rm = 12 * z + 10.0 * z * (out_n[L - 1] - 1) + 4 if out_n.get(L - 1) else 0.0
+        lm = 15 * z + 10.0 * z * (in_n[0] - 1) + 4 if in_n.get(0) else 0.0
+        need = max([26 * z + 10.0 * z * max(0, hop_n.get(g, 0) + out_n.get(g, 0) + in_n.get(g + 1, 0) - 1) for g in range(L - 1)], default=0.0)
+        return nf, bw, need, lm, rm, L * bw + (L - 1) * need + lm + rm
+
+    z = p.zoom
+    while z > 1.0 and across(z)[5] > width + 0.01:
+        z = max(1.0, z - 0.04)
+    nf, bw, need, lm, rm, total = across(z)
+    AW, HL, HH = round(8 * z) / S, round(27 * z) / S, round(14 * z) / S   # arrow line width, head length, head half width
+    PP = 14.0 * z      # distance between two arrow ends on one side of a box
+    LP = 10.0 * z      # distance between two vertical lanes between two layers
+    CP = 11.0 * z      # distance between two channels above or below a diagram
+    C0 = HL + 6 * z    # distance from the boxes to the first channel
+    base = max(30 * p.v["space"], 24) * z
+    vg = max(10 * p.v["space"], 8) * z
+
+    def nh(n):
+        if not real(n):
+            return LP
+        m = max(len(ports.get((n, "left"), [])), len(ports.get((n, "right"), [])))
+        return max(base, (m - 1) * PP + 16 * z)
+
+    stack = [sum(nh(n) for n in c) + vg * (len(c) - 1) for c in cols]
+    core = max(stack)
     gap = 0.0
-    if L > 1:
-        gap = min((width - lm - rm - L * bw) / (L - 1), max(p.sp(96), max(need)))
-        if gap < max(need):
-            gap = max(need)
-            bw = max((width - lm - rm - (L - 1) * gap) / L, 20.0)
+    if total > width + 0.01:      # too wide even at its own size: the boxes shrink, the labels spill, the checker reports it
+        p.over = True
+        bw = max((width - lm - rm - (L - 1) * need) / L, 20.0)
+        gap = need
+    elif L > 1:
+        gap = min((width - lm - rm - L * bw) / (L - 1), max(96 * p.v["space"] * z, need))
     x0 = lm + (width - lm - rm - (L * bw + (L - 1) * gap)) / 2
 
     # 6. Channels: a back edge that reaches further takes a channel further out.
@@ -420,11 +388,11 @@ def flow(p, cid, card, width):
         if not direct_out:
             j = used_out.get(layer[u], 0)
             used_out[layer[u]] = j + 1
-            lane_out[k] = q(cx(u) + bw / 2 + 12 + j * LP)
+            lane_out[k] = q(cx(u) + bw / 2 + 12 * z + j * LP)
         if not direct_in:
             j = used_in.get(layer[v], 0)
             used_in[layer[v]] = j + 1
-            lane_in[k] = q(cx(v) - bw / 2 - 15 - j * LP)
+            lane_in[k] = q(cx(v) - bw / 2 - 15 * z - j * LP)
     span = {k: sorted((lane_out.get(k, cx(u)), lane_in.get(k, cx(v)))) for k, u, v in back}
     level, nlev = {}, {"below": 0, "above": 0}
     for side in ("below", "above"):
@@ -488,8 +456,40 @@ def flow(p, cid, card, width):
             for i, (k, end, other) in enumerate(lst):
                 pt[(k, end)] = (q(nx + (i - (len(lst) - 1) / 2) * pitch), by0 if side == "top" else by1)
 
-    # 9. Forward connectors: straight when both ends are level, else one vertical lane between
-    #    the two layers. Every lane order is tried and the first one with no conflict is kept.
+    # 9. No short step. A forward connector whose two ends differ by less than the minimum step is
+    #    made straight by moving one end along its box side, or the step is widened to the minimum.
+    #    An end stays on the flat part of its side, keeps its order and keeps its distance.
+    step = float(check.MIN_STEP)
+
+    def can_move(n, side, key, y):
+        if not pos[n][1] + 6 <= y <= pos[n][3] - 6:
+            return False
+        pitch = PP if side == "left" else 8.0 * z      # arrow heads need more room than tails
+        now = pt[key][1]
+        for k2, end2, _ in ports[(n, side)]:
+            if (k2, end2) != key:
+                other = pt[(k2, end2)][1]
+                if abs(y - other) < pitch - 0.01 or (other < now) != (other < y):
+                    return False
+        return True
+
+    for _ in range(3):
+        for k, chain in chains.items():
+            for a, b in zip(chain, chain[1:]):
+                ys = pt[(k, "s")][1] if real(a) else cy(a)
+                yt = pt[(k, "t")][1] if real(b) else cy(b)
+                d = yt - ys
+                if abs(d) < 0.01 or abs(d) >= step:
+                    continue
+                away = step if d > 0 else -step
+                for n, side, key, y in ((b, "left", (k, "t"), ys), (a, "right", (k, "s"), yt),
+                                        (b, "left", (k, "t"), q(ys + away)), (a, "right", (k, "s"), q(yt - away))):
+                    if real(n) and can_move(n, side, key, y):
+                        pt[key] = (pt[key][0], y)
+                        break
+
+    # 10. Forward connectors: straight when both ends are level, else one vertical lane between
+    #     the two layers. Every lane order is tried and the first one with no conflict is kept.
     gaps = {}
     for k, chain in chains.items():
         for i, (a, b) in enumerate(zip(chain, chain[1:])):
@@ -514,20 +514,20 @@ def flow(p, cid, card, width):
                     out[(h["k"], h["i"])] = [(h["xa"], h["ys"]), (h["xb"], h["yt"])]
             return out
 
-        orders = list(itertools.islice(itertools.permutations(range(len(zs))), 720))
+        orders = list(itertools.islice(itertools.permutations(range(len(zs))), 120))
         if p.v["lanes"]:
             orders.reverse()
         best = None
         for order in orders:
             cand = paths(order)
-            bad = _lane_conflicts(list(cand.values()))
+            bad = _lane_conflicts(list(cand.values()), AW / 2 + 2.5)
             if best is None or bad < best[0]:
                 best = (bad, cand)
             if bad == 0:
                 break
         hop_pts.update(best[1])
 
-    # 10. Elements.
+    # 11. Elements.
     els = []
     tints = pal["tints"]
     num = {i: k + 1 for k, i in enumerate(ids)}
@@ -570,9 +570,10 @@ def flow(p, cid, card, width):
 def steps(p, cid, card, width):
     pal = p.pal
     fs = p.fs(14)
-    rh = max(fs * 1.35, 26.0)
-    gap = max(p.sp(7), 6.0)
-    bsz = 26.0
+    bsz = 26.0 * p.zoom
+    rh = max(fs * 1.35, bsz)
+    gap = p.sp(7, 6)
+    indent = bsz + 10 * p.zoom
     els, y = [], 0.0
     for i, s in enumerate(card["steps"], 1):
         by = y + (rh - bsz) / 2
@@ -581,7 +582,8 @@ def steps(p, cid, card, width):
                     "fill": pal["tints"][0], "border": pal["ink"], "border_w": 2})
         els.append(p.text(f"{cid}.k{i}", "step-number", str(i), bsz / 2, by, bsz, "heading", p.fs(12.5), pal["ink"],
                           pal["tints"][0], bid, cid, "m"))
-        els.append(p.text(f"{cid}.s{i}", "step", s, bsz + 10, y, rh, "body", fs, pal["ink"], pal["card"], cid, cid))
+        els.append(p.text(f"{cid}.s{i}", "step", s, indent, y, rh, "body", fs, pal["ink"], pal["card"], cid, cid))
+        p.fit(p.width(s, "body", fs), width - indent)
         y += rh + gap
     return els, y - gap
 
@@ -591,25 +593,28 @@ def stat(p, cid, card, width):
     vs = p.fs(44)
     vh = vs * 1.1
     vw = p.width(card["value"], "heading", vs)
+    p.fit(vw, width * 0.6)
+    side = 18 * p.zoom
     ls = p.fs(15)
     ll = ls * 1.3
-    lines = p.wrap(card["label"], "body", ls, width - vw - 18, max_lines=3)
+    lines = p.wrap(card["label"], "body", ls, width - vw - side, max_lines=3)
     h = max(vh, len(lines) * ll)
     els = [p.text(f"{cid}.v", "stat-value", card["value"], 0, (h - vh) / 2, vh, "heading", vs, pal["accent"], pal["card"], cid, cid)]
     y = (h - len(lines) * ll) / 2
     for i, s in enumerate(lines, 1):
-        els.append(p.text(f"{cid}.vl{i}", "stat-label", s, vw + 18, y, ll, "body", ls, pal["ink"], pal["card"], cid, cid))
+        els.append(p.text(f"{cid}.vl{i}", "stat-label", s, vw + side, y, ll, "body", ls, pal["ink"], pal["card"], cid, cid))
         y += ll
     return els, h
 
 
 def compare(p, cid, card, width):
     pal = p.pal
-    g = 12.0
+    g = 12.0 * p.zoom
+    inset = 12.0 * p.zoom
     pw = (width - g) / 2
     hs, bs = p.fs(13.5), p.fs(13)
     hl, bl = hs * 1.5, bs * 1.38
-    pad = max(p.sp(9), 7.0)
+    pad = p.sp(9, 7)
     rows = max(len(card["left"]["items"]), len(card["right"]["items"]))
     h = 2 * pad + hl + rows * bl
     els = []
@@ -619,10 +624,13 @@ def compare(p, cid, card, width):
         bid = f"{cid}.p{j + 1}"
         els.append({"id": bid, "cls": "box", "kind": "panel", "card": cid, "rect": [x, 0, x + pw, h], "radius": 6,
                     "fill": fill, "border": pal["ink"], "border_w": 2})
-        els.append(p.text(f"{bid}.h", "panel-label", card[side]["label"], x + 12, pad, hl, "heading", hs, pal["ink"], fill, bid, cid))
+        if card[side]["label"].strip():
+            els.append(p.text(f"{bid}.h", "panel-label", card[side]["label"], x + inset, pad, hl, "heading", hs, pal["ink"], fill, bid, cid))
+            p.fit(p.width(card[side]["label"], "heading", hs), pw - 2 * inset)
         y = pad + hl
         for i, s in enumerate(card[side]["items"], 1):
-            els.append(p.text(f"{bid}.i{i}", "panel-item", s, x + 12, y, bl, "body", bs, pal["ink"], fill, bid, cid))
+            els.append(p.text(f"{bid}.i{i}", "panel-item", s, x + inset, y, bl, "body", bs, pal["ink"], fill, bid, cid))
+            p.fit(p.width(s, "body", bs), pw - 2 * inset)
             y += bl
     return els, h
 
@@ -631,16 +639,22 @@ BODIES = {"flow": flow, "steps": steps, "stat": stat, "compare": compare}
 
 
 def card_elements(p, cid, num, card, bw):
-    """Lay out one card at (0, 0), `bw` wide. Returns (elements, natural height)."""
+    """Lay out one card at (0, 0), `bw` wide. Returns (elements, natural height).
+
+    Every element carries a zone: head (title and number), body (the diagram, steps, number or
+    panels), desc (the description) and strip (the example strip, always at the card bottom).
+    """
     pal = p.pal
-    pad = max(p.sp(18), 12.0)
+    pad = p.sp(18, 12)
     inner = bw - 2 * pad
-    g = max(p.sp(8), 5.0)
-    y = max(p.sp(12), 8.0)
+    g = p.sp(8, 5)
+    y = p.sp(12, 8)
     ts = p.fs(21)
     th = ts * 1.3
+    ns = q(20 * max(1.0, p.zoom))      # the card number never shrinks
     els = [dict(p.text(f"{cid}.title", "card-title", card["title"], pad, y, th, "heading", ts, pal["ink"], pal["card"], cid, cid), zone="head"),
-           dict(p.text(f"{cid}.num", "card-number", f"{num:02d}", bw - pad, y, th, "heading", 20, pal["accent"], pal["card"], cid, cid, "r"), zone="head")]
+           dict(p.text(f"{cid}.num", "card-number", f"{num:02d}", bw - pad, y, th, "heading", ns, pal["accent"], pal["card"], cid, cid, "r"), zone="head")]
+    p.fit(p.width(card["title"], "heading", ts) + p.width(f"{num:02d}", "heading", ns) + 12, inner)
     y += th + g
     if card["type"] in BODIES:
         body, hb = BODIES[card["type"]](p, cid, card, inner)
@@ -651,13 +665,13 @@ def card_elements(p, cid, num, card, bw):
     ds = p.fs(15)
     dl = ds * 1.3
     for i, s in enumerate(p.wrap(card["text"], "body", ds, inner, max_lines=8 if card["type"] == "text" else 3), 1):
-        els.append(dict(p.text(f"{cid}.d{i}", "description", s, pad, y, dl, "body", ds, pal["muted"], pal["card"], cid, cid), zone="tail"))
+        els.append(dict(p.text(f"{cid}.d{i}", "description", s, pad, y, dl, "body", ds, pal["muted"], pal["card"], cid, cid), zone="desc"))
         y += dl
-    if card.get("example"):
+    if str(card.get("example") or "").strip():
         y += g
         es = p.fs(13)
         el = es * 1.32
-        spx, spy = 10.0, max(p.sp(6), 4.0)
+        spx, spy = 10.0 * p.zoom, p.sp(6, 4)
         sx0, sx1 = pad - 6, bw - pad + 6
         lw = p.width("Example:", "heading", es) + p.width(" ", "body", es) + 1
         lines = p.wrap(card["example"], "body", es, sx1 - sx0 - 2 * spx, first_indent=lw, max_lines=2)
@@ -665,103 +679,149 @@ def card_elements(p, cid, num, card, bw):
         sid = f"{cid}.x"
         tint = pal["tints"][2]
         els.append({"id": sid, "cls": "box", "kind": "strip", "card": cid, "rect": [sx0, y, sx1, y + hs], "radius": 7,
-                    "fill": tint, "border": None, "border_w": 0, "zone": "tail"})
-        els.append(dict(p.text(f"{cid}.xl", "example-label", "Example:", sx0 + spx, y + spy, el, "heading", es, pal["ink"], tint, sid, cid), zone="tail"))
+                    "fill": tint, "border": None, "border_w": 0, "zone": "strip"})
+        els.append(dict(p.text(f"{cid}.xl", "example-label", "Example:", sx0 + spx, y + spy, el, "heading", es, pal["ink"], tint, sid, cid), zone="strip"))
         for i, s in enumerate(lines, 1):
             x = sx0 + spx + (lw if i == 1 else 0)
-            els.append(dict(p.text(f"{cid}.x{i}", "example", s, x, y + spy + (i - 1) * el, el, "body", es, pal["ink"], tint, sid, cid), zone="tail"))
+            els.append(dict(p.text(f"{cid}.x{i}", "example", s, x, y + spy + (i - 1) * el, el, "body", es, pal["ink"], tint, sid, cid), zone="strip"))
         y += hs
-    return els, y + max(p.sp(12), 8.0)
+    return els, y + p.sp(12, 8)
 
 
-def build(content, settings, attempt):
-    """Place every element of the page for one attempt. Returns the scene."""
-    p = Page(content, settings, attempt)
+def _layout(p, content, settings):
+    """Place every element of the page at the zoom of `p`. Returns (elements, fits)."""
     pal = p.pal
     M, G, SH = 36.0, 22.0, 6.0
     band_top = H - FOOTER_BAND
     els = []
     y = 24.0
-    ts = p.fs(46)
+    ts = p.hs(46)
     tl = ts * 1.17
     for i, line in enumerate(content["title"][:2], 1):
         els.append(p.text(f"title.{i}", "title", line, W / 2, y, tl, "heading", ts, pal["accent"] if i == 2 else pal["ink"], pal["bg"], "page", None, "m"))
+        p.fit(p.width(line, "heading", ts), W - 2 * M)
         y += tl
-    if content.get("subtitle"):
-        y += p.sp(4)
-        ss = p.fs(18)
+    if content.get("subtitle", "").strip():
+        y += p.hp(4)
+        ss = p.hs(18)
         els.append(p.text("subtitle", "subtitle", content["subtitle"], W / 2, y, ss * 1.4, "body", ss, pal["muted"], pal["bg"], "page", None, "m"))
+        p.fit(p.width(content["subtitle"], "body", ss), W - 2 * M)
         y += ss * 1.4
-    y += max(p.sp(14), 8.0)
+    y += p.hp(14, 8)
     sections = content["sections"]
     n = len(sections)
     colw = (W - 2 * M - (n - 1) * G) / n
     bw = colw - SH
-    if any(s.get("label") for s in sections):
-        ph = max(p.sp(38), 30.0)
+    if any((s.get("label") or "").strip() for s in sections):
+        ph = p.hp(38, 30)
         for i, s in enumerate(sections, 1):
-            if not s.get("label"):
+            if not (s.get("label") or "").strip():
                 continue
             x = M + (i - 1) * (colw + G)
             pid = f"s{i}.pill"
             tint = pal["tints"][i % 3]
             els.append({"id": pid, "cls": "box", "kind": "pill", "card": None, "rect": [x, y, x + bw, y + ph], "radius": 9,
                         "fill": tint, "border": pal["ink"], "border_w": 2.5})
-            els.append(p.text(f"s{i}.label", "section-label", s["label"], x + 16, y, ph, "heading", p.fs(20), pal["ink"], tint, pid, None))
-            if s.get("tag"):
-                els.append(p.text(f"s{i}.tag", "section-tag", s["tag"], x + bw - 16, y, ph, "heading", p.fs(13.5), pal["ink"], tint, pid, None, "r"))
-        y += ph + max(p.sp(12), 8.0)
+            els.append(p.text(f"s{i}.label", "section-label", s["label"], x + 16, y, ph, "heading", p.hs(20), pal["ink"], tint, pid, None))
+            used = p.width(s["label"], "heading", p.hs(20))
+            if (s.get("tag") or "").strip():
+                els.append(p.text(f"s{i}.tag", "section-tag", s["tag"], x + bw - 16, y, ph, "heading", p.hs(13.5), pal["ink"], tint, pid, None, "r"))
+                used += p.width(s["tag"], "heading", p.hs(13.5)) + 16
+            p.fit(used, bw - 32)
+        y += ph + p.hp(12, 8)
     top = y
     div_y = band_top - 14
-    bottom = div_y - max(p.sp(12), 8.0)
-    gapc = max(p.sp(14), 9.0)
+    bottom = div_y - p.hp(12, 8)
+    gapc = p.sp(14, 9)
     num = 0
-    for i, s in enumerate(sections):
-        x = q(M + i * (colw + G))
+    columns = []
+    for s in sections:
         plans = []
         for card in s["cards"]:
             num += 1
             plans.append((f"c{num}",) + card_elements(p, f"c{num}", num, card, bw))
         k = len(plans)
-        spare = max(0.0, (bottom - top - k * SH - (k - 1) * gapc - sum(pl[2] for pl in plans)) / k)
-        yy = top
+        columns.append((plans, bottom - top - k * SH - (k - 1) * gapc - sum(pl[2] for pl in plans)))
+    fits = all(spare >= -0.01 for _, spare in columns)
+    # Spare height is spread evenly. The column with the least spare sets one margin, used above
+    # the title and below the last card. Each of its cards takes two margins, one above its body
+    # and one below. The cards of a column with more spare take all of it, so the columns end level.
+    plans, spare = min(columns, key=lambda c: c[1])
+    margin = q(max(0.0, spare) / (2 * len(plans) + 2))
+    for e in els:
+        shift(e, 0, margin)
+    for i, (plans, spare) in enumerate(columns):
+        x = q(M + i * (colw + G))
+        extra = max(0.0, spare - 2 * margin) / len(plans)
+        yy = top + margin
         for cid, cels, nat in plans:
-            extra = min(spare, 0.6 * nat)
             h = nat + extra
             y0 = q(yy)
             els.append({"id": f"{cid}.shadow", "cls": "shadow", "kind": "shadow", "card": cid,
                         "rect": [x + SH, y0 + SH, x + bw + SH, y0 + h + SH], "radius": 14, "fill": pal["ink"], "border": None, "border_w": 0})
             els.append({"id": cid, "cls": "card", "kind": "card", "card": cid, "rect": [x, y0, x + bw, y0 + h], "radius": 14,
                         "fill": pal["card"], "border": pal["ink"], "border_w": 3})
-            # Spare height goes around the body. A card with no body keeps its text in the middle.
+            # The body sits in the middle of the spare height. The description stays above the
+            # strip, or in the middle when the card has no body. The strip sits at the bottom.
             has_body = any(e.get("zone") == "body" for e in cels)
+            down = {"head": 0.0, "body": extra / 2, "desc": extra if has_body else extra / 2, "strip": extra}
             for e in cels:
-                zone = e.get("zone")
-                down = extra / 2 if zone == "body" or (zone == "tail" and not has_body) else extra if zone == "tail" else 0
-                els.append(shift(e, x, y0 + q(down)))
+                els.append(shift(e, x, y0 + q(down[e.get("zone", "head")])))
             yy += h + SH + gapc
     els.append({"id": "divider", "cls": "box", "kind": "divider", "card": None, "rect": [M, div_y, W - M, div_y + 2], "radius": 0,
                 "fill": pal["muted"], "border": None, "border_w": 0})
     els.append(p.text("footer", "footer", settings["footer"], W / 2, band_top, FOOTER_BAND, "body", 20, pal["ink"], pal["bg"], "footer", None, "m"))
+    return els, fits
+
+
+def build(content, settings, attempt):
+    """Place every element of the page for one attempt. Returns the scene.
+
+    The arrangement of the attempt is laid out at its own size first. When everything fits, the
+    page is laid out again at the largest zoom up to ZOOM_MAX at which everything still fits, so a
+    page with little content uses the canvas.
+    """
+    def at(zoom):
+        check.tick()
+        p = Page(content, settings, attempt, zoom)
+        els, fits = _layout(p, content, settings)
+        return p, els, fits and not p.over
+
+    p, els, ok = at(1.0)
+    if ok:
+        best = at(ZOOM_MAX)
+        if best[2]:
+            p, els = best[:2]
+        else:
+            lo, hi = 1.0, ZOOM_MAX
+            for _ in range(7):
+                mid = (lo + hi) / 2
+                cand = at(mid)
+                if cand[2]:
+                    lo, p, els = mid, cand[0], cand[1]
+                else:
+                    hi = mid
     for e in els:
         p.finish(e)
     used = sorted({p.pair[r]["file"] for r in ("heading", "body")})
-    return {"canvas": [W, H], "footer_band": [0, band_top, W, H], "footer": settings["footer"], "palette": p.palette,
-            "colors": pal, "font": p.font_pair,
+    return {"canvas": [W, H], "footer_band": [0, H - FOOTER_BAND, W, H], "footer": settings["footer"], "palette": p.palette,
+            "colors": p.pal, "font": p.font_pair,
             "fonts": [{"file": f, "sha256": sha256(os.path.join(SKILL, "fonts", f))} for f in used],
-            "attempt": attempt, "max_attempts": MAX_ATTEMPTS, "variant": p.v["name"], "earlier_attempts": [], "elements": els}
+            "attempt": attempt, "max_attempts": MAX_ATTEMPTS, "variant": p.v["name"], "zoom": round(p.zoom, 3),
+            "earlier_attempts": [], "elements": els}
 
 
 # ---------------------------------------------------------------------------------------------
-# Rendering: the picture, and one mask per element drawn by the same calls
+# Rendering: the picture, and the colour layers of every element drawn by the same calls
 # ---------------------------------------------------------------------------------------------
 
 def _p(v):
     return int(round(v * S))
 
 
-def paint(d, el, ox, oy, mask):
-    """Draw one element at 3x. With mask=True the same shape is drawn in white for its mask."""
+def paint(d, el, ox, oy, layer=None):
+    """Draw one element at 3x. With a layer name the same shape is drawn in white for its mask:
+    `outer` is the whole silhouette, `inner` is what lies inside the border."""
     cls = el["cls"]
     if cls in ("card", "shadow", "box"):
         x0, y0, x1, y1 = (_p(v) for v in el["rect"])
@@ -769,16 +829,18 @@ def paint(d, el, ox, oy, mask):
         if box[2] < box[0] or box[3] < box[1]:
             return
         r = _p(el.get("radius", 0))
-        if mask:
+        if layer == "outer":
             d.rounded_rectangle(box, radius=r, fill=255)
+        elif layer == "inner":
+            d.rounded_rectangle(box, radius=r, fill=255, outline=0, width=_p(el["border_w"]))
         else:
             d.rounded_rectangle(box, radius=r, fill=rgb(el["fill"]), outline=rgb(el["border"]) if el.get("border") else None,
                                 width=_p(el.get("border_w", 0)))
     elif cls == "text":
         d.text((_p(el["x"]) - ox, _p(el["y"]) - oy), el["text"], font=font(el["font"], el["size"]),
-               fill=255 if mask else rgb(el["fill"]), anchor="ls")
+               fill=255 if layer else rgb(el["fill"]), anchor="ls")
     elif cls == "arrow":
-        fill = 255 if mask else rgb(el["fill"])
+        fill = 255 if layer else rgb(el["fill"])
         pts = [(_p(x) - ox, _p(y) - oy) for x, y in el["points"]]
         w = _p(el["width"])
         h0, h1 = w // 2, w - w // 2
@@ -813,34 +875,47 @@ def _bbox(el):
     return [r[0] - m, r[1] - m, r[2] + m, r[3] + m]
 
 
+def paint_order(els):
+    """The elements in the order they are painted: the page first, then card by card."""
+    cards = [e["id"] for e in els if e["cls"] == "card"]
+    order = [e for e in els if e["card"] is None]
+    for cid in cards:
+        order += [e for e in els if e["card"] == cid]
+    return order + [e for e in els if e["card"] is not None and e["card"] not in cards], cards
+
+
 def render(scene, frames=False):
-    """Return (picture, masks, frames). masks is a list of (element, x, y, L image or None)."""
-    els = scene["elements"]
+    """Return (picture, masks, frames). masks is a list of (element, x, y, [(L image, colour)])."""
+    order, cards = paint_order(scene["elements"])
     img = Image.new("RGB", (W * S, H * S), rgb(scene["colors"]["bg"]))
     d = ImageDraw.Draw(img)
     shots = []
-    for e in els:
-        if e["card"] is None:
-            paint(d, e, 0, 0, False)
-    cards = [e["id"] for e in els if e["cls"] == "card"]
+    seen = 0
+    for e in order:
+        if frames and e["card"] in cards and cards.index(e["card"]) >= seen:
+            shots.append(img.reduce(S))      # the page so far, before this card is painted
+            seen += 1
+        paint(d, e, 0, 0)
+    picture = img.reduce(S)
     if frames:
-        shots.append(img.reduce(S))
-    for cid in cards:
-        for e in els:
-            if e["card"] == cid:
-                paint(d, e, 0, 0, False)
-        if frames:
-            shots.append(img.reduce(S))
+        shots.append(picture)
     masks = []
-    for e in els:
+    for e in order:
         b = _bbox(e)
         x0, y0, x1, y1 = math.floor(b[0]), math.floor(b[1]), math.ceil(b[2]), math.ceil(b[3])
-        m = Image.new("L", (max(1, x1 - x0) * S, max(1, y1 - y0) * S), 0)
-        paint(ImageDraw.Draw(m), e, x0 * S, y0 * S, True)
-        m = m.reduce(S)
-        bb = m.getbbox()
-        masks.append((e, x0 + bb[0], y0 + bb[1], m.crop(bb)) if bb else (e, x0, y0, None))
-    return img.reduce(S), masks, shots
+        size = (max(1, x1 - x0) * S, max(1, y1 - y0) * S)
+        bordered = e["cls"] in ("card", "box") and e.get("border") and e.get("border_w")
+        layers = []
+        for name, colour in ((("outer", e["border"]), ("inner", e["fill"])) if bordered else (("outer", e["fill"]),)):
+            m = Image.new("L", size, 0)
+            paint(ImageDraw.Draw(m), e, x0 * S, y0 * S, name)
+            layers.append((m.reduce(S), colour))
+        bb = layers[0][0].getbbox()
+        if bb:
+            masks.append((e, x0 + bb[0], y0 + bb[1], [(m.crop(bb), colour) for m, colour in layers]))
+        else:
+            masks.append((e, x0, y0, []))
+    return picture, masks, shots
 
 
 def _geometry(scene, content_sha):
@@ -848,7 +923,7 @@ def _geometry(scene, content_sha):
         return round(v, 2)
 
     out = {k: scene[k] for k in ("canvas", "footer_band", "footer", "palette", "colors", "font", "fonts", "attempt",
-                                 "max_attempts", "variant", "earlier_attempts")}
+                                 "max_attempts", "variant", "zoom", "earlier_attempts")}
     out["content_sha256"] = content_sha
     out["elements"] = []
     for e in scene["elements"]:
@@ -867,51 +942,50 @@ def _geometry(scene, content_sha):
     return out
 
 
-def _atlas(masks):
-    """Pack every mask into one image. The index travels in the PNG text chunk `index`."""
-    items = sorted(range(len(masks)), key=lambda i: -(masks[i][3].size[1] if masks[i][3] else 0))
+def _atlas(masks, bg):
+    """Pack every mask layer into one image. The index travels in the PNG text chunk `index`."""
+    crops = [(i, j, m) for i, (_, _, _, layers) in enumerate(masks) for j, (m, _) in enumerate(layers)]
+    crops.sort(key=lambda c: -c[2].size[1])
     AWIDTH = 2048
     x = y = row = 0
     place = {}
-    for i in items:
-        m = masks[i][3]
-        if m is None:
-            continue
+    for i, j, m in crops:
         w, h = m.size
         if x + w > AWIDTH:
             x, y, row = 0, y + row, 0
-        place[i] = (x, y)
+        place[(i, j)] = (x, y)
         x += w
         row = max(row, h)
     atlas = Image.new("L", (AWIDTH, max(1, y + row)), 0)
     index = []
-    for i, (e, mx, my, m) in enumerate(masks):
-        entry = {"id": e["id"], "cls": e["cls"], "kind": e.get("kind", e["cls"]), "card": e["card"], "at": [mx, my], "atlas": None}
+    for i, (e, mx, my, layers) in enumerate(masks):
+        entry = {"id": e["id"], "cls": e["cls"], "kind": e.get("kind", e["cls"]), "card": e["card"], "at": [mx, my], "layers": []}
         for key in ("container", "src", "dst", "size"):
             if key in e:
                 entry[key] = round(e[key], 2) if key == "size" else e[key]
-        if m is not None:
-            atlas.paste(m, place[i])
-            entry["atlas"] = [place[i][0], place[i][1], m.size[0], m.size[1]]
+        for j, (m, colour) in enumerate(layers):
+            atlas.paste(m, place[(i, j)])
+            entry["layers"].append({"atlas": [place[(i, j)][0], place[(i, j)][1], m.size[0], m.size[1]], "colour": colour})
         index.append(entry)
-    return atlas, index
+    return atlas, {"bg": bg, "elements": index}
 
 
-def write(scene, folder, content_sha=None, gif=False):
-    """Write infographic.png, geometry.json and masks.png for one scene."""
+def write(scene, folder, content_sha=None, gif=False, name="infographic.png"):
+    """Write the picture under `name`, and geometry.json and masks.png, for one scene."""
     if content_sha is None:
         content_sha = sha256(os.path.join(folder, "content.json"))
     img, masks, shots = render(scene, frames=gif)
-    img.save(os.path.join(folder, "infographic.png"))
+    img.save(os.path.join(folder, name))
     with open(os.path.join(folder, "geometry.json"), "w", encoding="utf-8") as f:
         json.dump(_geometry(scene, content_sha), f, indent=1)
         f.write("\n")
-    atlas, index = _atlas(masks)
+    atlas, index = _atlas(masks, scene["colors"]["bg"])
     info = PngImagePlugin.PngInfo()
     info.add_text("index", json.dumps(index))
     atlas.save(os.path.join(folder, "masks.png"), pnginfo=info)
     if gif:
-        shots[0].save(os.path.join(folder, "infographic.gif"), save_all=True, append_images=shots[1:],
+        shots = [shot.quantize(256) for shot in shots]      # each frame gets its own 256 colours
+        shots[0].save(os.path.join(folder, name[:-4] + ".gif"), save_all=True, append_images=shots[1:],
                       duration=[700] * (len(shots) - 1) + [3000], loop=0)
     return img
 
@@ -920,55 +994,91 @@ def outline(content):
     lines = [" / ".join(content["title"]), "  " + content.get("subtitle", "")]
     n = 0
     for sec in content["sections"]:
-        lines.append(f"  {sec.get('label', '')}  {sec.get('tag', '')}".rstrip())
+        lines.append(f"  {sec.get('label') or ''}  {sec.get('tag') or ''}".rstrip())
         for card in sec["cards"]:
             n += 1
             lines.append(f"    {n:02d} {card['title']} ({card['type']})")
     return lines
 
 
-def run(folder, gif=False, settings=None, say=print):
-    """The redraw loop. Returns the exit code."""
-    import check
-    settings = settings or load_settings()
-    path = os.path.join(folder, "content.json")
+def _remove(path):
+    if os.path.exists(path):
+        os.remove(path)
+
+
+def _read(folder, name, validator, settings=None):
+    """The value of one input file and the reasons it cannot be used."""
+    path = os.path.join(folder, name)
     try:
-        content = load_json(path)
-    except (OSError, ValueError) as err:
-        say(f"draw: cannot read {path}: {err}")
+        value = load_json(path)
+    except FileNotFoundError:
+        return None, [f"{name}: the file is missing"]
+    except (OSError, ValueError, RecursionError) as err:
+        return None, [f"{name}: the file cannot be read: {type(err).__name__}: {str(err)[:200]}"]
+    errs = validator(value, settings) if settings is not None else validator(value)
+    return value, [f"{name}: {place}: {msg}" for _, place, msg in errs]
+
+
+def run(folder, gif=False, settings=None, say=print, seconds=None):
+    """Validate, then the redraw loop. Returns the exit code."""
+    settings = settings or load_settings()
+    if not os.path.isdir(folder):
+        say(f"draw: {folder} is not a folder")
         return 2
-    errs = validate(content, settings)
+    for name in OUTPUTS:      # nothing of an earlier run survives, whatever happens next
+        _remove(os.path.join(folder, name))
+    content, errs = _read(folder, "content.json", check.validate_content, settings)
+    if os.path.exists(os.path.join(folder, "sources.json")):
+        errs += _read(folder, "sources.json", check.validate_sources)[1]
     if errs:
         for e in errs:
             say(f"draw: {e}")
         return 2
     for line in outline(content):
         say(line)
-    for name in ("infographic.png", "infographic.FAILED.png", "infographic.gif"):
-        if os.path.exists(os.path.join(folder, name)):
-            os.remove(os.path.join(folder, name))
-    content_sha = sha256(path)
+    content_sha = sha256(os.path.join(folder, "content.json"))
+    work, work_gif = os.path.join(folder, WORK), os.path.join(folder, WORK[:-4] + ".gif")
+    failed = os.path.join(folder, "infographic.FAILED.png")
+    own_clock = check.DEADLINE is None
+    if own_clock:
+        check.DEADLINE = time.monotonic() + (DRAW_SECONDS if seconds is None else seconds)
     earlier, report = [], None
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        scene = build(content, settings, attempt)
-        scene["earlier_attempts"] = earlier
-        write(scene, folder, content_sha, gif=gif)
-        report = check.check_folder(folder, settings=settings)
-        found = report["findings"]
-        rules = sorted({f["rule"] for f in found})
-        say(f"attempt {attempt} of {MAX_ATTEMPTS} ({scene['variant']}): {len(found)} finding(s)" + (f", rules {rules}" if rules else ""))
-        if not found or not any(f["rule"] in LAYOUT_RULES for f in found):
-            break
-        earlier = earlier + [{"attempt": attempt, "variant": scene["variant"], "findings": len(found), "rules": rules}]
-    if report["findings"]:
-        os.replace(os.path.join(folder, "infographic.png"), os.path.join(folder, "infographic.FAILED.png"))
-        if os.path.exists(os.path.join(folder, "infographic.gif")):
-            os.remove(os.path.join(folder, "infographic.gif"))
-        report["picture"] = "infographic.FAILED.png"
+    try:
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            scene = build(content, settings, attempt)
+            scene["earlier_attempts"] = earlier
+            write(scene, folder, content_sha, gif=gif, name=WORK)
+            report = check.check_folder(folder, settings=settings, write=False, picture=WORK)
+            found = report["findings"]
+            rules = sorted({f["rule"] for f in found})
+            say(f"attempt {attempt} of {MAX_ATTEMPTS} ({scene['variant']}): {len(found)} finding(s)" + (f", rules {rules}" if rules else ""))
+            if not found or not any(f["rule"] in LAYOUT_RULES for f in found):
+                break
+            earlier = earlier + [{"attempt": attempt, "variant": scene["variant"], "findings": len(found), "rules": rules}]
+        if report["findings"]:
+            os.replace(work, failed)
+            _remove(work_gif)
+            report["picture"] = "infographic.FAILED.png"
+        else:
+            os.replace(work, os.path.join(folder, "infographic.png"))     # only a picture that passed gets this name
+            if os.path.exists(work_gif):
+                os.replace(work_gif, os.path.join(folder, "infographic.gif"))
+            report["picture"] = "infographic.png"
         check.write_report(folder, report)
+    except BaseException:
+        # A crash, an interrupt or the time limit: what was drawn keeps the FAILED name and no report is left.
+        if os.path.exists(work):
+            os.replace(work, failed)
+        _remove(work_gif)
+        _remove(os.path.join(folder, "check-report.json"))
+        raise
+    finally:
+        if own_clock:
+            check.DEADLINE = None
+    if report["findings"]:
         for line in check.lines(report):
             say(line)
-        say(f"draw: FAILED, the picture is {os.path.join(folder, 'infographic.FAILED.png')}")
+        say(f"draw: FAILED, the picture is {failed}")
         return 1
     say(f"draw: clean on attempt {report['attempt']} of {MAX_ATTEMPTS}, {os.path.join(folder, 'infographic.png')}")
     return 0
@@ -979,10 +1089,17 @@ def main(argv=None):
     ap.add_argument("folder", help="the output folder, or the path of its content.json")
     ap.add_argument("--gif", action="store_true", help="also write infographic.gif, which reveals the cards one at a time")
     args = ap.parse_args(argv)
+    if not check.pillow_ok():
+        print(f"draw: this Pillow is too old, {check.PILLOW_MIN[0]}.{check.PILLOW_MIN[1]} or later is needed")
+        return 3
     folder = os.path.expanduser(args.folder)
     if os.path.isfile(folder):
         folder = os.path.dirname(os.path.abspath(folder))
-    return run(folder, gif=args.gif)
+    try:
+        return run(folder, gif=args.gif)
+    except Exception as err:
+        print(check.stopped("draw", err))
+        return 3
 
 
 if __name__ == "__main__":

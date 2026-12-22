@@ -55,18 +55,25 @@ The first three lines total at most 140 characters, newlines included, because t
 post there. The whole post is at most 2,200 characters. Item names are the only styled text: write each as
 `**name**` in `linkedin.src.md`, and `format_post.py` turns the marks into Unicode bold in `linkedin.txt`.
 The first three lines and the takeaway stay in plain letters, since a screen reader and search do not
-read styled letters. A plain line such as `LOOPS → repeat, then check` may head a section.
+read styled letters. A plain line such as `LOOPS → repeat, then check` may head a section. Every
+letter-like styled form counts as styled, not only bold: fullwidth, circled and squared letters, and
+regional indicator letters, so a flag emoji counts as two.
 
 The X post is one plain-text post of at most 280 weighted characters. It opens with the same question
 and takeaway as the LinkedIn post, each on its own line, so the one `opening` row covers both. No styled
-letter, at most 1 hashtag, no thread. Say "in one picture" only when a picture exists.
+letter, at most 1 hashtag, no thread. With `examples` false it promises no example, as line 3 does.
+
+Neither post points at a picture ("in one picture", "see the image", "the infographic below") unless
+the folder holds `infographic.png`. The checker fails a post that does when the file is absent.
 
 ## The sources rule
 
 Every example, the opening and the closing rule each need a page that states them.
 
 1. Open a page for the claim. Put the link in `url` and the supporting sentence in `quote`, copied word
-   for word. Two passages of one page are joined with ` [...] `.
+   for word. Two passages of one page are joined with ` [...] `. A `url` is exactly one http or https
+   link, never two links and never a link with words around it: a claim that rests on a second page gets
+   a second row.
 2. Never write a claim the page does not state. An example with no source is rewritten or dropped.
 3. An example may show the core of its pattern without every step of the description.
 4. Add the row `opening`. Its `claim` is the first three lines of the LinkedIn post. When the post has a
@@ -75,7 +82,17 @@ Every example, the opening and the closing rule each need a page that states the
 5. When a card's description rests on a second page, add a row with the id `<card title> (description)`.
 6. The banned-word list also bans words a source uses, such as "multiple", "several" and "complex". Reword
    without changing the quantity: "multiple files" becomes "a set of files", never "many files".
-7. When you change a claim after a verdict, clear that row's `verdict`. The reader reads it again.
+7. A row's `claim` is the text as the reader read it: the card's `example` for a row whose id is a card
+   title, the card's `text` for a `(description)` row, the three opening lines, the closing rule. Letter
+   case and a final full stop may differ, nothing else.
+8. After every change to an example, a card text, the opening or the closing rule, the second reader is
+   required again. Put the new text in the row's `claim`, clear its `verdict`, and run the reader on
+   that row. A change to a card's text needs a new read of that card's own row too, since the reader
+   holds the description to that page when the card has no `(description)` row.
+9. The checker refuses a stale row. A row whose `claim` is not the text as it reads now fails rule 10
+   (an example or a description) or rule 9 (the opening or the closing rule), and the finding says the
+   text changed after it was read. A reworded line cannot keep its old verdict. Never copy the new text
+   into `claim` and leave `correct` in place: that verdict was given to another text.
 
 ## The second reader
 
@@ -120,7 +137,8 @@ Run a minimum of two passes and a maximum of five passes. One pass is write, che
 3. Run `python3 scripts/check_post.py <output folder>`. It exits non-zero on any finding and writes
    `post-report.json`.
 4. Run the second reader. In pass one it reads every row. In a later pass it reads the rows whose
-   verdict is not `correct`.
+   verdict is not `correct`, which includes every row whose text changed in step 1 (its verdict was
+   cleared there).
 5. Read [validate-writing/SKILL.md](../validate-writing/SKILL.md) and apply its gate mode to
    `linkedin.src.md` and `x.txt` as a passage with no document type. Only the voice rules of the house
    rules apply. The block shape of a post is its genre, so the story-not-bullets rule does not apply.
@@ -144,15 +162,16 @@ unreadable file) and `rules`, one entry per rule:
 
 | # | Field | Meaning |
 |---|---|---|
-| 1 | `rule` and `name` | the rule number (1 to 11) and what it checks |
+| 1 | `rule` and `name` | the rule number (1 to 12) and what it checks |
 | 2 | `decisions` | the decision ids behind the rule |
 | 3 | `result` | `pass` or `fail` |
 | 4 | `measured` | the measured value, for example `138 of 140 characters` |
 | 5 | `at_fault` | the text at fault, one string per finding. Empty when the rule passes |
 
 Rules 1 to 6 read the LinkedIn post, rule 7 the X post, rule 8 runs `scripts/style-check.py` of the
-repository with [post-rules.json](post-rules.json) on the plain-letter text of both, and rules 9 to 11
-read `sources.json`. The checker exits 0 on a pass, 1 on any finding and 2 when a file is missing.
+repository with [post-rules.json](post-rules.json) on the plain-letter text of both, rules 9 to 11
+read `sources.json`, and rule 12 fails a post that points at a picture the folder does not hold. The
+checker exits 0 on a pass, 1 on any finding and 2 when a file is missing.
 `python3 scripts/selftest.py` proves the checker with one broken sample per rule.
 
 ## What you return

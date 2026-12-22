@@ -27,16 +27,21 @@ repository "workflow" means one recurring document described by one JSON file.
 |---|---|---|
 | 1 | `settings.json` | `footer`, `output_root`, `default_palette`, `default_font`. Another user changes this one file |
 | 2 | `scripts/draw.py` | the drawing program, with the redraw loop |
-| 3 | `scripts/check.py` | the checker |
-| 4 | `scripts/selftest.py` | proves the checker with one broken sample per rule |
+| 3 | `scripts/check.py` | the checker, which also validates the content file |
+| 4 | `scripts/selftest.py` | proves both programs with one broken sample per rule |
 | 5 | `palettes.json` | the four palettes: `signal`, `paper`, `midnight`, `ember` |
 | 6 | `fonts/` | the three font pairs (`poppins`, `inter`, `plus-jakarta-sans`), their licence files and `fonts.json` |
 | 7 | `content-format.md` | the content file reference, with one example per card type |
 | 8 | `fixtures/` | three finished folders that cover the other card types, palettes and font pairs |
 
-Pillow is the only dependency.
+Pillow is the only dependency. The scripts need Pillow 8.2 or later, because they call
+`rounded_rectangle`. The selftest was run on Pillow 8.2.0, 9.0.0 and 11.3.0. Both programs stop
+with one line when the installed Pillow is older.
 
 ## Steps
+
+Run every command from the skill folder, the folder that holds this file. From another place give
+the full path, for example `python3 <skill folder>/scripts/draw.py <folder>`.
 
 1. Read `settings.json`. The output folder is `<output_root>/<YYYY-MM-DD>-<slug>/`. Read the date from
    the clock. The slug is the topic in lowercase words joined by hyphens. Create the folder.
@@ -48,7 +53,9 @@ Pillow is the only dependency.
    honest one-sentence example. With `examples` true, every card needs one. With `examples` false, no
    card has one. An example may show the core of its item without showing every step.
 5. Pick the palette and the font pair (next two sections).
-6. Write `content.json` in the folder. The format is in [content-format.md](content-format.md).
+6. Write `content.json` in the folder. The format and its limits are in
+   [content-format.md](content-format.md). Every string follows the house rules (see "The text on
+   the image").
 7. Write `sources.json` in the folder. With `examples` false it is `{"rows": []}`. With `examples`
    true it holds one row per example (see "Examples and sources").
 8. Draw: `python3 scripts/draw.py <folder>`. Add `--gif` only when the user asks for an animation.
@@ -68,7 +75,7 @@ default.
 
 | # | Palette | Look | Pick it for |
 |---|---|---|---|
-| 1 | `signal` (default) | cool white, navy text, blue accent | software, data, engineering, product explainers, anything with no stronger fit |
+| 1 | `signal` (default) | cool white, navy text, blue accent | software, data, engineering, product explainers, anything with no closer fit |
 | 2 | `paper` | cream page, black text, green accent | writing, teaching, people and process topics, a printed-page feel |
 | 3 | `midnight` | dark navy, light text, amber accent | security, operations, infrastructure, a picture that sits beside dark screenshots |
 | 4 | `ember` | warm white, brown text, red-orange accent | warnings, mistakes to avoid, launches, deadlines |
@@ -81,13 +88,31 @@ No other colour is allowed. The checker fails a palette that is not one of the f
 weight for headings and a medium weight for body text. The font files ship in `fonts/` so every
 machine draws the same picture. The checker compares their hashes.
 
+A font draws only the characters it holds. The drawing program reads the character map of the font
+file and refuses a content file with a character the chosen pair cannot draw. The message names the
+card, the field and the character. No shipped font draws emoji, Chinese, Japanese or Arabic. Greek
+and Cyrillic need `inter`. Hindi needs `poppins`. Accented Latin letters work in all three.
+
+## The text on the image
+
+The house rules apply to the text on the image as they do to the posts. The checker runs the
+repository's `scripts/style-check.py` with `skills/write-social-post/post-rules.json` over every
+string of `content.json`: the title, the subtitle, the takeaway, the section labels and tags, and
+every card's title, text, example, box labels, steps, labels and items. A banned word, a semicolon,
+an em-dash, a comparison with no number or a sentence over 20 words fails the picture with rule 18.
+The report names the field and quotes the words. Rewrite the string and draw again.
+
+Both files are found through the real path of `scripts/check.py`, so the skill works through a
+linked skill home. When either file cannot be found the check fails. It never passes unchecked.
+
 ## Examples and sources
 
 An example is correct only when two things hold.
 
 1. It has a row in `sources.json`: `id` (the card's `title`), `claim` (the example, word for word),
-   `url` (a page you opened in this run), `quote` (the sentence on that page that supports it).
-   An example with no source is rewritten or dropped, and then every card still needs one.
+   `url` (exactly one http or https link to a page you opened in this run), `quote` (the sentence on
+   that page that supports it). An example with no source is rewritten or dropped, and then every
+   card still needs one.
 2. A reader that did not write the content sets `verdict` to `correct`, `wrong` or `cannot tell`.
    Use a fresh context for that reader. Give it the row and the page, nothing else.
 
@@ -95,13 +120,25 @@ Anything other than `correct` blocks the run. Rewrite the example and have it re
 five reads per example. If it is still not `correct`, stop, fail the run and name the card. Never
 drop an example silently and never deliver it with a warning.
 
-`sources.json` is shared with `write-social-post`, which adds rows with the ids `opening` and
-`closing`. Keep its rows when you rewrite the file.
+A second supporting page gets its own row with its own `id`. Two links or any other words in one
+`url` fail rule 12. `sources.json` is shared with `write-social-post`, which adds rows with the ids
+`opening` and `closing`. Keep its rows when you rewrite the file.
 
-## The redraw loop
+## What a run does
 
-`draw.py` draws, runs the checker and, when a layout rule fails, draws again with the next
-arrangement. There are five arrangements and so at most five attempts.
+`draw.py` works in this order.
+
+1. It removes what an earlier run left in the folder: `infographic.png`, `infographic.FAILED.png`,
+   `infographic.gif`, `masks.png`, `geometry.json` and `check-report.json`. This happens on every
+   run, also on one that ends in step 2.
+2. It validates `content.json` and `sources.json`. A file that cannot be drawn ends the run with
+   exit code 2 and one line per fault that names the place, for example
+   `draw: content.json: section 1 card 2 title: holds a newline (U+000A), remove it`.
+3. It draws attempt 1 under the working name `infographic.attempt.png`, runs the checker, and on a
+   layout finding draws again with the next arrangement. There are five arrangements.
+4. A picture that passed is renamed to `infographic.png`. A picture that still has a finding is
+   renamed to `infographic.FAILED.png`. No picture carries the name `infographic.png` before it has
+   passed. A run that crashes or is stopped leaves no `infographic.png` and no report.
 
 | # | Arrangement | Text size | Spacing | Back-edge channel |
 |---|---|---|---|---|
@@ -113,17 +150,28 @@ arrangement. There are five arrangements and so at most five attempts.
 
 85% is the floor. The card number and the footer never shrink.
 
-- Clean on attempt N: `infographic.png` is in the folder and the report says
-  `0 findings on attempt N of 5`.
-- Still failing after attempt 5: the picture is saved as `infographic.FAILED.png`, no
-  `infographic.png` is left in the folder, the exit code is 1, and `check-report.json` names the rule,
-  the card and the place. Do not rename the file and do not deliver it.
-- A finding that no arrangement can fix (a missing example, a wrong verdict, an unknown palette)
-  stops the loop at once with the same result.
+When the content is small, the arrangement is drawn larger, up to 2 times, until the fullest column
+fills the page. A diagram that is too wide for that size is drawn at the largest size that fits its
+card. Height that is still spare is spread evenly: one margin above the title, one below the last
+card, and two inside each card. The example strip always sits at the bottom of its card.
 
-When the run fails, change the content, not the program: shorten the text the report names, split a
-card, remove a card, or simplify the flow diagram. Then draw again. Never edit `geometry.json` or
-`masks.png`, and never draw by hand.
+Exit codes of `draw.py` and `check.py`:
+
+| # | Code | Meaning |
+|---|---|---|
+| 1 | 0 | clean: `infographic.png` is in the folder and the report says `0 findings on attempt N of 5` |
+| 2 | 1 | the picture failed its check. `draw.py` leaves `infographic.FAILED.png`, and `check-report.json` names the rule, the card and the place |
+| 3 | 2 | `content.json` or `sources.json` cannot be read, has the wrong shape or cannot be drawn. Nothing was drawn |
+| 4 | 3 | the program stopped itself: the time limit passed, or an error inside the program. One line says which. Nothing is delivered |
+
+`draw.py` ends within 120 seconds and `check.py` within 30 seconds on any valid content file. The
+slowest valid page (two sections of 8 cards, each a flow diagram at the limits) took about 6 seconds
+to draw and 1 second to check on the build host.
+
+A finding that no arrangement can fix (a missing example, a wrong verdict, a house rule, an empty
+page) stops the loop at once. When the run fails, change the content, not the program: shorten the
+text the report names, split a card, remove a card, or simplify the flow diagram. Then draw again.
+Never edit `geometry.json` or `masks.png`, never rename a FAILED picture, and never draw by hand.
 
 ## How a flow diagram is laid out
 
@@ -134,11 +182,18 @@ You give `nodes` and `edges`. The program does the rest.
 - Connectors are right-angled. Every arrow end has its own point on its box.
 - An edge that goes back runs in its own channel below or above the boxes.
 - A forward edge that skips a layer passes below the boxes of that layer.
+- No connector has a step shorter than 10 px between two bends. An end is moved along the side of
+  its box until the connector is straight, or until the step is at least 10 px.
 
 Some diagrams cannot be drawn clean, for example two arrows that must cross. The run then fails
 with rule 1 and you change the diagram.
 
 ## What fits
+
+The limits the content file is held to are in [content-format.md](content-format.md): 8 cards in a
+section, 12 boxes and 14 arrows in a flow diagram, 8 steps, 6 items in a panel, 400 characters in a
+field. They come from what drew clean: a chain of 13 boxes, a chain of 12 boxes with three returns
+(14 arrows) and a fan of 5 branches pass on a one-column page. A fan of 6 does not.
 
 The proof run (two columns, five flow cards each, examples on) came out clean on attempt 2 with:
 
@@ -148,7 +203,8 @@ The proof run (two columns, five flow cards each, examples on) came out clean on
   fits and wraps to a second line when it does not
 - box labels of up to 9 characters, and up to five boxes and six arrows in a diagram
 
-Stay near these lengths on a two-column page. A one-column page has twice the width per card.
+Stay near these lengths on a two-column page. A one-column page has twice the width per card. A
+page needs enough content: one small card on a whole page fails rule 17.
 
 ## Reading the check report
 
@@ -158,42 +214,69 @@ Stay near these lengths on a two-column page. A one-column page has twice the wi
 |---|---|---|
 | 1 | `result` | `pass` or `fail` |
 | 2 | `summary` | for example `0 findings on attempt 2 of 5` |
-| 3 | `attempt`, `variant`, `earlier_attempts` | which arrangement this picture is, and what the earlier ones failed on |
+| 3 | `attempt`, `variant`, `zoom`, `earlier_attempts` | which arrangement this picture is, how much larger it was drawn, and what the earlier attempts failed on |
 | 4 | `picture` | `infographic.png`, or `infographic.FAILED.png` after a failed run |
-| 5 | `findings` | one entry per finding: `rule`, `name`, `method`, `where` (the card), `detail` (the elements), `at` (the place in pixels: left, top, right, bottom) |
-| 6 | `tests` | how many measurements each rule and method made |
-| 7 | `clearances_px` | the minimum distances in force |
+| 5 | `empty_share` | the share of the page that rule 17 counts as empty |
+| 6 | `findings` | one entry per finding: `rule`, `name`, `method`, `where` (the card), `detail` (the elements), `at` (the place in pixels: left, top, right, bottom) |
+| 7 | `input_errors` | the faults of `content.json` and `sources.json` that give exit code 2 |
+| 8 | `tests` | how many measurements each rule and method made |
+| 9 | `clearances_px`, `tolerances`, `limits` | the numbers in force |
 
 `method` says who found it: `geometry` (arithmetic on `geometry.json`), `pixels` (the masks in
-`masks.png`), `content` (the content and sources files), `colours` (contrast), `files` (the folder).
+`masks.png` and the picture), `content` (the content and sources files), `style` (the house rules),
+`colours` (contrast), `files` (the folder).
 
 ## The rules
 
-Any finding fails the picture. Rules 1 to 7 and 15 are measured twice, from the geometry and from the
-pixels, by code that shares nothing.
+Any finding fails the picture. Rules 1 to 7, 15 and 16 are measured twice, from the geometry and
+from the pixels. The two methods share the report, the clearance table, the place label and the
+clock. They share no measuring code, and the selftest fails if they start to.
+
+The pixel method does not trust the masks alone. It rebuilds the picture from the masks and compares
+it with `infographic.png`, pixel by pixel. Paint that is in no mask fails rule 14, and paint that
+lies in a box or on a text also fails rule 2 or rule 3. So a picture edited after it was drawn fails
+even when `geometry.json` and `masks.png` are clean.
 
 | # | Rule |
 |---|---|
-| 1 | An arrow crosses or touches another arrow, or two arrows share a point on a box |
-| 2 | An arrow runs through a box it does not start or end at |
+| 1 | An arrow crosses or touches another arrow, two arrows share a point on a box, or an arrow end is not on its box |
+| 2 | An arrow runs through a box it does not start or end at, runs into its own box, or leaves its card |
 | 3 | An arrow runs through text |
 | 4 | Text spills out of its box or card |
-| 5 | Two boxes or two cards touch or overlap |
+| 5 | Two boxes or two cards touch or overlap, a box crosses the edge of its card, or a card touches a section header |
 | 6 | Anything runs into the footer band or off the canvas |
 | 7 | The footer text is missing, differs from `settings.json`, or is covered |
 | 8 | A text and background pair is below the contrast minimum: 4.5:1 for small text, 3:1 for large text (24 px and up, or bold 19 px and up) and for arrows |
 | 9 | The palette is not one of the four, the font pair is not one of the three, or a font file is not the shipped one |
 | 10 | The image is not 1080 x 1350 |
 | 11 | A card type is not one of the five, or the example strips do not match the `examples` switch |
-| 12 | With `examples` true, an example has no row in `sources.json` or its verdict is not `correct` |
-| 13 | A file of the output folder is missing or unreadable |
+| 12 | With `examples` true, an example has no row in `sources.json`, its verdict is not `correct`, or its `url` is not exactly one http or https link |
+| 13 | A file of the output folder is missing, unreadable or does not hold the expected object |
 | 14 | The picture, the masks, the geometry and the content file do not describe the same drawing |
 | 15 | A text block overlaps another text block or a box it does not belong to |
+| 16 | A connector has a step shorter than 10 px between two bends |
+| 17 | More than 50% of the page above the footer band is further than 60 px from any text, box or arrow |
+| 18 | A string on the image breaks a house rule |
+| 19 | The content file is over a limit, or holds a control character or a character the font cannot draw |
 
 Minimum clearances, in pixels of the finished picture: 4 between two arrows, 4 between an arrow and
 another box, 3 between an arrow and text, 4 between two boxes, 4 between two cards, 1 between text and
-the border of its box. The pixel method tests one pixel less, because a mask edge is rounded to whole
-pixels. There is no other tolerance.
+the border of its box, 1 between two text blocks. The pixel method tests one pixel less, because a
+mask edge is rounded to whole pixels.
+
+The checker has these tolerances and no others. None of them lets a visible overlap pass.
+
+| # | Tolerance | Value | What it allows |
+|---|---|---|---|
+| 1 | `arrow_end_on_edge_px` | 0.7 | rule 1, geometry: an arrow end may sit this far from the edge of its box |
+| 2 | `arrow_reaches_box_px` | 2 | rule 1, pixels: the mask of an arrow may end this far from the mask of its box |
+| 3 | `step_pixel_slack_px` | 1 | rule 16, pixels: a step is tested one pixel under the 10 px minimum |
+| 4 | `geometry_vs_mask_px` | 2 | rule 14: the place of an element in `geometry.json` against the place of its mask |
+| 5 | `picture_vs_masks_levels` | 16 | rule 14: the colour of a pixel of the picture against the picture rebuilt from the masks, per channel, of 255. Pixels where the edges of two elements meet are not compared |
+| 6 | `ink_colour_levels` | 24 | rule 8: the colour of text or an arrow in the picture against `geometry.json`, per channel |
+| 7 | `ground_colour_levels` | 6 | rule 8: the colour behind text in the picture against `geometry.json`, per channel |
+| 8 | `footer_shape_match` | 0.9 | rule 7: the share of the footer's pixels that must match the text of `settings.json` |
+| 9 | `gif_last_frame_levels` | 8 | rule 14: the mean colour difference between the last GIF frame and the picture, because a GIF holds 256 colours |
 
 ## The output folder
 
@@ -201,15 +284,19 @@ pixels. There is no other tolerance.
 |---|---|---|
 | 1 | `content.json` | you |
 | 2 | `sources.json` | you, and `write-social-post` adds its rows |
-| 3 | `infographic.png` | `draw.py`, only when the check is clean |
+| 3 | `infographic.png` | `draw.py`, only after the check is clean |
 | 4 | `geometry.json` | `draw.py`: every box, text block and arrow path it placed |
-| 5 | `masks.png` | `draw.py`: one mask per element, read by the pixel method |
+| 5 | `masks.png` | `draw.py`: the colour layers of every element, read by the pixel method |
 | 6 | `check-report.json` | `check.py` |
 | 7 | `infographic.gif` | `draw.py --gif`: reveals the cards one at a time. The checker compares its last frame with the PNG |
 | 8 | `linkedin.txt`, `x.txt`, `post-report.json` | `write-social-post` |
 
+`infographic.attempt.png` is the working name of a picture that is being checked. It is in the
+folder only while `draw.py` runs, or after the process was killed.
+
 ## Proving the checker
 
-`python3 scripts/selftest.py` draws one deliberately broken sample per rule and fails if the checker
-passes any of them. It also runs a tampered geometry file, a diagram that cannot be drawn clean, and
-the fixtures. Run it after any change to `draw.py` or `check.py`.
+`python3 scripts/selftest.py` draws one deliberately broken sample per rule and per sub-check, and
+fails if the checker passes any of them. It also feeds both programs content they must refuse, stops
+a run halfway, edits a finished picture, changes the footer setting, and checks the fixtures. Run it
+after any change to `draw.py` or `check.py`.

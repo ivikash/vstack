@@ -75,3 +75,30 @@ Found during the build, each one open until the owner rules or a check exists:
 | 3 | The two builders read the shared sources file differently: one wrote two links in one `url` field, the other requires one link per row. The end-to-end run failed on it. The data now holds one link per row | open, the picture checker does not yet refuse a `url` that is not one link |
 | 4 | With examples off, ten bold titles are more than 10% of a short post, so the bold limit and the one-block-per-card rule pull against each other | open, the skill text tells the writer to add plain lines |
 | 5 | The checks ran on one host (Python 3.9, Pillow 11.3). Another font engine can move a text edge by a pixel (TO BE CONFIRMED) | open |
+
+## Fix round after the independent reads, 12/22/2026
+
+Three readers that did not build the skills ran on the first commit: a fact reader (14 of 14 source rows
+correct), a reviewer (one must-fix, eight should-fix) and a tester (no overlap passed the checker in any
+picture, three other defects passed as clean, five inputs crashed or misbehaved). Each finding below now
+has code that fails and a selftest case.
+
+| # | Class of mistake | Rule | Enforced by |
+|---|---|---|---|
+| 1 | An example reworded after its fact check kept the old verdict of correct and passed | A sources row vouches only for the text as it reads now. A row whose claim is not the card's example, or the card's text for a description row, fails and asks for a new read | post checker rule 10, selftest "an example reworded after the read keeps a verdict of correct" |
+| 2 | Emoji and scripts the font cannot draw came out as empty boxes and passed | A character the chosen font cannot draw is a content error before drawing, naming the card, the field and the character | `draw.py` validation from the font's real coverage, selftest |
+| 3 | A run that crashed or was killed left a picture that never passed named `infographic.png` | A picture gets that name only after it passes. Every run first removes the earlier picture, masks, geometry and report | `draw.py`, selftest |
+| 4 | A diagram of 14 boxes and 91 arrows ran for minutes | A flow diagram holds at most 12 boxes and 14 arrows, checked at validation, and both programs end within a stated time (exit code 3) | `draw.py` and `check.py`, selftest |
+| 5 | A wrong-shaped content or sources file ended in a traceback with the exit code of a failed picture | Exit code 2 and one line naming the place for any content error, exit code 1 only for a picture that failed its check. A control character in a text field is a content error | both programs, selftest |
+| 6 | Arrows with a 3 to 4 pixel step read as broken lines | No connector has a run between bends under the stated minimum | checker rule 16, by geometry and by pixels |
+| 7 | Text wrapped short of its card, the example strip floated mid-card, a one-card page was 60% empty | Text wraps to the card width, the strip sits at the card bottom, the page is scaled to its content, and the empty share of the page has a limit | `draw.py` layout, checker rule 17 |
+| 8 | The pixel method measured the masks the drawing program wrote, not the delivered picture | The pixel method measures `infographic.png` itself, and a picture edited after drawing fails with clean masks and geometry | `check.py`, selftest |
+| 9 | The house rules did not reach the titles, subtitle and card text on the image (D17) | Every string of the content file goes through `scripts/style-check.py` with the post rules | checker rule 18 |
+| 10 | Changing the footer in the settings file broke the repository check | The stored samples are checked against the footer they were drawn with | selftest "a changed footer keeps the selftest green" |
+| 11 | The selftest did not prove the 4.5:1 minimum for small text | A small-text sample between 3:1 and 4.5:1 fails, and the same colours at large size pass | selftest |
+| 12 | The company-term scan skipped the new script folders | The scan reads `skills/*/scripts/*.py` | `scripts/check.sh no-org` |
+| 13 | Two links in one `url` field passed the picture checker and failed the post checker | A sources `url` is exactly one link, in both checkers | checker rule 12, post checker rules 9 and 10 |
+
+Still open after this round: the owner's rulings on D11 (the example strip wraps to two lines) and D13 (a
+question as line 1), a source for the subtitle of a picture, proof on a second host, and three points that
+stay instruction only (the reader is a second reader, the count of passes, a claim copied forward by hand).

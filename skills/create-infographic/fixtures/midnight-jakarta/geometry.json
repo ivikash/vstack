@@ -33,6 +33,7 @@
  "attempt": 1,
  "max_attempts": 5,
  "variant": "roomy",
+ "zoom": 1.461,
  "earlier_attempts": [],
  "content_sha256": "969eff6ad61e1b54b59bf9ff2ce3c5a6d907393ca90fa70da86f497be879c8e3",
  "elements": [
@@ -42,14 +43,14 @@
    "kind": "title",
    "card": null,
    "rect": [
-    362.67,
-    33.0,
-    717.33,
-    78.33
+    322.67,
+    65.33,
+    759.0,
+    121.67
    ],
    "container": "page",
    "text": "Five Card Types",
-   "size": 46.0,
+   "size": 57.33,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "0B1220"
@@ -60,14 +61,14 @@
    "kind": "title",
    "card": null,
    "rect": [
-    365.33,
-    87.0,
-    715.0,
-    122.67
+    325.0,
+    132.33,
+    755.67,
+    177.0
    ],
    "container": "page",
    "text": "in Two Columns",
-   "size": 46.0,
+   "size": 57.33,
    "bold": true,
    "fill": "FFC24B",
    "bg": "0B1220"
@@ -78,14 +79,14 @@
    "kind": "subtitle",
    "card": null,
    "rect": [
-    320.0,
-    141.33,
-    760.33,
-    159.0
+    264.33,
+    200.33,
+    815.0,
+    222.67
    ],
    "container": "page",
    "text": "Each card type drawn once on the Midnight palette.",
-   "size": 18.0,
+   "size": 22.67,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "0B1220"
@@ -97,9 +98,9 @@
    "card": null,
    "rect": [
     36.0,
-    175.0,
+    242.33,
     523.0,
-    213.0
+    290.0
    ],
    "fill": "1F4038",
    "border": "F4F6FA",
@@ -111,14 +112,14 @@
    "kind": "section-label",
    "card": null,
    "rect": [
-    52.0,
-    186.0,
-    132.0,
-    201.67
+    52.67,
+    256.33,
+    151.0,
+    275.67
    ],
    "container": "s1.pill",
    "text": "SHAPES",
-   "size": 20.0,
+   "size": 25.0,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -129,14 +130,14 @@
    "kind": "section-tag",
    "card": null,
    "rect": [
-    386.33,
-    188.67,
-    507.0,
-    201.67
+    353.33,
+    259.33,
+    506.67,
+    276.0
    ],
    "container": "s1.pill",
    "text": "flow + text + steps",
-   "size": 13.33,
+   "size": 17.0,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -148,9 +149,9 @@
    "card": null,
    "rect": [
     551.0,
-    175.0,
+    242.33,
     1038.0,
-    213.0
+    290.0
    ],
    "fill": "27365A",
    "border": "F4F6FA",
@@ -162,14 +163,14 @@
    "kind": "section-label",
    "card": null,
    "rect": [
-    567.0,
-    186.0,
-    666.33,
-    201.67
+    568.33,
+    256.33,
+    690.33,
+    275.67
    ],
    "container": "s2.pill",
    "text": "NUMBERS",
-   "size": 20.0,
+   "size": 25.0,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "27365A"
@@ -180,14 +181,14 @@
    "kind": "section-tag",
    "card": null,
    "rect": [
-    879.67,
-    188.67,
+    841.0,
+    259.33,
     1022.0,
-    201.67
+    276.0
    ],
    "container": "s2.pill",
    "text": "stat + compare + flow",
-   "size": 13.33,
+   "size": 17.0,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "27365A"
@@ -199,9 +200,9 @@
    "card": "c1",
    "rect": [
     42.0,
-    231.0,
+    311.0,
     529.0,
-    477.33
+    615.0
    ],
    "fill": "F4F6FA",
    "border": null,
@@ -214,9 +215,9 @@
    "card": "c1",
    "rect": [
     36.0,
-    225.0,
+    305.0,
     523.0,
-    471.33
+    609.0
    ],
    "fill": "162033",
    "border": "F4F6FA",
@@ -228,14 +229,14 @@
    "kind": "card-title",
    "card": "c1",
    "rect": [
-    54.0,
-    242.33,
-    193.33,
-    263.0
+    64.33,
+    330.67,
+    265.0,
+    361.0
    ],
    "container": "c1",
    "text": "Flow diagram",
-   "size": 21.0,
+   "size": 30.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -246,14 +247,14 @@
    "kind": "card-number",
    "card": "c1",
    "rect": [
-    482.67,
-    242.67,
-    505.0,
-    258.33
+    465.33,
+    331.0,
+    494.33,
+    354.0
    ],
    "container": "c1",
    "text": "01",
-   "size": 20,
+   "size": 29.33,
    "bold": true,
    "fill": "FFC24B",
    "bg": "162033"
@@ -264,10 +265,10 @@
    "kind": "node",
    "card": "c1",
    "rect": [
-    81.0,
-    318.67,
-    149.33,
-    348.67
+    62.33,
+    413.67,
+    163.0,
+    457.33
    ],
    "fill": "4A3C12",
    "border": "F4F6FA",
@@ -279,14 +280,14 @@
    "kind": "node-label",
    "card": "c1",
    "rect": [
-    97.33,
-    328.67,
-    133.0,
-    339.0
+    86.33,
+    428.0,
+    138.67,
+    443.0
    ],
    "container": "c1.n1",
    "text": "Write",
-   "size": 13.33,
+   "size": 19.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "4A3C12"
@@ -297,10 +298,10 @@
    "kind": "node",
    "card": "c1",
    "rect": [
-    245.33,
-    318.67,
-    313.67,
-    348.67
+    229.33,
+    413.67,
+    329.67,
+    457.33
    ],
    "fill": "1F4038",
    "border": "F4F6FA",
@@ -312,14 +313,14 @@
    "kind": "node-label",
    "card": "c1",
    "rect": [
-    262.0,
-    328.67,
-    297.0,
-    339.0
+    254.67,
+    428.0,
+    305.33,
+    443.0
    ],
    "container": "c1.n2",
    "text": "Draw",
-   "size": 13.33,
+   "size": 19.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -330,10 +331,10 @@
    "kind": "node",
    "card": "c1",
    "rect": [
-    409.67,
-    318.67,
-    478.0,
-    348.67
+    396.33,
+    413.67,
+    496.67,
+    457.33
    ],
    "fill": "1F4038",
    "border": "F4F6FA",
@@ -345,14 +346,14 @@
    "kind": "node-label",
    "card": "c1",
    "rect": [
-    422.67,
-    328.33,
-    465.0,
-    339.0
+    416.0,
+    427.67,
+    477.67,
+    443.0
    ],
    "container": "c1.n3",
    "text": "Check",
-   "size": 13.33,
+   "size": 19.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -366,18 +367,18 @@
    "dst": "c1.n2",
    "points": [
     [
-     149.33,
-     333.67
+     163.0,
+     435.67
     ],
     [
-     245.33,
-     333.67
+     229.33,
+     435.67
     ]
    ],
-   "width": 2.67,
+   "width": 4.0,
    "head": [
-    9.0,
-    4.67
+    13.0,
+    6.67
    ],
    "fill": "FFC24B",
    "bg": "162033"
@@ -391,18 +392,18 @@
    "dst": "c1.n3",
    "points": [
     [
-     313.67,
-     333.67
+     329.67,
+     435.67
     ],
     [
-     409.67,
-     333.67
+     396.33,
+     435.67
     ]
    ],
-   "width": 2.67,
+   "width": 4.0,
    "head": [
-    9.0,
-    4.67
+    13.0,
+    6.67
    ],
    "fill": "FFC24B",
    "bg": "162033"
@@ -416,26 +417,26 @@
    "dst": "c1.n2",
    "points": [
     [
-     444.0,
-     348.67
+     446.33,
+     457.33
     ],
     [
-     444.0,
-     363.67
+     446.33,
+     479.0
     ],
     [
-     279.33,
-     363.67
+     279.67,
+     479.0
     ],
     [
-     279.33,
-     348.67
+     279.67,
+     457.33
     ]
    ],
-   "width": 2.67,
+   "width": 4.0,
    "head": [
-    9.0,
-    4.67
+    13.0,
+    6.67
    ],
    "fill": "FFC24B",
    "bg": "162033"
@@ -446,14 +447,14 @@
    "kind": "description",
    "card": "c1",
    "rect": [
-    54.0,
-    424.0,
-    284.33,
-    439.0
+    64.0,
+    540.0,
+    494.67,
+    561.67
    ],
    "container": "c1",
-   "text": "Boxes and arrows, placed by the",
-   "size": 15.0,
+   "text": "Boxes and arrows, placed by the program",
+   "size": 22.0,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "162033"
@@ -464,14 +465,14 @@
    "kind": "description",
    "card": "c1",
    "rect": [
-    54.0,
-    443.67,
-    285.0,
-    458.67
+    62.67,
+    568.67,
+    303.33,
+    590.33
    ],
    "container": "c1",
-   "text": "program from nodes and edges.",
-   "size": 15.0,
+   "text": "from nodes and edges.",
+   "size": 22.0,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "162033"
@@ -483,9 +484,9 @@
    "card": "c2",
    "rect": [
     42.0,
-    497.33,
+    641.33,
     529.0,
-    654.67
+    864.33
    ],
    "fill": "F4F6FA",
    "border": null,
@@ -498,9 +499,9 @@
    "card": "c2",
    "rect": [
     36.0,
-    491.33,
+    635.33,
     523.0,
-    648.67
+    858.33
    ],
    "fill": "162033",
    "border": "F4F6FA",
@@ -512,14 +513,14 @@
    "kind": "card-title",
    "card": "c2",
    "rect": [
-    54.0,
-    508.67,
-    149.67,
-    525.0
+    64.33,
+    661.0,
+    201.0,
+    685.0
    ],
    "container": "c2",
    "text": "Plain text",
-   "size": 21.0,
+   "size": 30.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -530,14 +531,14 @@
    "kind": "card-number",
    "card": "c2",
    "rect": [
-    479.0,
-    509.0,
-    505.0,
-    524.67
+    460.0,
+    661.33,
+    495.67,
+    684.33
    ],
    "container": "c2",
    "text": "02",
-   "size": 20,
+   "size": 29.33,
    "bold": true,
    "fill": "FFC24B",
    "bg": "162033"
@@ -548,14 +549,14 @@
    "kind": "description",
    "card": "c2",
    "rect": [
-    54.0,
-    571.67,
-    300.67,
-    586.67
+    62.33,
+    750.0,
+    484.0,
+    771.67
    ],
    "container": "c2",
-   "text": "A title and a short paragraph. Use it",
-   "size": 15.0,
+   "text": "A title and a short paragraph. Use it when",
+   "size": 22.0,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "162033"
@@ -566,14 +567,14 @@
    "kind": "description",
    "card": "c2",
    "rect": [
-    54.0,
-    591.33,
-    325.67,
-    606.0
+    62.67,
+    778.67,
+    397.67,
+    800.0
    ],
    "container": "c2",
-   "text": "when the item has no shape of its own.",
-   "size": 15.0,
+   "text": "the item has no shape of its own.",
+   "size": 22.0,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "162033"
@@ -585,9 +586,9 @@
    "card": "c3",
    "rect": [
     42.0,
-    674.33,
+    890.67,
     529.0,
-    960.33
+    1231.0
    ],
    "fill": "F4F6FA",
    "border": null,
@@ -600,9 +601,9 @@
    "card": "c3",
    "rect": [
     36.0,
-    668.33,
+    884.67,
     523.0,
-    954.33
+    1225.0
    ],
    "fill": "162033",
    "border": "F4F6FA",
@@ -614,14 +615,14 @@
    "kind": "card-title",
    "card": "c3",
    "rect": [
-    54.0,
-    685.67,
-    225.0,
-    706.0
+    64.33,
+    910.33,
+    311.0,
+    940.0
    ],
    "container": "c3",
    "text": "Numbered steps",
-   "size": 21.0,
+   "size": 30.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -632,14 +633,14 @@
    "kind": "card-number",
    "card": "c3",
    "rect": [
-    478.67,
-    686.0,
-    505.0,
-    701.67
+    459.67,
+    910.67,
+    495.67,
+    933.67
    ],
    "container": "c3",
    "text": "03",
-   "size": 20,
+   "size": 29.33,
    "bold": true,
    "fill": "FFC24B",
    "bg": "162033"
@@ -650,10 +651,10 @@
    "kind": "badge",
    "card": "c3",
    "rect": [
-    54.0,
-    769.33,
-    80.0,
-    795.33
+    62.33,
+    993.33,
+    100.33,
+    1031.33
    ],
    "fill": "4A3C12",
    "border": "F4F6FA",
@@ -665,14 +666,14 @@
    "kind": "step-number",
    "card": "c3",
    "rect": [
-    64.33,
-    777.67,
-    69.67,
-    787.33
+    78.0,
+    1005.33,
+    83.67,
+    1019.0
    ],
    "container": "c3.b1",
    "text": "1",
-   "size": 12.67,
+   "size": 18.33,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "4A3C12"
@@ -683,14 +684,14 @@
    "kind": "step",
    "card": "c3",
    "rect": [
-    90.0,
-    777.0,
-    181.33,
-    790.67
+    116.67,
+    1004.33,
+    246.67,
+    1024.33
    ],
    "container": "c3",
    "text": "Pick the topic",
-   "size": 14.0,
+   "size": 20.33,
    "bold": false,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -701,10 +702,10 @@
    "kind": "badge",
    "card": "c3",
    "rect": [
-    54.0,
-    802.33,
-    80.0,
-    828.33
+    62.33,
+    1041.67,
+    100.33,
+    1079.67
    ],
    "fill": "4A3C12",
    "border": "F4F6FA",
@@ -716,14 +717,14 @@
    "kind": "step-number",
    "card": "c3",
    "rect": [
-    63.33,
-    810.33,
-    71.0,
-    820.0
+    76.67,
+    1053.33,
+    86.33,
+    1067.33
    ],
    "container": "c3.b2",
    "text": "2",
-   "size": 12.67,
+   "size": 18.33,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "4A3C12"
@@ -734,14 +735,14 @@
    "kind": "step",
    "card": "c3",
    "rect": [
-    90.0,
-    810.0,
-    190.33,
-    821.0
+    115.0,
+    1052.67,
+    260.0,
+    1068.67
    ],
    "container": "c3",
    "text": "Write the cards",
-   "size": 14.0,
+   "size": 20.33,
    "bold": false,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -752,10 +753,10 @@
    "kind": "badge",
    "card": "c3",
    "rect": [
-    54.0,
-    835.33,
-    80.0,
-    861.33
+    62.33,
+    1089.67,
+    100.33,
+    1127.67
    ],
    "fill": "4A3C12",
    "border": "F4F6FA",
@@ -767,14 +768,14 @@
    "kind": "step-number",
    "card": "c3",
    "rect": [
-    63.0,
-    843.67,
-    70.67,
-    853.67
+    76.0,
+    1102.0,
+    86.33,
+    1116.0
    ],
    "container": "c3.b3",
    "text": "3",
-   "size": 12.67,
+   "size": 18.33,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "4A3C12"
@@ -785,14 +786,14 @@
    "kind": "step",
    "card": "c3",
    "rect": [
-    90.0,
-    843.0,
-    257.67,
-    857.0
+    116.67,
+    1100.67,
+    357.67,
+    1121.0
    ],
    "container": "c3",
    "text": "Run the drawing program",
-   "size": 14.0,
+   "size": 20.33,
    "bold": false,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -803,14 +804,14 @@
    "kind": "description",
    "card": "c3",
    "rect": [
-    54.0,
-    926.67,
-    240.67,
-    941.33
+    63.67,
+    1184.67,
+    333.67,
+    1206.0
    ],
    "container": "c3",
    "text": "One line per step, in order.",
-   "size": 15.0,
+   "size": 22.0,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "162033"
@@ -822,9 +823,9 @@
    "card": "c4",
    "rect": [
     557.0,
-    231.0,
+    311.0,
     1044.0,
-    447.33
+    568.67
    ],
    "fill": "F4F6FA",
    "border": null,
@@ -837,9 +838,9 @@
    "card": "c4",
    "rect": [
     551.0,
-    225.0,
+    305.0,
     1038.0,
-    441.33
+    562.67
    ],
    "fill": "162033",
    "border": "F4F6FA",
@@ -851,14 +852,14 @@
    "kind": "card-title",
    "card": "c4",
    "rect": [
-    569.0,
-    242.33,
-    733.33,
-    263.0
+    578.67,
+    330.67,
+    817.33,
+    361.0
    ],
    "container": "c4",
    "text": "One big number",
-   "size": 21.0,
+   "size": 30.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -869,14 +870,14 @@
    "kind": "card-number",
    "card": "c4",
    "rect": [
-    992.67,
-    242.67,
-    1020.0,
-    258.33
+    973.0,
+    331.0,
+    1011.0,
+    354.0
    ],
    "container": "c4",
    "text": "04",
-   "size": 20,
+   "size": 29.33,
    "bold": true,
    "fill": "FFC24B",
    "bg": "162033"
@@ -887,14 +888,14 @@
    "kind": "stat-value",
    "card": "c4",
    "rect": [
-    569.0,
-    320.67,
-    598.0,
-    353.67
+    579.33,
+    415.33,
+    618.0,
+    463.33
    ],
    "container": "c4",
    "text": "4",
-   "size": 44.0,
+   "size": 64.33,
    "bold": true,
    "fill": "FFC24B",
    "bg": "162033"
@@ -905,14 +906,14 @@
    "kind": "stat-label",
    "card": "c4",
    "rect": [
-    616.0,
-    331.33,
-    797.33,
-    346.0
+    647.67,
+    431.0,
+    911.0,
+    452.33
    ],
    "container": "c4",
    "text": "palettes ship with the skill",
-   "size": 15.0,
+   "size": 22.0,
    "bold": false,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -923,14 +924,14 @@
    "kind": "description",
    "card": "c4",
    "rect": [
-    569.0,
-    413.33,
-    861.67,
-    425.33
+    577.33,
+    522.67,
+    1004.33,
+    539.67
    ],
    "container": "c4",
    "text": "The number is drawn in the accent colour.",
-   "size": 15.0,
+   "size": 22.0,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "162033"
@@ -942,9 +943,9 @@
    "card": "c5",
    "rect": [
     557.0,
-    467.0,
+    595.0,
     1044.0,
-    752.67
+    916.33
    ],
    "fill": "F4F6FA",
    "border": null,
@@ -957,9 +958,9 @@
    "card": "c5",
    "rect": [
     551.0,
-    461.0,
+    589.0,
     1038.0,
-    746.67
+    910.33
    ],
    "fill": "162033",
    "border": "F4F6FA",
@@ -971,14 +972,14 @@
    "kind": "card-title",
    "card": "c5",
    "rect": [
-    569.0,
-    478.33,
-    829.0,
-    498.67
+    577.67,
+    614.67,
+    956.0,
+    644.33
    ],
    "container": "c5",
    "text": "Two-column comparison",
-   "size": 21.0,
+   "size": 30.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -989,14 +990,14 @@
    "kind": "card-number",
    "card": "c5",
    "rect": [
-    993.67,
-    478.67,
-    1020.0,
-    494.33
+    974.33,
+    615.0,
+    1010.33,
+    638.0
    ],
    "container": "c5",
    "text": "05",
-   "size": 20,
+   "size": 29.33,
    "bold": true,
    "fill": "FFC24B",
    "bg": "162033"
@@ -1007,10 +1008,10 @@
    "kind": "panel",
    "card": "c5",
    "rect": [
-    569.0,
-    562.0,
-    788.67,
-    653.67
+    577.33,
+    688.0,
+    785.67,
+    822.33
    ],
    "fill": "1F4038",
    "border": "F4F6FA",
@@ -1022,14 +1023,14 @@
    "kind": "panel-label",
    "card": "c5",
    "rect": [
-    581.0,
-    575.67,
-    617.0,
-    588.67
+    595.67,
+    708.33,
+    647.67,
+    727.33
    ],
    "container": "c5.p1",
    "text": "Ships",
-   "size": 13.33,
+   "size": 19.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -1040,14 +1041,14 @@
    "kind": "panel-item",
    "card": "c5",
    "rect": [
-    581.0,
-    595.0,
-    632.33,
-    607.67
+    596.33,
+    736.67,
+    669.33,
+    755.0
    ],
    "container": "c5.p1",
    "text": "Poppins",
-   "size": 13.0,
+   "size": 19.0,
    "bold": false,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -1058,14 +1059,14 @@
    "kind": "panel-item",
    "card": "c5",
    "rect": [
-    581.0,
-    613.0,
-    609.67,
-    623.33
+    596.33,
+    762.67,
+    636.67,
+    777.33
    ],
    "container": "c5.p1",
    "text": "Inter",
-   "size": 13.0,
+   "size": 19.0,
    "bold": false,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -1076,14 +1077,14 @@
    "kind": "panel-item",
    "card": "c5",
    "rect": [
-    581.0,
-    631.0,
-    685.33,
-    641.33
+    596.33,
+    788.67,
+    747.0,
+    803.67
    ],
    "container": "c5.p1",
    "text": "Plus Jakarta Sans",
-   "size": 13.0,
+   "size": 19.0,
    "bold": false,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -1094,10 +1095,10 @@
    "kind": "panel",
    "card": "c5",
    "rect": [
-    800.67,
-    562.0,
-    1020.0,
-    653.67
+    803.33,
+    688.0,
+    1011.67,
+    822.33
    ],
    "fill": "27365A",
    "border": "F4F6FA",
@@ -1109,14 +1110,14 @@
    "kind": "panel-label",
    "card": "c5",
    "rect": [
-    812.67,
-    575.67,
-    900.33,
-    588.67
+    821.67,
+    708.33,
+    949.67,
+    727.33
    ],
    "container": "c5.p2",
    "text": "Does not ship",
-   "size": 13.33,
+   "size": 19.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "27365A"
@@ -1127,14 +1128,14 @@
    "kind": "panel-item",
    "card": "c5",
    "rect": [
-    812.67,
-    595.0,
-    905.67,
-    607.67
+    821.33,
+    736.33,
+    956.67,
+    755.0
    ],
    "container": "c5.p2",
    "text": "Space Grotesk",
-   "size": 13.0,
+   "size": 19.0,
    "bold": false,
    "fill": "F4F6FA",
    "bg": "27365A"
@@ -1145,14 +1146,14 @@
    "kind": "description",
    "card": "c5",
    "rect": [
-    569.0,
-    719.33,
-    761.0,
-    734.33
+    577.33,
+    870.33,
+    856.67,
+    892.0
    ],
    "container": "c5",
    "text": "Two short lists side by side.",
-   "size": 15.0,
+   "size": 22.0,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "162033"
@@ -1164,9 +1165,9 @@
    "card": "c6",
    "rect": [
     557.0,
-    773.0,
+    942.67,
     1044.0,
-    992.0
+    1231.0
    ],
    "fill": "F4F6FA",
    "border": null,
@@ -1179,9 +1180,9 @@
    "card": "c6",
    "rect": [
     551.0,
-    767.0,
+    936.67,
     1038.0,
-    986.0
+    1225.0
    ],
    "fill": "162033",
    "border": "F4F6FA",
@@ -1193,14 +1194,14 @@
    "kind": "card-title",
    "card": "c6",
    "rect": [
-    569.0,
-    784.33,
-    726.67,
-    805.0
+    577.67,
+    962.33,
+    807.67,
+    992.67
    ],
    "container": "c6",
    "text": "A skipped layer",
-   "size": 21.0,
+   "size": 30.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "162033"
@@ -1211,14 +1212,14 @@
    "kind": "card-number",
    "card": "c6",
    "rect": [
-    994.0,
-    784.67,
-    1020.0,
-    800.33
+    974.67,
+    962.67,
+    1010.67,
+    985.67
    ],
    "container": "c6",
    "text": "06",
-   "size": 20,
+   "size": 29.33,
    "bold": true,
    "fill": "FFC24B",
    "bg": "162033"
@@ -1229,10 +1230,10 @@
    "kind": "node",
    "card": "c6",
    "rect": [
-    591.67,
-    865.33,
-    663.0,
-    895.33
+    577.33,
+    1050.33,
+    682.0,
+    1094.0
    ],
    "fill": "4A3C12",
    "border": "F4F6FA",
@@ -1244,14 +1245,14 @@
    "kind": "node-label",
    "card": "c6",
    "rect": [
-    610.67,
-    875.0,
-    643.67,
-    885.67
+    606.0,
+    1064.33,
+    653.33,
+    1079.67
    ],
    "container": "c6.n1",
    "text": "Start",
-   "size": 13.33,
+   "size": 19.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "4A3C12"
@@ -1262,10 +1263,10 @@
    "kind": "node",
    "card": "c6",
    "rect": [
-    759.0,
-    855.33,
-    830.0,
-    885.33
+    742.33,
+    1035.67,
+    847.0,
+    1079.33
    ],
    "fill": "1F4038",
    "border": "F4F6FA",
@@ -1277,14 +1278,14 @@
    "kind": "node-label",
    "card": "c6",
    "rect": [
-    772.0,
-    865.0,
-    817.33,
-    875.67
+    762.33,
+    1049.67,
+    827.67,
+    1065.0
    ],
    "container": "c6.n2",
    "text": "Middle",
-   "size": 13.33,
+   "size": 19.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -1295,10 +1296,10 @@
    "kind": "node",
    "card": "c6",
    "rect": [
-    926.0,
-    865.33,
-    997.33,
-    895.33
+    907.0,
+    1050.33,
+    1011.67,
+    1094.0
    ],
    "fill": "1F4038",
    "border": "F4F6FA",
@@ -1310,14 +1311,14 @@
    "kind": "node-label",
    "card": "c6",
    "rect": [
-    949.33,
-    875.0,
-    974.0,
-    885.67
+    942.0,
+    1064.33,
+    976.67,
+    1079.67
    ],
    "container": "c6.n3",
    "text": "End",
-   "size": 13.33,
+   "size": 19.67,
    "bold": true,
    "fill": "F4F6FA",
    "bg": "1F4038"
@@ -1331,26 +1332,18 @@
    "dst": "c6.n2",
    "points": [
     [
-     663.0,
-     873.33
+     682.0,
+     1062.0
     ],
     [
-     706.0,
-     873.33
-    ],
-    [
-     706.0,
-     870.33
-    ],
-    [
-     759.0,
-     870.33
+     742.33,
+     1062.0
     ]
    ],
-   "width": 2.67,
+   "width": 4.0,
    "head": [
-    9.0,
-    4.67
+    13.0,
+    6.67
    ],
    "fill": "FFC24B",
    "bg": "162033"
@@ -1364,26 +1357,18 @@
    "dst": "c6.n3",
    "points": [
     [
-     830.0,
-     870.33
+     847.0,
+     1057.67
     ],
     [
-     873.0,
-     870.33
-    ],
-    [
-     873.0,
-     873.33
-    ],
-    [
-     926.0,
-     873.33
+     907.0,
+     1057.67
     ]
    ],
-   "width": 2.67,
+   "width": 4.0,
    "head": [
-    9.0,
-    4.67
+    13.0,
+    6.67
    ],
    "fill": "FFC24B",
    "bg": "162033"
@@ -1397,34 +1382,34 @@
    "dst": "c6.n3",
    "points": [
     [
-     663.0,
-     887.33
+     682.0,
+     1082.33
     ],
     [
-     716.0,
-     887.33
+     712.0,
+     1082.33
     ],
     [
-     716.0,
-     900.33
+     712.0,
+     1101.33
     ],
     [
-     883.0,
-     900.33
+     877.0,
+     1101.33
     ],
     [
-     883.0,
-     887.33
+     877.0,
+     1082.33
     ],
     [
-     926.0,
-     887.33
+     907.0,
+     1082.33
     ]
    ],
-   "width": 2.67,
+   "width": 4.0,
    "head": [
-    9.0,
-    4.67
+    13.0,
+    6.67
    ],
    "fill": "FFC24B",
    "bg": "162033"
@@ -1435,14 +1420,32 @@
    "kind": "description",
    "card": "c6",
    "rect": [
-    569.0,
-    958.0,
-    995.67,
-    973.0
+    577.33,
+    1156.33,
+    993.0,
+    1178.0
    ],
    "container": "c6",
-   "text": "An arrow that skips a layer passes below the box in between.",
-   "size": 15.0,
+   "text": "An arrow that skips a layer passes below",
+   "size": 22.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "c6.d2",
+   "cls": "text",
+   "kind": "description",
+   "card": "c6",
+   "rect": [
+    577.67,
+    1185.0,
+    781.0,
+    1202.0
+   ],
+   "container": "c6",
+   "text": "the box in between.",
+   "size": 22.0,
    "bold": false,
    "fill": "A9B4C6",
    "bg": "162033"
@@ -1470,7 +1473,7 @@
    "rect": [
     468.33,
     1312.0,
-    611.33,
+    610.0,
     1332.0
    ],
    "container": "footer",

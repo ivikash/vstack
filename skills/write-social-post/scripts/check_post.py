@@ -9,7 +9,7 @@ fail, the measured value and the text at fault. Prints one line per rule.
 
 Exit 0 when every rule passes, 1 on any finding, 2 when a file is missing or cannot be read.
 
-The eleven rules and the decisions behind them are listed in RULES at the foot of this file. The
+The twelve rules and the decisions behind them are listed in RULES at the foot of this file. The
 style rules of rule 8 are run by the repository's scripts/style-check.py with post-rules.json. That
 script is found from this file's real path, since the skill is reached through a symlink.
 """
@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -44,6 +45,22 @@ PER_ITEM_WORD = re.compile(r"\b(each|every|per)\b", re.I)
 PRACTICAL = re.compile(r"\b(practical|hands-on|how to|you can (use|apply|try|run|build))\b", re.I)
 # a numbered part of a thread at the start or the end of a line (1/, 2/5, (3/5)), or the thread emoji
 THREAD = re.compile(r"^\s*\(?\d{1,2}/(\d{1,2})?\)?(\s|$)|(^|\s)\(?\d{1,2}/(\d{1,2})?\)?\s*$|\U0001F9F5")
+# words that point the reader at a picture: "in one picture", "see the image", "the infographic below"
+PICTURE_FILE = "infographic.png"
+PICTURE_NOUN = r"(?:picture|image|infographic|graphic)"
+PICTURE = re.compile(rf"\b(?:in|see)\s+(?:the|this|one)\s+{PICTURE_NOUN}\b"
+                     rf"|\b(?:the|this)\s+{PICTURE_NOUN}\s+(?:shows|lists|maps|explains)\b"
+                     rf"|\b{PICTURE_NOUN}\s+(?:below|above|attached)\b|\battached\s+{PICTURE_NOUN}\b", re.I)
+DESCRIPTION = " (description)"  # the id of a row for a card's text is the card's title plus this
+
+# letter-like styled forms outside the Mathematical Alphanumeric Symbols block (first, last code point)
+STYLED_RANGES = (
+    (0x1D400, 0x1D7FF),  # mathematical bold, italic, script, fraktur, double-struck, sans-serif, monospace
+    (0xFF10, 0xFF19), (0xFF21, 0xFF3A), (0xFF41, 0xFF5A),  # fullwidth digits and letters
+    (0x24B6, 0x24E9),  # circled letters
+    (0x1F130, 0x1F149), (0x1F150, 0x1F169), (0x1F170, 0x1F189),  # squared, negative circled, negative squared letters
+    (0x1F1E6, 0x1F1FF),  # regional indicator letters, two of them draw a flag
+)
 
 
 class InputError(Exception):
@@ -53,8 +70,13 @@ class InputError(Exception):
 # ---- text measures ------------------------------------------------------------------------------
 
 def is_styled(ch):
-    """A letter or digit of the Mathematical Alphanumeric Symbols block: bold, italic, script and the rest."""
-    return 0x1D400 <= ord(ch) <= 0x1D7FF
+    """A letter-like styled form: a mathematical alphanumeric symbol, a fullwidth, circled or squared letter,
+    a regional indicator letter, or a letter of the Letterlike Symbols block that only changes the font of a
+    plain one (the italic h, the script B). Circled digits are not counted, they number a list."""
+    o = ord(ch)
+    if any(first <= o <= last for first, last in STYLED_RANGES):
+        return True
+    return 0x2100 <= o <= 0x214F and unicodedata.decomposition(ch).startswith("<font>")
 
 
 def styled_count(text):
@@ -86,6 +108,11 @@ def norm(text):
     """Text for a comparison of sentences: plain letters, single spaces, no final full stop."""
     text = plain(text)
     return text[:-1] if text.endswith(".") else text
+
+
+def same_text(a, b):
+    """Two texts are one claim when only letter case and a final full stop differ."""
+    return norm(str(a)).casefold() == norm(str(b)).casefold()
 
 
 def is_tag_line(line):
@@ -171,15 +198,34 @@ def rows_for(ctx, row_id):
 
 
 def row_faults(row, what):
-    """What a sources row lacks: a link, the supporting sentence, a verdict of correct."""
+    """What a sources row lacks: exactly one link, the supporting sentence, a verdict of correct."""
     faults = []
-    if not re.match(r"https?://\S+$", str(row.get("url", "")).strip()):
+    url = str(row.get("url", "")).strip()
+    if not url:
         faults.append(f"{what}: the sources row has no url")
+    elif not re.fullmatch(r"https?://\S+", url):
+        faults.append(f"{what}: the url is not exactly one http or https link: {url!r}")
     if not str(row.get("quote", "")).strip():
         faults.append(f"{what}: the sources row has no quote")
     if row.get("verdict") != "correct":
         faults.append(f"{what}: the verdict is {row.get('verdict')!r}, it must be 'correct'")
     return faults
+
+
+def stale_faults(row, what, text):
+    """A row vouches for the text the reader read. When the text now differs from the row's claim (letter
+    case and a final full stop apart), the verdict belongs to another text and the row needs a new read."""
+    if same_text(row.get("claim", ""), text):
+        return []
+    return [f"{what} changed after it was read and needs a new read: the sources row vouches for "
+            f"{row.get('claim')!r}, it now reads {text!r}"]
+
+
+def line1_fault(line):
+    """The one test on line 1 of the LinkedIn post (D13): it ends with a question mark. None when it holds."""
+    if line.rstrip().endswith("?"):
+        return None
+    return f"line 1 does not end with a question mark: {line!r}"
 
 
 # ---- the rules: each returns (measured value, list of texts at fault) ------------------------------
@@ -189,8 +235,8 @@ def rule_opening_order(ctx):
     faults, opening = [], ctx["opening"]
     if len(opening) < 3 or not all(l.strip() for l in opening):
         return "fewer than three opening lines", [f"the post opens with {opening!r}, it needs three lines of text"]
-    if not opening[0].rstrip().endswith("?"):
-        faults.append(f"line 1 does not end with a question mark: {opening[0]!r}")
+    if line1_fault(opening[0]):
+        faults.append(line1_fault(opening[0]))
     takeaway = ctx["content"]["takeaway"]
     if norm(opening[1]) != norm(takeaway):
         faults.append(f"line 2 is {opening[1]!r}, the takeaway of content.json is {takeaway!r}")
@@ -214,9 +260,10 @@ def rule_opening_length(ctx):
 
 
 def rule_post_length(ctx):
-    """3. At most 2,200 characters, a styled letter counted as two (D13)."""
+    """3. At most 2,200 characters in UTF-16 units, so a bold letter counts as two (D13)."""
     n = linkedin_length(ctx["post"])
-    measured = f"{n} of {LINKEDIN_MAX:,} characters ({styled_count(ctx['post'])} styled letters counted as two)"
+    twice = sum(1 for ch in ctx["post"] if ord(ch) > 0xFFFF)
+    measured = f"{n} of {LINKEDIN_MAX:,} characters ({twice} characters counted as two)"
     return measured, ([f"the post is {n - LINKEDIN_MAX} characters over"] if n > LINKEDIN_MAX else [])
 
 
@@ -305,7 +352,8 @@ def rule_styled_letters(ctx):
 
 
 def rule_x_post(ctx):
-    """7. One X post of at most 280 weighted characters, no styled letter, at most 1 hashtag (D15)."""
+    """7. One X post of at most 280 weighted characters, no styled letter, at most 1 hashtag (D15). With
+    examples off it promises no example, as line 3 of the LinkedIn post (D23)."""
     faults, x_post = [], ctx["x"]
     weight = x_weight(x_post)
     tags = HASHTAG.findall(x_post)
@@ -318,6 +366,8 @@ def rule_x_post(ctx):
             faults.append(f"styled letters in the X post: {line!r}")
         if THREAD.search(line):
             faults.append(f"a thread marker, the X post is one post: {line!r}")
+        if not ctx["examples"] and EXAMPLE_WORD.search(line):
+            faults.append(f"content.json has examples off and the X post promises examples: {line!r}")
     if len(tags) > X_TAGS_MAX:
         faults.append(f"{len(tags)} hashtags: {' '.join(tags)}")
     return f"{weight} of {X_MAX} weighted characters, {len(tags)} hashtag(s)", faults
@@ -381,23 +431,42 @@ def rule_opening_sources(ctx):
 
 
 def rule_example_sources(ctx):
-    """10. With examples on, every `Example:` line has a sources row whose verdict is correct (D16, D25)."""
+    """10. With examples on, every `Example:` line has a sources row whose verdict is correct and whose claim
+    is the example as it reads now. A `<title> (description)` row is held to the card's text the same way,
+    with examples on or off. A row whose claim is another text was read before a rewording (D16, D25)."""
+    faults, good, described = [], 0, 0
+    cards = {c["title"].strip(): c for c in ctx["cards"]}
+    for row in ctx["rows"]:
+        row_id = str(row.get("id", ""))
+        if row_id in cards or not row_id.endswith(DESCRIPTION):
+            continue
+        described += 1
+        title = row_id[:-len(DESCRIPTION)]
+        if title not in cards:
+            faults.append(f"the row {row_id!r} names no card of content.json, so its verdict vouches for nothing")
+        else:
+            faults += stale_faults(row, f"the description of {title!r}", cards[title].get("text", ""))
     if not ctx["examples"]:
-        return "examples off, no row needed", []
-    faults, good = [], 0
-    titles = [c["title"].strip() for c in ctx["cards"]]
+        return f"examples off, {described} description row(s)", faults
+    in_post = {}
     for block in ctx["blocks"]:
-        title = plain(block[0])
-        if title not in titles and any(EXAMPLE_LINE.match(unbold(l)) for l in block[1:]):
-            titles.append(title)
+        lines = [unbold(l).split("Example:", 1)[1] for l in block[1:] if EXAMPLE_LINE.match(unbold(l))]
+        if lines:
+            in_post.setdefault(plain(block[0]), lines[0])
+    titles = list(cards) + [t for t in in_post if t not in cards]
     for title in titles:
+        example = str(cards.get(title, {}).get("example") or "").strip() or in_post.get(title, "").strip()
         rows = rows_for(ctx, title)
-        found = [f for row in rows for f in row_faults(row, f"the example of {title!r}")]
+        found = []
+        for row in rows:
+            found += row_faults(row, f"the example of {title!r}")
+            if example:
+                found += stale_faults(row, f"the example of {title!r}", example)
         if not rows:
             found = [f"the example of {title!r} has no sources row"]
         good += not found
         faults += found
-    return f"{len(titles)} example(s), {good} with a correct row", faults
+    return f"{len(titles)} example(s), {good} with a correct row, {described} description row(s)", faults
 
 
 def rule_verdicts(ctx):
@@ -412,6 +481,16 @@ def rule_verdicts(ctx):
     return f"{len(ctx['rows'])} row(s), {len(faults)} not correct", faults
 
 
+def rule_picture(ctx):
+    """12. A post points at a picture only when the folder holds infographic.png (D15, D18)."""
+    held = (ctx["folder"] / PICTURE_FILE).is_file()
+    named = [(name, line) for name, text in (("linkedin.txt", unbold(ctx["post"])), ("x.txt", ctx["x"]))
+             for line in text.split("\n") if PICTURE.search(line)]
+    faults = [] if held else [f"{name} points at a picture and the folder holds no {PICTURE_FILE}: {line!r}"
+                              for name, line in named]
+    return f"{PICTURE_FILE} {'present' if held else 'absent'}, {len(named)} line(s) point at a picture", faults
+
+
 RULES = [
     (1, "LinkedIn: question, takeaway, practical line", "D13, D23", rule_opening_order),
     (2, "LinkedIn: first three lines within 140 characters", "D13", rule_opening_length),
@@ -422,8 +501,9 @@ RULES = [
     (7, "X: one post, 280 weighted characters, plain, 1 hashtag", "D15", rule_x_post),
     (8, "Both posts: zero style-check findings", "D17", rule_style),
     (9, "Sources: opening and closing rows are correct", "D24", rule_opening_sources),
-    (10, "Sources: every example has a correct row", "D16, D25", rule_example_sources),
+    (10, "Sources: every example has a correct row for its text as it reads now", "D16, D25", rule_example_sources),
     (11, "Sources: no verdict of wrong or cannot tell", "D16, D25", rule_verdicts),
+    (12, "Both posts: a picture is named only when the folder holds one", "D15, D18", rule_picture),
 ]
 
 

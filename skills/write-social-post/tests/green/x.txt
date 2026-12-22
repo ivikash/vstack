@@ -2,6 +2,6 @@ What stops an agent that runs in a loop?
 
 A stopping condition, such as a maximum number of iterations.
 
-10 patterns for agents and workflows in one picture: 5 loops, 5 graphs, each with an example.
+10 patterns for agents and workflows: 5 loops, 5 graphs, each with an example.
 
 Which one runs in your product today?

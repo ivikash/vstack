@@ -1,16 +1,38 @@
 {
   "pairs": {
     "poppins": {
-      "heading": {"file": "Poppins-Bold.ttf", "variation": null},
-      "body": {"file": "Poppins-Medium.ttf", "variation": null}
+      "heading": {
+        "file": "Poppins-Bold.ttf",
+        "variation": null
+      },
+      "body": {
+        "file": "Poppins-Medium.ttf",
+        "variation": null
+      }
     },
     "inter": {
-      "heading": {"file": "Inter.ttf", "variation": "ExtraBold"},
-      "body": {"file": "Inter.ttf", "variation": "Medium"}
+      "heading": {
+        "file": "Inter.ttf",
+        "variation": "ExtraBold",
+        "weight": 800
+      },
+      "body": {
+        "file": "Inter.ttf",
+        "variation": "Medium",
+        "weight": 500
+      }
     },
     "plus-jakarta-sans": {
-      "heading": {"file": "PlusJakartaSans.ttf", "variation": "ExtraBold"},
-      "body": {"file": "PlusJakartaSans.ttf", "variation": "Medium"}
+      "heading": {
+        "file": "PlusJakartaSans.ttf",
+        "variation": "ExtraBold",
+        "weight": 800
+      },
+      "body": {
+        "file": "PlusJakartaSans.ttf",
+        "variation": "Medium",
+        "weight": 500
+      }
     }
   },
   "sha256": {

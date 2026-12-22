@@ -30,7 +30,7 @@
           "title": "Redraw limit",
           "text": "After the last attempt the picture is saved with FAILED in its name.",
           "value": "5",
-          "label": "attempts at most, each with another arrangement"
+          "label": "attempts, each with another arrangement"
         },
         {
           "type": "compare",

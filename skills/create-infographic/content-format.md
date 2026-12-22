@@ -4,6 +4,10 @@ One infographic is one `content.json` in its output folder. `scripts/draw.py` re
 picture. You never give a coordinate, a size or a colour value. The `write-social-post` skill reads the
 same file, so the field names below are fixed.
 
+`draw.py` validates the file before it draws. A file that breaks this format ends the run with exit
+code 2 and one line per fault that names the place, for example
+`draw: content.json: section 1 card 2 box 3: must be an object with an id and a label, both non-empty strings`.
+
 ## Top level
 
 | # | Field | Type | Meaning |
@@ -31,7 +35,33 @@ Every card:
 | 1 | `type` | string | `flow`, `text`, `steps`, `stat` or `compare` |
 | 2 | `title` | string | The card heading. It is also the `id` of the card's row in `sources.json` |
 | 3 | `text` | string | The description. Up to three lines, up to eight on a `text` card |
-| 4 | `example` | optional string | One sentence, drawn in a strip after the word "Example:". Present on every card or on none |
+| 4 | `example` | optional string | One sentence, drawn in a strip at the bottom of the card after the word "Example:". Present on every card or on none |
+
+## Limits
+
+More than this cannot be drawn readably on 1080 x 1350, and the limits keep a run short. A file over a
+limit is refused before anything is drawn.
+
+| # | What | Limit |
+|---|---|---|
+| 1 | Sections on a page | 2 |
+| 2 | Cards in one section | 8 |
+| 3 | Boxes in one flow diagram | 12 |
+| 4 | Arrows in one flow diagram | 14 |
+| 5 | Steps in one steps card | 8 |
+| 6 | Items in one panel of a compare card | 6 |
+| 7 | Characters in one text field | 400 |
+
+A file inside the limits can still fail its check: a long label can spill out of its box, and a page
+with one small card is mostly empty. The check report names the rule and the card.
+
+## Text fields
+
+- No newline, tab or other control character. The program wraps text itself.
+- Only characters the chosen font pair can draw. No shipped font draws emoji, Chinese, Japanese or
+  Arabic. Greek and Cyrillic need `inter`. Hindi needs `poppins`.
+- Every string follows the house rules of `skills/write-social-post/post-rules.json`: no banned word,
+  no semicolon, no em-dash, no comparison without a number, no sentence over 20 words.
 
 ## Card type `flow`
 
@@ -108,7 +138,7 @@ One big number.
   "title": "Redraw limit",
   "text": "After the last attempt the picture is saved with FAILED in its name.",
   "value": "5",
-  "label": "attempts at most, each with another arrangement"
+  "label": "attempts, each with another arrangement"
 }
 ```
 
@@ -125,7 +155,7 @@ Two short lists side by side.
 {
   "type": "compare",
   "title": "Two methods",
-  "text": "The two methods share no code, and either one fails the picture.",
+  "text": "The two methods share no measuring code, and either one fails the picture.",
   "left": {"label": "Geometry", "items": ["Rectangles and arrow paths", "Exact arithmetic"]},
   "right": {"label": "Pixels", "items": ["One mask per element", "Grown by the clearance"]}
 }
@@ -133,7 +163,9 @@ Two short lists side by side.
 
 ## The sources file
 
-`sources.json` sits beside `content.json`. With `examples` false it is `{"rows": []}`.
+`sources.json` sits beside `content.json`. With `examples` false it is `{"rows": []}`. It holds one
+object with a list named `rows`, and every row holds the five fields below as strings. A file of
+another shape ends the run with exit code 2.
 
 ```json
 {
@@ -153,32 +185,14 @@ Two short lists side by side.
 |---|---|---|
 | 1 | `id` | The card's `title` for an example. `write-social-post` uses the ids `opening` and `closing` for its own rows |
 | 2 | `claim` | The example as the card states it. A final full stop and letter case are ignored when the two are compared |
-| 3 | `url` | The page that was opened |
+| 3 | `url` | Exactly one http or https link to the page that was opened. A second page gets its own row |
 | 4 | `quote` | The sentence on that page that supports the claim |
 | 5 | `verdict` | `correct`, `wrong` or `cannot tell`, set by a reader that did not write the content |
 
-## A whole file
+## Finished folders to copy from
 
-The smallest complete page: one section, one card, no examples.
-
-```json
-{
-  "title": ["One Card", "On One Page"],
-  "subtitle": "The smallest content file.",
-  "takeaway": "One card is a whole page.",
-  "examples": false,
-  "sections": [
-    {
-      "label": "START",
-      "tag": "one card",
-      "cards": [
-        {"type": "text", "title": "Hello", "text": "A title and a short paragraph."}
-      ]
-    }
-  ]
-}
-```
-
-Finished folders to copy from: `fixtures/paper-inter` (text, steps, stat, compare),
-`fixtures/midnight-jakarta` (all five types in two columns), `fixtures/ember-poppins` (flow cards
-with sourced examples).
+| # | Folder | What it shows |
+|---|---|---|
+| 1 | `fixtures/paper-inter` | one column of text, steps, stat and compare cards, no examples |
+| 2 | `fixtures/midnight-jakarta` | all five card types in two columns, one flow diagram with a skipped layer |
+| 3 | `fixtures/ember-poppins` | three flow cards with sourced examples |

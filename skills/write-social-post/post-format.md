@@ -19,7 +19,16 @@ Write it in `linkedin.src.md` with plain letters. Mark each item name `**like th
 | 7 | Closing rule | Optional. One statement after the last block. It needs the sources row `closing` | rule 9 |
 | 8 | Closing question | Exactly one, after the last block. Nothing follows it but hashtags | rule 5 |
 | 9 | Hashtags | At most 3 | rule 5 |
-| 10 | Whole post | At most 2,200 characters, a styled letter counted as two. Styled letters are at most 10% of the characters and sit on card titles only | rules 3 and 6 |
+| 10 | Whole post | At most 2,200 characters, a bold letter counted as two. Styled letters are at most 10% of the characters and sit on card titles only | rules 3 and 6 |
+| 11 | Picture | No words that point at a picture unless the folder holds `infographic.png` | rule 12 |
+
+A styled letter is every letter-like styled form: a mathematical bold, italic or script letter or digit, a
+fullwidth letter or digit, a circled or squared letter, and a regional indicator letter (a flag emoji is
+two of them). Circled digits are not counted, they number a list.
+
+Words that point at a picture, in either post: "in", or "see", then "the", "this" or "one", then
+"picture", "image", "infographic" or "graphic". Also "the picture shows" (or lists, maps, explains), a
+picture word before "below", "above" or "attached", and "attached" before a picture word.
 
 Wordings of line 3 the checker accepts:
 
@@ -66,6 +75,16 @@ The first three lines are 138 characters. The full sample is 1,896 of 2,200 char
 Its `opening` row in `sources.json` carries the three lines as the claim, the page that states line 2 and
 the sentence on that page.
 
+## The sources rows
+
+| # | Field | Shape | Checked by |
+|---|---|---|---|
+| 1 | `id` | `opening`, `closing`, a card's `title` for its example, or `<card title> (description)` for a card text that rests on a second page | rules 9 and 10 |
+| 2 | `claim` | The text as the reader read it: the three opening lines, the closing rule, the card's `example`, or the card's `text`. Letter case and a final full stop may differ. A row whose claim is another text is stale and fails | rules 9 and 10 |
+| 3 | `url` | Exactly one http or https link, never two links and never a link with words around it | rules 9 and 10 |
+| 4 | `quote` | The supporting sentence, copied word for word. Two passages of one page are joined with ` [...] ` | rules 9 and 10 |
+| 5 | `verdict` | `correct`, set by the second reader. `wrong`, `cannot tell` or an empty value fails | rule 11 |
+
 ## The X post
 
 One plain-text post in `x.txt`.
@@ -75,7 +94,8 @@ One plain-text post in `x.txt`.
 | 1 | First two lines of text | Line 1 and line 2 of the LinkedIn post, a blank line between them. The `opening` row covers them | rule 9 |
 | 2 | Body | One or two sentences that say what the reader gets | rule 8 |
 | 3 | Closing question | Optional | not checked |
-| 4 | Whole post | At most 280 weighted characters. A link counts 23 whatever its length. A character outside the light ranges (an emoji, an arrow, a styled letter) counts 2. No styled letter, at most 1 hashtag, no thread marker such as `1/` | rule 7 |
+| 4 | Whole post | At most 280 weighted characters. A link counts 23 whatever its length. A character outside the light ranges (an emoji, an arrow, a styled letter) counts 2. No styled letter, at most 1 hashtag, no thread marker such as `1/`. With `examples` false, no word "example" | rule 7 |
+| 5 | Picture | No words that point at a picture unless the folder holds `infographic.png` | rule 12 |
 
 ### Worked sample, `x.txt`
 
@@ -84,12 +104,14 @@ What stops an agent that runs in a loop?
 
 A stopping condition, such as a maximum number of iterations.
 
-10 patterns for agents and workflows in one picture: 5 loops, 5 graphs, each with an example.
+10 patterns for agents and workflows: 5 loops, 5 graphs, each with an example.
 
 Which one runs in your product today?
 ```
 
-The sample is 237 of 280 weighted characters.
+The sample is 222 of 280 weighted characters. The fixture holds no picture, so the post names none. In a
+folder that holds `infographic.png` the third line may read "10 patterns for agents and workflows in one
+picture".
 
 ## Both posts
 

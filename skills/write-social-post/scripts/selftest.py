@@ -5,7 +5,7 @@
 
 Copies the green fixture (tests/green) into a temp directory, breaks one thing per copy and runs
 check_post on it. A green copy must pass with zero findings. A red copy must fail exactly the rules
-named for it, and the text at fault must carry the expected words. Every rule from 1 to 11 needs a
+named for it, and the text at fault must carry the expected words. Every rule from 1 to 12 needs a
 red copy. Prints one line per case and exits 1 when a case behaves another way.
 """
 import json
@@ -75,6 +75,39 @@ def add_row(folder, **fields):
     rows(folder, lambda items: items + [fields])
 
 
+def card(folder, title, **fields):
+    """Change one card of content.json, as an author who rewords a card does."""
+    content = json.loads(read(folder, "content.json"))
+    for section in content["sections"]:
+        for item in section["cards"]:
+            if item["title"] == title:
+                item.update(fields)
+    write(folder, "content.json", json.dumps(content, indent=2, ensure_ascii=False) + "\n")
+
+
+def reword_example(folder):
+    """An example reworded in content.json and in the post after the read. The sources row is left as it was."""
+    card(folder, "Prompt Chaining", example="write sales copy, then translate it")
+    source(folder, "Example: write marketing copy, then translate it.", "Example: write sales copy, then translate it.")
+
+
+def reword_text(folder):
+    """A card text reworded in content.json and in the post after the read of its description row."""
+    card(folder, "Handoff Swarm", text="One agent passes the conversation to another agent.")
+    source(folder, "One agent hands the conversation to another agent.", "One agent passes the conversation to another agent.")
+
+
+def with_picture(folder):
+    """The folder as create-infographic leaves it: a picture is there, and the X post points at it."""
+    (folder / "infographic.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    swap(folder, "x.txt", "agents and workflows:", "agents and workflows in one picture:")
+
+
+def styled_in_text(folder, code_point):
+    """One letter of a description line in another styled form: fullwidth, circled, squared and so on."""
+    source(folder, "Decide, use a tool", chr(code_point) + "ecide, use a tool")
+
+
 def opening(folder, line1=None, line2=None, line3=None):
     """Rewrite the opening in the LinkedIn post, the X post and the opening row, so one edit breaks one rule."""
     lines = read(folder, "linkedin.src.md").split("\n")
@@ -137,6 +170,8 @@ CASES = [
     (set(), "green", "tests/green as it is", lambda f: None, ""),
     (set(), "plain", "examples off, no example anywhere", lambda f: None, ""),
     (set(), "green", "no closing rule and no closing row", no_closing_rule, ""),
+    (set(), "green", "infographic.png in the folder and an X post that says in one picture", with_picture, ""),
+    (set(), "green", "an example row whose claim differs in letter case and a final full stop", lambda f: row(f, "Routing", claim="Refund requests and technical support go to different prompts."), ""),
     ({1}, "green", "line 1 is a statement", lambda f: opening(f, line1="An agent that runs in a loop needs a stop."), "question mark"),
     ({1}, "green", "line 2 is not the takeaway", lambda f: opening(f, line2="A stopping rule, such as a maximum number of iterations."), "takeaway"),
     ({1}, "green", "examples on, line 3 promises none", lambda f: opening(f, line3="10 patterns you can use today ↓"), "does not promise"),
@@ -157,12 +192,19 @@ CASES = [
     ({6}, "green", "a styled letter in line 2, the takeaway", lambda f: source(f, "A stopping condition", "**A** stopping condition"), "line 2"),
     ({6}, "green", "a styled word outside a card title", lambda f: source(f, "Decide, use a tool", "**Decide**, use a tool"), "outside a card title"),
     ({6}, "green", "over 10% of the post styled", lambda f: (source(f, "Write the plan, run the steps, re-plan if the result falls short.", "**Write the plan, run the steps, re-plan if the result falls short**."), source(f, "Run branches at the same time, then merge or compare the results.", "**Run branches at the same time, then merge or compare the results**.")), "% of the post is styled"),
-    ({7}, "green", "X post over 280 weighted characters", lambda f: swap(f, "x.txt", "each with an example.", "each with an example. The picture shows where each pattern fits and what each one costs to run."), "weighted characters over"),
+    ({6}, "green", "a fullwidth letter in a description", lambda f: styled_in_text(f, 0xFF24), "outside a card title"),
+    ({6}, "green", "a circled letter in a description", lambda f: styled_in_text(f, 0x24B9), "outside a card title"),
+    ({6}, "green", "a squared letter in a description", lambda f: styled_in_text(f, 0x1F133), "outside a card title"),
+    ({6}, "green", "a regional indicator letter in a description", lambda f: styled_in_text(f, 0x1F1E9), "outside a card title"),
+    ({6}, "green", "an italic letter of the Letterlike Symbols block in a description", lambda f: styled_in_text(f, 0x210E), "outside a card title"),
+    ({7}, "green", "X post over 280 weighted characters", lambda f: swap(f, "x.txt", "each with an example.", "each with an example. The list shows where each pattern fits. It also shows what each one costs to run in a real product today."), "weighted characters over"),
+    ({7}, "green", "a fullwidth letter in the X post", lambda f: swap(f, "x.txt", "10 patterns", "10 " + chr(0xFF50) + "atterns"), "styled letters in the X post"),
+    ({7}, "plain", "examples off, the X post promises an example", lambda f: swap(f, "x.txt", "5 graphs.", "5 graphs, each with an example."), "the X post promises examples"),
     ({7}, "green", "a styled word in the X post", lambda f: swap(f, "x.txt", "10 patterns", "10 " + format_post.bold("patterns")), "styled letters in the X post"),
     ({7}, "green", "two hashtags in the X post", lambda f: swap(f, "x.txt", "today?", "today?\n\n#AIAgents #LLM"), "2 hashtags"),
     ({7}, "green", "a thread marker in the X post", lambda f: swap(f, "x.txt", "today?", "today? 1/"), "thread marker"),
     ({8}, "green", "a semicolon in the LinkedIn post", lambda f: source(f, "use a tool, read", "use a tool" + SEMICOLON + " read"), "semicolon"),
-    ({8}, "green", "a banned word in the X post", lambda f: swap(f, "x.txt", "in one picture", "in one very clear picture"), "weasel-word"),
+    ({8}, "green", "a banned word in the X post", lambda f: swap(f, "x.txt", "10 patterns for", "10 very clear patterns for"), "weasel-word"),
     ({8}, "green", "an em-dash in the X post", lambda f: swap(f, "x.txt", "5 loops, 5 graphs", "5 loops " + EM_DASH + " 5 graphs"), "em-dash"),
     ({8}, "green", "a sentence of 22 words", lambda f: source(f, "Each call feeds the next in a fixed order.", LONG), "sentence-length"),
     ({8}, "green", "linkedin.txt not written from the source", stale_text, "format_post.py"),
@@ -173,10 +215,17 @@ CASES = [
     ({9}, "green", "the X post opens with an unsourced line", lambda f: swap(f, "x.txt", "What stops an agent that runs in a loop?", "What stops an agent in a loop?"), "X post opens with"),
     ({10}, "green", "an example with no sources row", lambda f: drop_row(f, "Routing"), "'Routing' has no sources row"),
     ({10}, "green", "an example row with no link", lambda f: row(f, "Routing", url=""), "no url"),
+    ({10}, "green", "an example row whose url holds two links", lambda f: row(f, "Routing", url="https://www.anthropic.com/engineering/building-effective-agents https://arxiv.org/abs/2210.03629"), "not exactly one http or https link"),
+    ({10}, "green", "an example reworded after the read keeps a verdict of correct", reword_example, "'Prompt Chaining' changed after it was read and needs a new read"),
+    ({10}, "green", "a card text reworded after the read of its description row", reword_text, "the description of 'Handoff Swarm' changed after it was read and needs a new read"),
+    ({10}, "plain", "examples off, a card text reworded after the read of its description row", reword_text, "the description of 'Handoff Swarm' changed after it was read"),
+    ({10}, "green", "a description row for a card that is gone", lambda f: add_row(f, id="Router (description)", claim="c", url="https://example.com/", quote="q", verdict="correct"), "names no card"),
     ({11}, "green", "a verdict of cannot tell on a spare row", lambda f: add_row(f, id="spare", claim="c", url="https://example.com/", quote="q", verdict="cannot tell"), "'spare': the reader's verdict is 'cannot tell'"),
     ({11}, "green", "a verdict that is no verdict", lambda f: add_row(f, id="spare", claim="c", url="https://example.com/", quote="q", verdict="pending"), "'spare'"),
     ({10, 11}, "green", "a verdict of wrong on an example", lambda f: row(f, "Tree Search", verdict="wrong"), "'Tree Search': the reader's verdict is 'wrong'"),
     ({9, 11}, "green", "a verdict of cannot tell on the opening", lambda f: row(f, "opening", verdict="cannot tell"), "'opening': the reader's verdict is 'cannot tell'"),
+    ({12}, "green", "the X post says in one picture and the folder holds no infographic.png", lambda f: swap(f, "x.txt", "agents and workflows:", "agents and workflows in one picture:"), "x.txt points at a picture"),
+    ({12}, "green", "the LinkedIn post names a picture and the folder holds no infographic.png", lambda f: source(f, "\nLOOPS →", "\nSee the picture below.\n\nLOOPS →"), "linkedin.txt points at a picture"),
 ]
 
 
@@ -209,7 +258,7 @@ def run_cases(tmp):
         print(f"{'ok  ' if ok else 'BAD '}  {head}{'red: ' if want else ''}{label} [{base}]  ->  {tail}")
         if not ok:
             print(f"        expected rules {sorted(want)} and the words {words!r}, the text at fault was: {faults}")
-    missing = sorted(set(range(1, 12)) - covered)
+    missing = sorted(set(range(1, len(check_post.RULES) + 1)) - covered)
     if missing:
         bad += 1
         print(f"BAD   no red sample fails rule(s) {missing}")
@@ -232,7 +281,7 @@ def run_cli(tmp):
     run = cli(HERE / "check_post.py", green)
     report = json.loads(read(green, "post-report.json")) if (green / "post-report.json").is_file() else {}
     passes = [e["result"] for e in report.get("rules", [])]
-    case("check_post.py on the green fixture", run.returncode == 0 and passes == ["pass"] * 11 and report.get("findings") == 0,
+    case("check_post.py on the green fixture", run.returncode == 0 and passes == ["pass"] * len(check_post.RULES) and report.get("findings") == 0,
          f"exit {run.returncode}, post-report.json holds {len(passes)} rules, {report.get('findings')} findings")
 
     red = fresh(tmp, "green", "cli-red")

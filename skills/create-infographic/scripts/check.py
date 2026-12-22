@@ -5,39 +5,70 @@ Usage:
     python3 check.py FOLDER
 
 Reads content.json, sources.json, infographic.png, geometry.json and masks.png, writes
-check-report.json and prints one line per finding. Exit codes: 0 no finding, 1 any finding.
+check-report.json and prints one line per finding.
 
-Rules 1 to 7 and 15 are measured twice, by two methods that share no code:
+Exit codes:
+    0  no finding
+    1  the picture failed its check
+    2  content.json or sources.json cannot be read or has the wrong shape (the line names the place)
+    3  the program stopped itself: the time limit, or an error inside the program
+
+Rules 1 to 7, 15 and 16 are measured twice, by two methods that share no measuring code:
 
   geometry  arithmetic on the rectangles and arrow paths the drawing program listed in geometry.json
   pixels    the per-element masks in masks.png, grown by the clearance and tested against each other,
-            the canvas edge and the footer band
+            the canvas edge and the footer band. The picture itself is rebuilt from those masks and
+            compared with infographic.png, so paint that is in no mask fails too
 
-Either method alone fails the folder. A geometry file that was edited to look clean is caught by
-the pixel method, and rule 14 ties the masks to the picture. Pillow is the only dependency.
+Either method alone fails the folder. The two methods share the report, the clearance table, the place
+label and the clock, and nothing else. Pillow is the only dependency.
 """
 import argparse
 import datetime
 import hashlib
 import json
 import os
+import re
+import struct
+import subprocess
 import sys
+import tempfile
+import time
+import traceback
+import unicodedata
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat
+import PIL
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat, features
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
+# The repository is found through the real path of this file, so a linked skill home still finds it.
+REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", ".."))
+STYLE_CHECK = os.path.join(REPO, "scripts", "style-check.py")
+POST_RULES = os.path.join(REPO, "skills", "write-social-post", "post-rules.json")
 
+PILLOW_MIN = (8, 2)        # rounded_rectangle arrived in 8.2. The selftest was run on this version
 W, H = 1080, 1350
 FOOTER_BAND = 60
 BAND_TOP = H - FOOTER_BAND
 MAX_ATTEMPTS = 5
+CHECK_SECONDS = 30         # check.py ends within this time on any valid content file
 PALETTES = ("paper", "midnight", "signal", "ember")
 FONT_PAIRS = ("poppins", "inter", "plus-jakarta-sans")
 CARD_TYPES = ("flow", "text", "steps", "stat", "compare")
-REQUIRED = ("content.json", "infographic.png", "geometry.json", "masks.png", "sources.json")
 
-# Minimum clearances in pixels of the 1080 x 1350 picture. There is no other tolerance.
+# What one content file may hold. More than this cannot be drawn readably on 1080 x 1350.
+LIMITS = {
+    "sections": 2,     # columns on a page
+    "cards": 8,        # cards in one section
+    "boxes": 12,       # boxes in one flow diagram
+    "arrows": 14,      # arrows in one flow diagram
+    "steps": 8,        # steps in one steps card
+    "items": 6,        # items in one panel of a compare card
+    "chars": 400,      # characters in one text field
+}
+
+# Minimum clearances in pixels of the 1080 x 1350 picture.
 # The pixel method tests one pixel less, because a mask edge is rounded to whole pixels.
 CLEAR = {
     "arrow_arrow": 4,   # between two arrows, heads included
@@ -48,6 +79,22 @@ CLEAR = {
     "text_inset": 1,    # between text and the inner edge of the border of its box or card
     "text_text": 1,     # between two text blocks, and between text and a box it does not belong to
     "pixel_slack": 1,
+}
+MIN_STEP = 10           # the shortest allowed run between two bends of a connector, in pixels
+EMPTY_REACH = 60        # a place further than this from any text, box or arrow is empty
+EMPTY_LIMIT = 0.50      # the largest allowed empty share of the page above the footer band
+
+# Every tolerance of the checker. SKILL.md lists the same values and the selftest compares the two.
+TOLERANCES = {
+    "arrow_end_on_edge_px": 0.7,        # rule 1, geometry: how far an arrow end may sit from the edge of its box
+    "arrow_reaches_box_px": 2,          # rule 1, pixels: how far an arrow mask may end from the mask of its box
+    "step_pixel_slack_px": 1,           # rule 16, pixels: tested one pixel under the minimum step
+    "geometry_vs_mask_px": 2,           # rule 14: extent in geometry.json against the extent of the mask
+    "picture_vs_masks_levels": 16,      # rule 14: colour difference per channel between the picture and its masks
+    "ink_colour_levels": 24,            # rule 8: the colour of text or an arrow in the picture against geometry.json
+    "ground_colour_levels": 6,          # rule 8: the colour behind text in the picture against geometry.json
+    "footer_shape_match": 0.90,         # rule 7: share of footer ink that must match the settings text
+    "gif_last_frame_levels": 8,         # rule 14: mean colour difference between the last GIF frame and the picture
 }
 
 RULES = {
@@ -62,17 +109,35 @@ RULES = {
     9: "the palette, the font pair or a font file is not a shipped one",
     10: "the image is not 1080 x 1350",
     11: "a card type is unknown, or the example strips do not match the examples switch",
-    12: "an example has no row in sources.json, or its verdict is not correct",
-    13: "a file of the output folder is missing or unreadable",
+    12: "an example has no row in sources.json, its verdict is not correct, or its url is not one link",
+    13: "a file of the output folder is missing, unreadable or does not hold the expected object",
     14: "the picture, the masks, the geometry and the content file do not describe the same drawing",
     15: "a text block overlaps another text block or a box it does not belong to",
+    16: "a connector has a step shorter than the minimum",
+    17: "too much of the page is empty",
+    18: "text on the image breaks a house rule",
+    19: "the content file is over a limit or holds a character that cannot be drawn",
 }
+
+DEADLINE = None            # a time.monotonic() value. draw.py and main() set it
+RAQM = features.check("raqm")   # the text layout library that joins the letters of scripts such as Devanagari
+
+
+class TimeUp(Exception):
+    """The time limit passed. The run stops and no picture is delivered."""
+
+
+def tick():
+    if DEADLINE is not None and time.monotonic() > DEADLINE:
+        raise TimeUp("the time limit passed")
 
 
 class Report:
     def __init__(self):
         self.findings = []
         self.tests = {}
+        self.inputs = []       # content.json and sources.json errors: exit code 2
+        self.empty_share = None
         self._seen = set()
 
     def add(self, rule, method, where, detail, at=None):
@@ -104,19 +169,333 @@ def _where(card, names):
     return f'card {card[1:]} "{names.get(card, "")}"' if card else "page"
 
 
+def _kind(v):
+    if isinstance(v, bool):
+        return "true or false"
+    return {dict: "an object", list: "a list", str: "a string", type(None): "null"}.get(type(v), "a number")
+
+
+def _palette_name(content, settings):
+    return str(content.get("palette") or settings["default_palette"]).strip().lower()
+
+
+def _font_name(content, settings):
+    return str(content.get("font") or settings["default_font"]).strip().lower().replace(" ", "-")
+
+
+def load_font(spec, size):
+    """One shipped font at a size in pixels. A variable font is set by its weight axis. Every
+    Pillow from 8.2 on draws that the same way. Setting it by the name of the weight draws the
+    wrong weight with FreeType older than 2.13."""
+    f = ImageFont.truetype(os.path.join(SKILL, "fonts", spec["file"]), size)
+    if spec.get("weight"):
+        f.set_variation_by_axes([spec["weight"] if a["name"] in (b"Weight", "Weight") else a["default"] for a in f.get_variation_axes()])
+    return f
+
+
 # ---------------------------------------------------------------------------------------------
-# Content rules (9, 11, 12): the content file, the sources file and the shipped palettes and fonts
+# The content file and the sources file: shape, limits and characters. draw.py calls these first.
+# ---------------------------------------------------------------------------------------------
+
+_CMAPS = {}
+
+
+def font_covers(path):
+    """The set of code points a font file can draw, read from its own character map (cmap table)."""
+    if path in _CMAPS:
+        return _CMAPS[path]
+    with open(path, "rb") as f:
+        d = f.read()
+    covered = set()
+    for i in range(struct.unpack(">H", d[4:6])[0]):
+        tag, _, off, _ = struct.unpack(">4sIII", d[12 + 16 * i:28 + 16 * i])
+        if tag != b"cmap":
+            continue
+        for j in range(struct.unpack(">H", d[off + 2:off + 4])[0]):
+            platform, encoding, sub = struct.unpack(">HHI", d[off + 4 + 8 * j:off + 12 + 8 * j])
+            if not (platform == 0 or (platform == 3 and encoding in (1, 10))):
+                continue
+            t = off + sub
+            fmt = struct.unpack(">H", d[t:t + 2])[0]
+            if fmt == 4:
+                n = struct.unpack(">H", d[t + 6:t + 8])[0] // 2
+                ends = struct.unpack(f">{n}H", d[t + 14:t + 14 + 2 * n])
+                p0 = t + 16 + 2 * n
+                starts = struct.unpack(f">{n}H", d[p0:p0 + 2 * n])
+                deltas = struct.unpack(f">{n}H", d[p0 + 2 * n:p0 + 4 * n])
+                at = p0 + 4 * n
+                offsets = struct.unpack(f">{n}H", d[at:at + 2 * n])
+                for s in range(n):
+                    for c in range(starts[s], ends[s] + 1):
+                        if c == 0xFFFF:
+                            continue
+                        if offsets[s] == 0:
+                            glyph = (c + deltas[s]) & 0xFFFF
+                        else:
+                            g = at + 2 * s + offsets[s] + 2 * (c - starts[s])
+                            glyph = struct.unpack(">H", d[g:g + 2])[0]
+                            if glyph:
+                                glyph = (glyph + deltas[s]) & 0xFFFF
+                        if glyph:
+                            covered.add(c)
+            elif fmt == 12:
+                for g in range(struct.unpack(">I", d[t + 12:t + 16])[0]):
+                    a, b, glyph = struct.unpack(">III", d[t + 16 + 12 * g:t + 28 + 12 * g])
+                    covered.update(c for c in range(a, b + 1) if glyph + c - a)
+    _CMAPS[path] = covered
+    return covered
+
+
+_CONTROL = {0x09: "a tab", 0x0A: "a newline", 0x0D: "a carriage return"}
+
+
+def validate_content(content, settings):
+    """Why a content file cannot be drawn. A list of (kind, place, message), empty when it can.
+
+    kind is `shape` (not the expected object or type), `choice` (a palette, font pair or card type
+    that does not exist) or `content` (over a limit, a control character, a character the font
+    cannot draw). No field is read before its type is known, so no input raises an error here.
+    """
+    errs, texts = [], []
+
+    def bad(kind, place, msg):
+        errs.append((kind, place, msg))
+
+    def text(place, role, v, empty_ok=False):
+        if isinstance(v, str) and (empty_ok or v.strip()):
+            texts.append((place, role, v))
+            return True
+        bad("shape", place, f"must be a {'' if empty_ok else 'non-empty '}string, it is {'empty' if isinstance(v, str) else _kind(v)}")
+        return False
+
+    if not isinstance(content, dict):
+        return [("shape", "the file", f"must hold an object, it holds {_kind(content)}")]
+    palettes = _load(os.path.join(SKILL, "palettes.json"))
+    pairs = _load(os.path.join(SKILL, "fonts", "fonts.json"))["pairs"]
+    title = content.get("title")
+    if isinstance(title, list) and 1 <= len(title) <= 2 and all(isinstance(s, str) and s.strip() for s in title):
+        texts += [(f"title line {i}", "heading", s) for i, s in enumerate(title, 1)]
+    else:
+        bad("shape", "title", "must be a list of one or two non-empty strings")
+    text("subtitle", "body", content.get("subtitle"), empty_ok=True)
+    text("takeaway", None, content.get("takeaway"), empty_ok=True)
+    if not isinstance(content.get("examples"), bool):
+        bad("shape", "examples", f"must be true or false, it is {_kind(content.get('examples'))}")
+    pair = pair_name = None
+    for key, known, namer in (("palette", palettes, _palette_name), ("font", pairs, _font_name)):
+        v = content.get(key)
+        if v is not None and not isinstance(v, str):
+            bad("shape", key, f"must be a string, it is {_kind(v)}")
+            continue
+        name = namer(content, settings)
+        if name not in known:
+            bad("choice", key, f"{name!r} is not one of {', '.join(sorted(known))}")
+        elif key == "font":
+            pair, pair_name = pairs[name], name
+
+    secs = content.get("sections")
+    if not (isinstance(secs, list) and 1 <= len(secs) <= LIMITS["sections"]):
+        bad("shape", "sections", "must be a list of one or two sections")
+        secs = []
+    for si, sec in enumerate(secs, 1):
+        sp = f"section {si}"
+        if not isinstance(sec, dict):
+            bad("shape", sp, f"must be an object, it is {_kind(sec)}")
+            continue
+        for key in ("label", "tag"):
+            if sec.get(key) is not None:
+                text(f"{sp} {key}", "heading", sec[key], empty_ok=True)
+        cards = sec.get("cards")
+        if not (isinstance(cards, list) and cards):
+            bad("shape", f"{sp} cards", "must be a non-empty list of cards")
+            continue
+        if len(cards) > LIMITS["cards"]:
+            bad("content", f"{sp} cards", f"holds {len(cards)} cards, the limit is {LIMITS['cards']} in one section")
+        for ci, card in enumerate(cards, 1):
+            cp = f"{sp} card {ci}"
+            if not isinstance(card, dict):
+                bad("shape", cp, f"must be an object, it is {_kind(card)}")
+                continue
+            typ = card.get("type")
+            if not isinstance(typ, str):
+                bad("shape", f"{cp} type", f"must be a string, it is {_kind(typ)}")
+                continue
+            if typ not in CARD_TYPES:
+                bad("choice", f"{cp} type", f"{typ!r} is not one of {', '.join(CARD_TYPES)}")
+                continue
+            text(f"{cp} title", "heading", card.get("title"))
+            text(f"{cp} text", "body", card.get("text"))
+            if card.get("example") is not None:
+                text(f"{cp} example", "body", card["example"], empty_ok=True)
+            if typ == "flow":
+                nodes, edges = card.get("nodes"), card.get("edges")
+                if not (isinstance(nodes, list) and nodes):
+                    bad("shape", f"{cp} nodes", "must be a non-empty list of boxes")
+                    continue
+                if not isinstance(edges, list):
+                    bad("shape", f"{cp} edges", "must be a list of arrows")
+                    continue
+                ids = []
+                for ni, n in enumerate(nodes, 1):
+                    if not (isinstance(n, dict) and isinstance(n.get("id"), str) and n["id"]):
+                        bad("shape", f"{cp} box {ni}", "must be an object with an id and a label, both non-empty strings")
+                        continue
+                    if n["id"] in ids:
+                        bad("shape", f"{cp} box {ni}", f"repeats the id {n['id']!r}")
+                    ids.append(n["id"])
+                    text(f"{cp} box {ni} label", "heading", n.get("label"))
+                seen = set()
+                for ei, e in enumerate(edges, 1):
+                    if not (isinstance(e, dict) and isinstance(e.get("from"), str) and isinstance(e.get("to"), str)):
+                        bad("shape", f"{cp} arrow {ei}", "must be an object with from and to, both box ids")
+                        continue
+                    ends = (e["from"], e["to"])
+                    if ends[0] not in ids or ends[1] not in ids or ends[0] == ends[1] or ends in seen:
+                        bad("shape", f"{cp} arrow {ei}", f"{ends[0]!r} to {ends[1]!r} must join two different boxes of this card once")
+                    seen.add(ends)
+                if len(nodes) > LIMITS["boxes"]:
+                    bad("content", f"{cp} nodes", f"holds {len(nodes)} boxes, the limit is {LIMITS['boxes']} in one flow diagram")
+                if len(edges) > LIMITS["arrows"]:
+                    bad("content", f"{cp} edges", f"holds {len(edges)} arrows, the limit is {LIMITS['arrows']} in one flow diagram")
+            elif typ == "steps":
+                steps = card.get("steps")
+                if not (isinstance(steps, list) and steps):
+                    bad("shape", f"{cp} steps", "must be a non-empty list of strings")
+                    continue
+                for i, s in enumerate(steps, 1):
+                    text(f"{cp} step {i}", "body", s)
+                if len(steps) > LIMITS["steps"]:
+                    bad("content", f"{cp} steps", f"holds {len(steps)} steps, the limit is {LIMITS['steps']}")
+            elif typ == "stat":
+                text(f"{cp} value", "heading", card.get("value"))
+                text(f"{cp} label", "body", card.get("label"), empty_ok=True)
+            elif typ == "compare":
+                for side in ("left", "right"):
+                    col = card.get(side)
+                    if not (isinstance(col, dict) and isinstance(col.get("items"), list) and col["items"]):
+                        bad("shape", f"{cp} {side}", "must be an object with a label and a non-empty list of items")
+                        continue
+                    text(f"{cp} {side} label", "heading", col.get("label"), empty_ok=True)
+                    for i, s in enumerate(col["items"], 1):
+                        text(f"{cp} {side} item {i}", "body", s)
+                    if len(col["items"]) > LIMITS["items"]:
+                        bad("content", f"{cp} {side}", f"holds {len(col['items'])} items, the limit is {LIMITS['items']}")
+
+    for place, role, s in texts:
+        if len(s) > LIMITS["chars"]:
+            bad("content", place, f"is {len(s)} characters long, the limit is {LIMITS['chars']}")
+        control = [c for c in s if unicodedata.category(c) == "Cc"]
+        if control:
+            c = control[0]
+            bad("content", place, f"holds {_CONTROL.get(ord(c), 'a control character')} (U+{ord(c):04X}), remove it")
+            continue
+        path = os.path.join(SKILL, "fonts", pair[role]["file"]) if pair and role else None
+        if path and os.path.exists(path):
+            covered = font_covers(path)
+            missing = []
+            for c in s:
+                if not c.isspace() and ord(c) not in covered and c not in missing:
+                    missing.append(c)
+            if missing:
+                shown = ", ".join(f"{c!r} (U+{ord(c):04X})" for c in missing[:4])
+                more = f" and {len(missing) - 4} more" if len(missing) > 4 else ""
+                bad("content", place, f"holds {shown}{more}, which the {pair_name} {role} font cannot draw")
+            elif not RAQM and any(unicodedata.category(c) in ("Mn", "Mc") for c in s):
+                bad("content", place, "holds letters that must be joined, and this Pillow was built without the raqm layout library that joins them")
+    return errs
+
+
+def validate_sources(sources):
+    """Why a sources file does not have the shared shape. A list of (kind, place, message)."""
+    if not isinstance(sources, dict) or not isinstance(sources.get("rows"), list):
+        return [("shape", "the file", "must hold an object with a list named rows")]
+    errs = []
+    for i, row in enumerate(sources["rows"], 1):
+        if not isinstance(row, dict):
+            errs.append(("shape", f"row {i}", f"must be an object, it is {_kind(row)}"))
+            continue
+        for key in ("id", "claim", "url", "quote", "verdict"):
+            if not isinstance(row.get(key), str):
+                errs.append(("shape", f"row {i} {key}", f"must be a string, it is {'missing' if key not in row else _kind(row[key])}"))
+    return errs
+
+
+_HEX = re.compile(r"[0-9A-Fa-f]{6}\Z")
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _nums(v, n):
+    return isinstance(v, list) and len(v) == n and all(_num(x) for x in v)
+
+
+def _hex(v):
+    return isinstance(v, str) and bool(_HEX.match(v))
+
+
+def geometry_errors(G):
+    """Why a geometry file is not one. A list of messages, empty when it is."""
+    if not isinstance(G, dict):
+        return [f"the file must hold an object, it holds {_kind(G)}"]
+    errs = []
+    colors = G.get("colors")
+    if not (isinstance(colors, dict) and all(_hex(colors.get(k)) for k in ("bg", "card", "ink", "muted", "accent"))
+            and isinstance(colors.get("tints"), list) and all(_hex(t) for t in colors["tints"])):
+        errs.append("colors must hold the colours of the palette")
+    if not (isinstance(G.get("palette"), str) and isinstance(G.get("font"), str) and isinstance(G.get("footer"), str)):
+        errs.append("palette, font and footer must be strings")
+    fonts = G.get("fonts")
+    if not (isinstance(fonts, list) and all(isinstance(f, dict) and isinstance(f.get("file"), str) and isinstance(f.get("sha256"), str) for f in fonts)):
+        errs.append("fonts must be a list of font files with their hashes")
+    if not isinstance(G.get("attempt"), int) or isinstance(G.get("attempt"), bool):
+        errs.append("attempt must be a whole number")
+    if not isinstance(G.get("earlier_attempts", []), list):
+        errs.append("earlier_attempts must be a list")
+    els = G.get("elements")
+    if not isinstance(els, list):
+        return errs + ["elements must be a list"]
+    seen = set()
+    for i, e in enumerate(els, 1):
+        ok = (isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"] not in seen and isinstance(e.get("kind"), str)
+              and e.get("cls") in ("card", "shadow", "box", "text", "arrow") and (e.get("card") is None or isinstance(e["card"], str)))
+        if ok and e["cls"] == "arrow":
+            ok = (isinstance(e.get("src"), str) and isinstance(e.get("dst"), str) and isinstance(e.get("points"), list)
+                  and len(e["points"]) >= 2 and all(_nums(p, 2) for p in e["points"]) and _num(e.get("width"))
+                  and _nums(e.get("head"), 2) and _hex(e.get("fill")) and _hex(e.get("bg")))
+        elif ok:
+            ok = _nums(e.get("rect"), 4) and _hex(e.get("fill"))
+            if ok and e["cls"] == "text":
+                ok = (isinstance(e.get("container"), str) and isinstance(e.get("text"), str) and _num(e.get("size"))
+                      and isinstance(e.get("bold"), bool) and _hex(e.get("bg")))
+            elif ok:
+                ok = (e.get("border") is None or _hex(e["border"])) and _num(e.get("border_w", 0))
+        if not ok:
+            errs.append(f"element {i} is not a card, shadow, box, text or arrow with its own id and its fields")
+            if len(errs) >= 5:
+                break
+        else:
+            seen.add(e["id"])
+    return errs
+
+
+# ---------------------------------------------------------------------------------------------
+# Content rules (9, 11, 12, 18): the content file, the sources file, the shipped palettes and fonts
 # ---------------------------------------------------------------------------------------------
 
 def _norm(s):
     return " ".join(str(s).split()).rstrip(".").casefold()
 
 
+_ONE_LINK = re.compile(r"https?://\S+\Z")
+
+
 def content_rules(rep, content, sources, geometry, settings):
     palettes = _load(os.path.join(SKILL, "palettes.json"))
     fonts = _load(os.path.join(SKILL, "fonts", "fonts.json"))
-    pal = str(content.get("palette") or settings["default_palette"]).strip().lower()
-    pair = str(content.get("font") or settings["default_font"]).strip().lower().replace(" ", "-")
+    pal = _palette_name(content, settings)
+    pair = _font_name(content, settings)
     rep.test(9, "content", 2)
     if pal not in PALETTES or pal not in palettes:
         rep.add(9, "content", "content.json", f"palette {pal!r} is not one of {', '.join(PALETTES)}")
@@ -144,7 +523,7 @@ def content_rules(rep, content, sources, geometry, settings):
 
     examples = content.get("examples")
     rows = {}
-    for row in (sources or {}).get("rows", []) if isinstance(sources, dict) else []:
+    for row in (sources or {}).get("rows", []):
         rows.setdefault(row.get("id"), []).append(row)
     n = 0
     for sec in content.get("sections", []):
@@ -167,10 +546,67 @@ def content_rules(rep, content, sources, geometry, settings):
                 for r in mine:
                     if r.get("verdict") != "correct":
                         rep.add(12, "content", where, f"the verdict of the example's row is {r.get('verdict')!r}, it must be 'correct'")
-                    if not str(r.get("url") or "").strip() or not str(r.get("quote") or "").strip():
-                        rep.add(12, "content", where, "the example's row has no url or no quote")
-    if not isinstance(examples, bool):
-        rep.add(11, "content", "content.json", "examples must be true or false")
+                    if not _ONE_LINK.match(r.get("url", "").strip()):
+                        rep.add(12, "content", where, f"the url of the example's row must be exactly one http or https link, it is {r.get('url', '')[:120]!r}")
+                    if not r.get("quote", "").strip():
+                        rep.add(12, "content", where, "the example's row has no quote")
+
+
+def image_strings(content):
+    """Every string of the content file that the house rules apply to, with its place."""
+    out = [(f"title line {i}", s) for i, s in enumerate(content.get("title", []), 1)]
+    out += [("subtitle", content.get("subtitle", "")), ("takeaway", content.get("takeaway", ""))]
+    for si, sec in enumerate(content.get("sections", []), 1):
+        out += [(f"section {si} {key}", sec.get(key) or "") for key in ("label", "tag")]
+        for ci, card in enumerate(sec.get("cards", []), 1):
+            cp = f"section {si} card {ci}"
+            out += [(f"{cp} {key}", card.get(key) or "") for key in ("title", "text", "example")]
+            typ = card.get("type")
+            if typ == "flow":
+                out += [(f"{cp} box {i} label", n.get("label", "")) for i, n in enumerate(card.get("nodes", []), 1)]
+            elif typ == "steps":
+                out += [(f"{cp} step {i}", s) for i, s in enumerate(card.get("steps", []), 1)]
+            elif typ == "stat":
+                out.append((f"{cp} label", card.get("label", "")))
+            elif typ == "compare":
+                for side in ("left", "right"):
+                    col = card.get(side) or {}
+                    out.append((f"{cp} {side} label", col.get("label", "")))
+                    out += [(f"{cp} {side} item {i}", s) for i, s in enumerate(col.get("items", []), 1)]
+    return [(place, " ".join(str(s).split())) for place, s in out if str(s).strip()]
+
+
+_STYLE = {}
+
+
+def style_rule(rep, content):
+    """Rule 18: the repository's style-check.py with the post rules, over every string on the image."""
+    strings = image_strings(content)
+    rep.test(18, "style", len(strings))
+    for path in (STYLE_CHECK, POST_RULES):
+        if not os.path.exists(path):
+            rep.add(18, "style", "house rules", f"the house rules could not be checked: {path} was not found")
+            return
+    key = tuple(s for _, s in strings)
+    if key not in _STYLE:
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = os.path.join(tmp, "image-text.md")
+            with open(draft, "w", encoding="utf-8") as f:
+                f.write("".join(f"- {s}\n" for s in key))
+            try:
+                run = subprocess.run([sys.executable, STYLE_CHECK, draft, "--rules", POST_RULES, "--json"],
+                                     capture_output=True, text=True, timeout=CHECK_SECONDS)
+                _STYLE[key] = json.loads(run.stdout)
+            except (OSError, ValueError, subprocess.SubprocessError) as err:
+                _STYLE[key] = f"style-check.py gave no result: {type(err).__name__}: {str(err)[:200]}"
+    found = _STYLE[key]
+    if not isinstance(found, list):
+        rep.add(18, "style", "house rules", str(found))
+        return
+    for f in found:
+        line = f.get("line") if isinstance(f, dict) else None
+        place = strings[line - 1][0] if isinstance(line, int) and 1 <= line <= len(strings) else "content.json"
+        rep.add(18, "style", "content.json", f"{place}: {f.get('rule')}: {f.get('quote')}")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -243,6 +679,7 @@ def geometry_method(rep, G, settings, names):
     arrows = [e for e in els if e["cls"] == "arrow"]
     ar = {a["id"]: _arrow_rects(a) for a in arrows}
     canvas, band = [0, 0, W, H], [0, BAND_TOP, W, H]
+    edge = TOLERANCES["arrow_end_on_edge_px"]
 
     def near(ra, rb):
         best = None
@@ -258,6 +695,7 @@ def geometry_method(rep, G, settings, names):
 
     # rule 1
     for i, a in enumerate(arrows):
+        tick()
         for b in arrows[i + 1:]:
             if a["card"] != b["card"]:
                 continue
@@ -268,9 +706,9 @@ def geometry_method(rep, G, settings, names):
         for end, pt, bid in (("start", a["points"][0], a["src"]), ("end", a["points"][-1], a["dst"])):
             rep.test(1, M)
             box = by_id.get(bid)
-            r = box["rect"] if box else None
-            on = r is not None and _in([pt[0], pt[1], pt[0], pt[1]], _grow(r, 0.7)) and not (
-                r[0] + 0.7 < pt[0] < r[2] - 0.7 and r[1] + 0.7 < pt[1] < r[3] - 0.7)
+            r = box.get("rect") if box else None
+            on = r is not None and _in([pt[0], pt[1], pt[0], pt[1]], _grow(r, edge)) and not (
+                r[0] + edge < pt[0] < r[2] - edge and r[1] + edge < pt[1] < r[3] - edge)
             if not on:
                 rep.add(1, M, _where(a["card"], names), f"the {end} of arrow {a['id']} is not on the edge of its box {bid}", [pt[0], pt[1], pt[0], pt[1]])
     ends = [(a, pt) for a in arrows for pt in (a["points"][0], a["points"][-1])]
@@ -281,6 +719,7 @@ def geometry_method(rep, G, settings, names):
 
     # rule 2
     for a in arrows:
+        tick()
         card = by_id.get(a["card"])
         rep.test(2, M)
         if card is None or not all(_in(r, _grow(card["rect"], -card["border_w"])) for r in ar[a["id"]]):
@@ -300,6 +739,7 @@ def geometry_method(rep, G, settings, names):
 
     # rule 3
     for a in arrows:
+        tick()
         for t in texts:
             if t["card"] != a["card"]:
                 continue
@@ -316,7 +756,7 @@ def geometry_method(rep, G, settings, names):
             room = [0, 0, W, BAND_TOP]
         elif c == "footer":
             room = band
-        elif c in by_id:
+        elif c in by_id and by_id[c]["cls"] in ("card", "box"):
             room = _grow(by_id[c]["rect"], -(max(by_id[c]["border_w"], 2) + CLEAR["text_inset"]))
         else:
             rep.add(4, M, _where(t["card"], names), f"text {t['id']} {t['text']!r} names a box {c!r} that is not in the drawing", t["rect"])
@@ -326,6 +766,7 @@ def geometry_method(rep, G, settings, names):
 
     # rule 5
     for i, a in enumerate(boxes):
+        tick()
         for b in boxes[i + 1:]:
             if a["card"] != b["card"]:
                 continue
@@ -381,6 +822,7 @@ def geometry_method(rep, G, settings, names):
 
     # rule 15
     for i, a in enumerate(texts):
+        tick()
         for b in texts[i + 1:]:
             if a["card"] != b["card"]:
                 continue
@@ -396,40 +838,75 @@ def geometry_method(rep, G, settings, names):
             if s < CLEAR["text_text"]:
                 rep.add(15, M, _where(a["card"], names), f"text {a['id']} {a['text']!r} and box {b['id']} {gap(s)}", _union(a["rect"], b["rect"]))
 
+    # rule 16
+    for a in arrows:
+        pts = a["points"]
+        for i in range(1, len(pts) - 2):
+            rep.test(16, M)
+            run = abs(pts[i + 1][0] - pts[i][0]) + abs(pts[i + 1][1] - pts[i][1])
+            if run < MIN_STEP:
+                rep.add(16, M, _where(a["card"], names), f"arrow {a['id']} has a step of {run:.1f} px between two bends, the minimum is {MIN_STEP} px",
+                        [min(pts[i][0], pts[i + 1][0]), min(pts[i][1], pts[i + 1][1]), max(pts[i][0], pts[i + 1][0]), max(pts[i][1], pts[i + 1][1])])
+
 
 # ---------------------------------------------------------------------------------------------
-# Method 2, pixels: the masks in masks.png. geometry.json is not read here.
+# Method 2, pixels: the masks in masks.png and the picture. geometry.json is not read here, and
+# no helper of method 1 is called here.
 # ---------------------------------------------------------------------------------------------
 
 _ANY = [0] + [255] * 255
 _SOLID = [0] * 250 + [255] * 6
+_HALF = [0] * 128 + [255] * 128
+
+
+def _p_rgb(h):
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _p_pad(box, m):
+    return [box[0] - m, box[1] - m, box[2] + m, box[3] + m]
+
+
+def _p_within(box, room):
+    return box[0] >= room[0] and box[1] >= room[1] and box[2] <= room[2] and box[3] <= room[3]
 
 
 class Mask:
+    """One element of masks.png: where it is, its colour layers, and its silhouette."""
+
     def __init__(self, entry, atlas):
-        self.id, self.cls, self.kind, self.card = entry["id"], entry["cls"], entry["kind"], entry["card"]
+        self.id, self.cls, self.kind, self.card = str(entry["id"]), entry["cls"], entry["kind"], entry["card"]
         self.container, self.src, self.dst = entry.get("container"), entry.get("src"), entry.get("dst")
         self.size = entry.get("size")
-        self.x, self.y = entry["at"]
-        self.raw = self.any = self.solid = self.box = None
-        if entry.get("atlas"):
-            ax, ay, w, h = entry["atlas"]
-            crop = atlas.crop((ax, ay, ax + w, ay + h))
-            self.raw = crop
-            self.any = crop.point(_ANY)
-            self.solid = crop.point(_SOLID)
-            bb = self.any.getbbox()
+        self.x, self.y = int(entry["at"][0]), int(entry["at"][1])
+        self.layers = []
+        for layer in entry["layers"]:
+            ax, ay, w, h = (int(v) for v in layer["atlas"])
+            _p_rgb(layer["colour"])
+            self.layers.append((atlas.crop((ax, ay, ax + w, ay + h)), layer["colour"]))
+        self.raw = self.any = self.box = self._solid = None
+        if self.layers:
+            self.raw = self.layers[0][0]
+            bb = self.raw.getbbox()
             if bb:
+                self.any = self.raw.point(_ANY)
                 self.box = [self.x + bb[0], self.y + bb[1], self.x + bb[2], self.y + bb[3]]
-            else:
-                self.any = None
+
+    @property
+    def solid(self):
+        """The fully covered pixels of the silhouette."""
+        if self._solid is None and self.raw is not None:
+            self._solid = self.raw.point(_SOLID)
+        return self._solid
 
 
 def load_masks(path):
+    """Read masks.png. Returns the page colour and the masks in the order they were painted."""
     with Image.open(path) as im:
         index = json.loads(im.text["index"])
         atlas = im.convert("L")
-    return [Mask(e, atlas) for e in index]
+    _p_rgb(index["bg"])
+    return index["bg"], [Mask(e, atlas) for e in index["elements"]]
 
 
 def _place(img, m, region):
@@ -440,11 +917,11 @@ def _meet(a, b, clear):
     """Where mask a, grown by `clear` pixels, has a pixel in common with mask b. None when nowhere."""
     if a.any is None or b.any is None:
         return None
-    g = _grow(a.box, clear)
+    g = _p_pad(a.box, clear)
     r = [max(g[0], b.box[0]), max(g[1], b.box[1]), min(g[2], b.box[2]), min(g[3], b.box[3])]
     if r[0] >= r[2] or r[1] >= r[3]:
         return None
-    A = _place(a.any, a, _grow(r, clear))
+    A = _place(a.any, a, _p_pad(r, clear))
     if clear:
         A = A.filter(ImageFilter.MaxFilter(2 * clear + 1)).crop((clear, clear, clear + r[2] - r[0], clear + r[3] - r[1]))
     hit = ImageChops.multiply(A, _place(b.any, b, r)).getbbox()
@@ -453,7 +930,9 @@ def _meet(a, b, clear):
 
 def _core(c, region, inset):
     """The solid inside of mask c, shrunk by `inset` pixels, over `region`."""
-    C = _place(c.solid, c, _grow(region, inset))
+    C = _place(c.solid, c, _p_pad(region, inset))
+    if inset and C.getextrema() in ((0, 0), (255, 255)):
+        return C.crop((inset, inset, inset + region[2] - region[0], inset + region[3] - region[1]))    # nothing to shrink
     if inset:
         C = C.filter(ImageFilter.MinFilter(2 * inset + 1)).crop((inset, inset, inset + region[2] - region[0], inset + region[3] - region[1]))
     return C
@@ -477,11 +956,94 @@ def _inside(t, c, inset):
     return [t.box[0] + hit[0], t.box[1] + hit[1], t.box[0] + hit[2], t.box[1] + hit[3]] if hit else None
 
 
+_INK = re.compile(rb"\xff+")
+
+
+def _tracks(img):
+    """The straight runs of an arrow mask along its rows: stretches of at least 12 columns in which
+    the ink of every column is the same interval. Each is [first column, last column, top, bottom].
+    A head, a corner or a line that runs the other way never gives 12 such columns."""
+    cols = img.point(_HALF).transpose(Image.TRANSPOSE)      # one row of this image is one column of the mask
+    w, h = cols.size
+    data = cols.tobytes()
+    live, found = [], []
+    for x in range(h):
+        nxt = []
+        for hit in _INK.finditer(data[x * w:(x + 1) * w]):
+            a, b = hit.start(), hit.end()
+            track = next((t for t in live if abs(t[2] - a) <= 1 and abs(t[3] - b) <= 1), None)
+            if track is None:
+                track = [x, x, a, b]
+                found.append(track)
+            else:
+                track[1] = x
+            nxt.append(track)
+        live = nxt
+    return [t for t in found if t[1] - t[0] + 1 >= 12]
+
+
+def _short_step(m):
+    """A step of an arrow mask shorter than the minimum: two parallel runs of the same thickness
+    that meet end to end, or lie side by side, less than the minimum apart."""
+    limit = MIN_STEP - TOLERANCES["step_pixel_slack_px"]
+    for img, turned in ((m.raw, False), (m.raw.transpose(Image.TRANSPOSE), True)):
+        tracks = _tracks(img)
+        for i, a in enumerate(tracks):
+            for b in tracks[i + 1:]:
+                apart = abs(a[2] - b[2])
+                if 2 <= apart < limit and max(a[0], b[0]) - min(a[1], b[1]) <= 10 and abs((a[3] - a[2]) - (b[3] - b[2])) <= 1:
+                    box = [min(a[0], b[0]), min(a[2], b[2]), max(a[1], b[1]) + 1, max(a[3], b[3])]
+                    if turned:
+                        box = [box[1], box[0], box[3], box[2]]
+                    return apart, [m.x + box[0], m.y + box[1], m.x + box[2], m.y + box[3]]
+    return None
+
+
+_EDGE = [0] + [1] * 254 + [0]
+
+
+def _rebuild(masks, bg):
+    """The picture as the masks describe it: every colour layer pasted in the order it was painted."""
+    img = Image.new("RGB", (W, H), _p_rgb(bg))
+    for m in masks:
+        for crop, colour in m.layers:
+            img.paste(_p_rgb(colour), (m.x, m.y), crop)
+    return img
+
+
+def _joints(masks, off):
+    """The pixels where the edges of two elements meet (an arrow end on its box). The order of the
+    two edges inside such a pixel is not in the masks, so those pixels are not compared. Only the
+    masks that touch a differing pixel of `off` are looked at."""
+    edges = Image.new("L", (W, H), 0)
+    for m in masks:
+        if m.box is None:
+            continue
+        room = [max(0, m.box[0]), max(0, m.box[1]), min(W, m.box[2]), min(H, m.box[3])]
+        if room[0] < room[2] and room[1] < room[3] and off.crop(tuple(room)).getbbox():
+            edges.paste(ImageChops.add(edges.crop(tuple(room)), _place(m.raw, m, room).point(_EDGE)), tuple(room[:2]))
+    edges = edges.point([0, 0] + [255] * 254)
+    area = edges.getbbox()
+    if area:      # grown by one pixel, only where there is anything to grow
+        area = (max(0, area[0] - 2), max(0, area[1] - 2), min(W, area[2] + 2), min(H, area[3] + 2))
+        edges.paste(edges.crop(area).filter(ImageFilter.MaxFilter(3)), area[:2])
+    return edges
+
+
+def _empty_share(masks):
+    """The share of the page above the footer band that is far from any text, box or arrow."""
+    cover = Image.new("L", (W, BAND_TOP), 0)
+    for m in masks:
+        if m.any is not None and m.cls in ("text", "box", "arrow"):
+            cover.paste(255, (m.x, m.y), m.any)
+    cell = 10
+    near = cover.reduce(cell).point(_ANY).filter(ImageFilter.MaxFilter(2 * (EMPTY_REACH // cell) + 1))
+    return near.histogram()[0] / (near.size[0] * near.size[1])
+
+
 def _footer_shape(text, size, spec):
     """The footer text of settings.json rendered here, at each of nine sub-pixel positions."""
-    f = ImageFont.truetype(os.path.join(SKILL, "fonts", spec["file"]), int(round(size * 3)))
-    if spec.get("variation"):
-        f.set_variation_by_name(spec["variation"])
+    f = load_font(spec, int(round(size * 3)))
     l, t, r, b = f.getbbox(text, anchor="ls")
     w, h = (r - l) // 3 + 4, (b - t) // 3 + 4
     for ox in range(3):
@@ -501,14 +1063,14 @@ def _same_shape(a, b):
     w, h = max(a.size[0], b.size[0]), max(a.size[1], b.size[1])
     A = Image.new("L", (w, h), 0)
     B = Image.new("L", (w, h), 0)
-    A.paste(a.point(lambda v: 255 if v >= 128 else 0), (0, 0))
-    B.paste(b.point(lambda v: 255 if v >= 128 else 0), (0, 0))
+    A.paste(a.point(_HALF), (0, 0))
+    B.paste(b.point(_HALF), (0, 0))
     both = ImageChops.multiply(A, B).histogram()[255]
     either = ImageChops.lighter(A, B).histogram()[255]
     return both / either if either else 0.0
 
 
-def pixel_method(rep, masks, png, settings, names, body_font, ink):
+def pixel_method(rep, masks, bg, png, settings, names, footer_fonts):
     M = "pixels"
     slack = CLEAR["pixel_slack"]
     by_id = {m.id: m for m in masks}
@@ -520,15 +1082,22 @@ def pixel_method(rep, masks, png, settings, names, body_font, ink):
 
     # rule 1
     for i, a in enumerate(arrows):
+        tick()
         for b in arrows[i + 1:]:
             if a.card == b.card:
                 rep.test(1, M)
                 at = _meet(a, b, CLEAR["arrow_arrow"] - slack)
                 if at:
                     rep.add(1, M, _where(a.card, names), f"the masks of arrows {a.id} and {b.id} come within {CLEAR['arrow_arrow']} px", at)
+        for bid in (a.src, a.dst):
+            rep.test(1, M)
+            box = by_id.get(bid)
+            if box is None or _meet(a, box, TOLERANCES["arrow_reaches_box_px"]) is None:
+                rep.add(1, M, _where(a.card, names), f"the mask of arrow {a.id} does not reach its box {bid}", a.box)
 
     # rule 2
     for a in arrows:
+        tick()
         card = by_id.get(a.card)
         rep.test(2, M)
         at = _outside(a, card, 4) if card else a.box
@@ -549,6 +1118,7 @@ def pixel_method(rep, masks, png, settings, names, body_font, ink):
 
     # rule 3
     for a in arrows:
+        tick()
         for t in texts:
             if t.card == a.card:
                 rep.test(3, M)
@@ -563,7 +1133,7 @@ def pixel_method(rep, masks, png, settings, names, body_font, ink):
             continue
         if t.container in ("page", "footer"):
             room = [0, 0, W, BAND_TOP] if t.container == "page" else [0, BAND_TOP, W, H]
-            at = None if _in(t.box, room) else t.box
+            at = None if _p_within(t.box, room) else t.box
         elif t.container in by_id:
             c = by_id[t.container]
             at = _outside(t, c, 4 if c.cls == "card" else 3)
@@ -574,6 +1144,7 @@ def pixel_method(rep, masks, png, settings, names, body_font, ink):
 
     # rule 5
     for i, a in enumerate(boxes):
+        tick()
         for b in boxes[i + 1:]:
             if a.card == b.card:
                 rep.test(5, M)
@@ -588,6 +1159,7 @@ def pixel_method(rep, masks, png, settings, names, body_font, ink):
                 rep.add(5, M, _where(a.card, names), f"the mask of box {a.id} crosses the edge of its card", at)
     solids = cards + shadows
     for i, a in enumerate(solids):
+        tick()
         for b in solids[i + 1:]:
             if a.card != b.card:
                 rep.test(5, M)
@@ -606,7 +1178,7 @@ def pixel_method(rep, masks, png, settings, names, body_font, ink):
         rep.test(6, M)
         if m.box is None:
             continue
-        if not _in(m.box, [0, 0, W, H]):
+        if not _p_within(m.box, [0, 0, W, H]):
             rep.add(6, M, _where(m.card, names), f"the mask of {m.cls} {m.id} has pixels off the canvas", m.box)
         elif m.kind != "footer" and m.box[3] > BAND_TOP:
             rep.add(6, M, _where(m.card, names), f"the mask of {m.cls} {m.id} has pixels in the footer band, which starts at y {BAND_TOP}", m.box)
@@ -617,26 +1189,22 @@ def pixel_method(rep, masks, png, settings, names, body_font, ink):
     if len(foot) != 1:
         rep.add(7, M, "footer", f"the masks hold {len(foot)} footer texts with ink, there must be one")
     for f in foot:
-        if not _in(f.box, [0, BAND_TOP, W, H]):
+        if not _p_within(f.box, [0, BAND_TOP, W, H]):
             rep.add(7, M, "footer", "the mask of the footer text is not inside the footer band", f.box)
         got = _place(f.raw, f, f.box)
-        best = max((_same_shape(got, want) for want in _footer_shape(settings["footer"], f.size or 20, body_font)), default=0.0)
-        if best < 0.9:
-            rep.add(7, M, "footer", f"the footer in the picture does not read {settings['footer']!r} (shape match {best:.2f}, minimum 0.90)", f.box)
+        size = f.size if isinstance(f.size, (int, float)) and 4 <= f.size <= 200 else 20
+        best = max((_same_shape(got, want) for spec in footer_fonts for want in _footer_shape(settings["footer"], size, spec)), default=0.0)
+        if best < TOLERANCES["footer_shape_match"]:
+            rep.add(7, M, "footer", f"the footer in the picture does not read {settings['footer']!r} (shape match {best:.2f}, minimum {TOLERANCES['footer_shape_match']:.2f})", f.box)
         for m in masks:
             if m is not f:
                 at = _meet(f, m, 0)
                 if at:
                     rep.add(7, M, "footer", f"the footer text is covered by {m.cls} {m.id}", at)
-        if png is not None:
-            solid = _place(f.solid, f, f.box)
-            if solid.getbbox():
-                seen = ImageStat.Stat(png.crop(tuple(f.box)), mask=solid).median
-                if max(abs(a - b) for a, b in zip(seen, ink)) > 16:
-                    rep.add(7, M, "footer", f"the footer text is painted over in the picture (colour {tuple(seen)})", f.box)
 
     # rule 15
     for i, a in enumerate(texts):
+        tick()
         for b in texts[i + 1:]:
             if a.card == b.card:
                 rep.test(15, M)
@@ -649,6 +1217,55 @@ def pixel_method(rep, masks, png, settings, names, body_font, ink):
                 at = _meet(a, b, 0)
                 if at:
                     rep.add(15, M, _where(a.card, names), f"the masks of text {a.id} and box {b.id} overlap", at)
+
+    # rule 16
+    for a in arrows:
+        if a.raw is None:
+            continue
+        tick()
+        rep.test(16, M)
+        step = _short_step(a)
+        if step:
+            rep.add(16, M, _where(a.card, names), f"the mask of arrow {a.id} has a step of about {step[0]:.0f} px between two bends, the minimum is {MIN_STEP} px", step[1])
+
+    # rule 17
+    rep.test(17, M)
+    rep.empty_share = round(_empty_share(masks), 3)
+    if rep.empty_share > EMPTY_LIMIT:
+        rep.add(17, M, "page", f"{rep.empty_share:.0%} of the page is further than {EMPTY_REACH} px from any text, box or arrow, the limit is {EMPTY_LIMIT:.0%}. Add cards or text")
+
+    # The picture itself: rebuilt from the masks, it must be the picture. Paint that is in no mask
+    # is reported with the box or the text it lies on, under the rule for that overlap.
+    if png is not None:
+        tick()
+        rep.test(14, M)
+        r, g, b = ImageChops.difference(png, _rebuild(masks, bg)).split()
+        level = TOLERANCES["picture_vs_masks_levels"]
+        off = ImageChops.lighter(ImageChops.lighter(r, g), b).point([0] * (level + 1) + [255] * (255 - level))
+        if off.getbbox():
+            off = ImageChops.subtract(off, _joints(masks, off))
+        count = off.histogram()[255]
+        if count:
+            rep.add(14, M, "infographic.png", f"{count} pixels of the picture are not what the masks describe", off.getbbox())
+            for m in masks:
+                if m.box is None or m.cls not in ("box", "text"):
+                    continue
+                room = [max(0, m.box[0]), max(0, m.box[1]), min(W, m.box[2]), min(H, m.box[3])]
+                if room[0] >= room[2] or room[1] >= room[3]:
+                    continue
+                here = off.crop(tuple(room))
+                if m.cls == "box":
+                    here = ImageChops.multiply(here, _place(m.solid, m, room))
+                hit = here.getbbox()
+                if not hit:
+                    continue
+                at = [room[0] + hit[0], room[1] + hit[1], room[0] + hit[2], room[1] + hit[3]]
+                if m.kind == "footer":
+                    rep.add(7, M, "footer", "the picture shows paint over the footer text that is in no mask", at)
+                elif m.cls == "box":
+                    rep.add(2, M, _where(m.card, names), f"the picture shows paint in box {m.id} that is in no mask", at)
+                else:
+                    rep.add(3, M, _where(m.card, names), f"the picture shows paint over text {m.id} that is in no mask", at)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -696,7 +1313,7 @@ def contrast_rule(rep, G, masks, png, names):
         solid = _place(m.solid, m, region)
         if solid.histogram()[255] >= 3:
             seen = ImageStat.Stat(crop, mask=solid).median
-            if max(abs(a - b) for a, b in zip(seen, _rgb(e["fill"]))) > 24:
+            if max(abs(a - b) for a, b in zip(seen, _rgb(e["fill"]))) > TOLERANCES["ink_colour_levels"]:
                 rep.add(8, "pixels", _where(e["card"], names), f"{what}: the picture shows colour {tuple(seen)}, geometry.json says #{e['fill']}", m.box)
         if e["cls"] == "text":
             ground = ImageChops.invert(_place(m.any, m, region).filter(ImageFilter.MaxFilter(5)))
@@ -705,17 +1322,19 @@ def contrast_rule(rep, G, masks, png, names):
                 marker = (1, 254, 3)
                 shown = Image.composite(crop, Image.new("RGB", crop.size, marker), ground)
                 count, seen = max((c for c in shown.getcolors(crop.size[0] * crop.size[1]) if c[1] != marker), default=(0, marker))
-                if count >= 4 and max(abs(a - b) for a, b in zip(seen, _rgb(e["bg"]))) > 6:
+                if count >= 4 and max(abs(a - b) for a, b in zip(seen, _rgb(e["bg"]))) > TOLERANCES["ground_colour_levels"]:
                     rep.add(8, "pixels", _where(e["card"], names), f"{what}: the picture shows background {tuple(seen)}, geometry.json says #{e['bg']}", m.box)
 
 
-def integrity_rule(rep, folder, content, G, masks, png, names):
+def integrity_rule(rep, folder, content, G, bg, masks, png, names, gif):
     M = "files"
     rep.test(14, M)
     if G.get("content_sha256") != _sha256(os.path.join(folder, "content.json")):
         rep.add(14, M, "content.json", "the content file changed after the picture was drawn, draw it again")
-    if not (isinstance(G.get("attempt"), int) and 1 <= G["attempt"] <= MAX_ATTEMPTS):
-        rep.add(14, M, "geometry.json", f"attempt {G.get('attempt')!r} is not between 1 and {MAX_ATTEMPTS}")
+    if not 1 <= G["attempt"] <= MAX_ATTEMPTS:
+        rep.add(14, M, "geometry.json", f"attempt {G['attempt']!r} is not between 1 and {MAX_ATTEMPTS}")
+    if G["colors"]["bg"].upper() != bg.upper():
+        rep.add(14, M, "geometry.json", "geometry.json and masks.png disagree on the colour of the page")
     gid = {e["id"]: e for e in G["elements"]}
     mid = {m.id: m for m in masks}
     for i in sorted(set(gid) ^ set(mid)):
@@ -728,10 +1347,13 @@ def integrity_rule(rep, folder, content, G, masks, png, names):
         if not same:
             rep.add(14, M, i, "geometry.json and masks.png disagree on what this element is or belongs to")
             continue
+        named = [e["border"], e["fill"]] if e.get("border") and e.get("border_w") else [e["fill"]]
+        if m.layers and [c.upper() for c in named] != [c.upper() for _, c in m.layers]:
+            rep.add(14, M, i, "geometry.json and masks.png disagree on the colours of this element")
         ext = _extent(_arrow_rects(e)) if e["cls"] == "arrow" else e["rect"]
         if m.box is None:
             rep.add(14, M, i, "the element has no pixel in masks.png", ext)
-        elif max(abs(a - b) for a, b in zip(ext, m.box)) > 3:
+        elif max(abs(a - b) for a, b in zip(ext, m.box)) > TOLERANCES["geometry_vs_mask_px"]:
             rep.add(14, M, i, f"geometry.json puts the element at {[round(v, 1) for v in ext]}, its mask is at {m.box}", m.box)
     n = 0
     for sec in content.get("sections", []):
@@ -766,8 +1388,8 @@ def integrity_rule(rep, folder, content, G, masks, png, names):
     secs = content.get("sections", [])
     words(None, "title", content.get("title", []))
     words(None, "subtitle", [content.get("subtitle", "")], True)
-    words(None, "section-label", [s.get("label", "") for s in secs])
-    words(None, "section-tag", [s.get("tag", "") for s in secs if s.get("label")])
+    words(None, "section-label", [s.get("label") or "" for s in secs])
+    words(None, "section-tag", [s.get("tag") or "" for s in secs if s.get("label")])
     n = 0
     for sec in secs:
         for card in sec.get("cards", []):
@@ -790,21 +1412,6 @@ def integrity_rule(rep, folder, content, G, masks, png, names):
     for (card, kind), got in drawn.items():
         if kind != "footer":
             rep.add(14, M, _where(card, names), f"the drawing shows {got!r} as {kind}, which is not in the content file")
-    if png is not None and png.size == (W, H):
-        # every pixel of the picture that is not page background must belong to a mask
-        rep.test(14, "pixels")
-        cover = Image.new("L", (W, H), 0)
-        for m in masks:
-            if m.any is not None:
-                cover.paste(255, (m.x, m.y), m.any)
-        cover = cover.filter(ImageFilter.MaxFilter(3))
-        diff = ImageChops.difference(png, Image.new("RGB", (W, H), _rgb(G["colors"]["bg"])))
-        r, g, b = diff.split()
-        ink = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > 12 else 0)
-        stray = ImageChops.multiply(ink, ImageChops.invert(cover)).getbbox()
-        if stray:
-            rep.add(14, "pixels", "infographic.png", "the picture holds something that is in no mask", stray)
-    gif = os.path.join(folder, "infographic.gif")
     if os.path.exists(gif) and png is not None:
         rep.test(14, "pixels")
         with Image.open(gif) as im:
@@ -812,93 +1419,135 @@ def integrity_rule(rep, folder, content, G, masks, png, names):
             im.seek(frames - 1)
             last = im.convert("RGB")
         if last.size != png.size or frames != n + 1:
-            rep.add(14, "pixels", "infographic.gif", f"the GIF has {frames} frames of size {last.size}, it must have {n + 1} of size {png.size}")
-        elif max(ImageStat.Stat(ImageChops.difference(last, png)).mean) > 8:
-            rep.add(14, "pixels", "infographic.gif", "the last frame of the GIF is not the checked picture")
+            rep.add(14, "pixels", os.path.basename(gif), f"the GIF has {frames} frames of size {last.size}, it must have {n + 1} of size {png.size}")
+        elif max(ImageStat.Stat(ImageChops.difference(last, png)).mean) > TOLERANCES["gif_last_frame_levels"]:
+            rep.add(14, "pixels", os.path.basename(gif), "the last frame of the GIF is not the checked picture")
 
 
 # ---------------------------------------------------------------------------------------------
 # The folder
 # ---------------------------------------------------------------------------------------------
 
-def check_folder(folder, settings=None, write=True):
-    """Check one output folder. Returns the report and, unless write is False, saves it."""
+_MISSING = object()
+
+
+def check_folder(folder, settings=None, write=True, picture="infographic.png"):
+    """Check one output folder. Returns the report and, unless write is False, saves it.
+
+    `picture` is the file name the picture has at this moment. draw.py checks each attempt under
+    a working name and gives it the name infographic.png only after a pass.
+    """
     settings = settings or _load(os.path.join(SKILL, "settings.json"))
     rep = Report()
-    picture = "infographic.png"
-    for name in REQUIRED:
+    for name in ("content.json", picture, "geometry.json", "masks.png", "sources.json"):
         rep.test(13, "files")
         if not os.path.exists(os.path.join(folder, name)):
             if name == "infographic.png" and os.path.exists(os.path.join(folder, "infographic.FAILED.png")):
-                picture = "infographic.FAILED.png"
                 rep.add(13, "files", name, "infographic.png is missing, the folder holds the failed picture infographic.FAILED.png")
             else:
                 rep.add(13, "files", name, "the file is missing")
+    if not os.path.exists(os.path.join(folder, picture)) and os.path.exists(os.path.join(folder, "infographic.FAILED.png")):
+        picture = "infographic.FAILED.png"
 
     def read(name, loader):
         path = os.path.join(folder, name)
         if not os.path.exists(path):
-            return None
+            return _MISSING
         try:
             return loader(path)
         except Exception as err:   # an unreadable file is a finding, never a crash
-            rep.add(13, "files", name, f"the file cannot be read: {type(err).__name__}: {err}")
-            return None
+            detail = f"the file cannot be read: {type(err).__name__}: {str(err)[:200]}"
+            rep.add(13, "files", name, detail)
+            if name in ("content.json", "sources.json"):
+                rep.inputs.append(f"{name}: {detail}")
+            return _MISSING
+
+    def shape(name, errs):
+        """Report the shape errors of an input file. True when the file can be used."""
+        for kind, place, msg in errs:
+            rep.inputs.append(f"{name}: {place}: {msg}")      # none of these can be drawn: exit code 2
+            if kind == "shape":
+                rep.add(13, "files", name, f"{place}: {msg}")
+            elif kind == "content":
+                rep.add(19, "content", name, f"{place}: {msg}")
+            # a "choice" (palette, font pair, card type) is reported by rule 9 or 11
+        return not any(kind == "shape" for kind, _, _ in errs)
+
+    def guard(name, fn, *args):
+        try:
+            fn(*args)
+        except (KeyError, TypeError, IndexError, ValueError, AttributeError, ZeroDivisionError) as err:
+            rep.add(13, "files", name, f"the file does not describe a drawing: {type(err).__name__}: {str(err)[:200]}")
 
     def open_png(path):
         with Image.open(path) as im:
             return im.convert("RGB")
 
     content = read("content.json", _load)
+    if content is not _MISSING and not shape("content.json", validate_content(content, settings)):
+        content = _MISSING
     sources = read("sources.json", _load)
+    if sources is not _MISSING and not shape("sources.json", validate_sources(sources)):
+        sources = _MISSING
     G = read("geometry.json", _load)
-    masks = read("masks.png", load_masks)
+    if G is not _MISSING:
+        errs = geometry_errors(G)
+        for msg in errs:
+            rep.add(13, "files", "geometry.json", msg)
+        if errs:
+            G = _MISSING
+    loaded = read("masks.png", load_masks)
+    bg, masks = loaded if loaded is not _MISSING else (None, None)
     png = read(picture, open_png)
-    if sources is not None and not (isinstance(sources, dict) and isinstance(sources.get("rows"), list)):
-        rep.add(13, "files", "sources.json", "the file must hold an object with a list named rows")
-    names = {}
-    if isinstance(content, dict):
-        n = 0
-        for sec in content.get("sections", []):
-            for card in sec.get("cards", []):
-                n += 1
-                names[f"c{n}"] = card.get("title", "")
-        content_rules(rep, content, sources, G, settings)
-    if png is not None:
+    if png is not _MISSING:
         rep.test(10, "pixels")
         if png.size != (W, H):
             rep.add(10, "pixels", picture, f"the image is {png.size[0]} x {png.size[1]}, it must be {W} x {H}")
-    if G is not None:
-        try:
-            geometry_method(rep, G, settings, names)
-        except (KeyError, TypeError, IndexError, ValueError) as err:
-            rep.add(13, "files", "geometry.json", f"the file is not a geometry file: {type(err).__name__}: {err}")
-            G = None
+            png = _MISSING
+    png = None if png is _MISSING else png
+
+    names = {}
+    fonts = _load(os.path.join(SKILL, "fonts", "fonts.json"))["pairs"]
+    footer_fonts = [pair["body"] for pair in fonts.values()]
+    if content is not _MISSING:
+        n = 0
+        for sec in content["sections"]:
+            for card in sec["cards"]:
+                n += 1
+                names[f"c{n}"] = card.get("title", "") if isinstance(card, dict) else ""
+        content_rules(rep, content, None if sources is _MISSING else sources, None if G is _MISSING else G, settings)
+        style_rule(rep, content)
+        if _font_name(content, settings) in fonts:
+            footer_fonts = [fonts[_font_name(content, settings)]["body"]]
+    if G is not _MISSING:
+        guard("geometry.json", geometry_method, rep, G, settings, names)
     if masks is not None:
-        fonts = _load(os.path.join(SKILL, "fonts", "fonts.json"))["pairs"]
-        palettes = _load(os.path.join(SKILL, "palettes.json"))
-        c = content if isinstance(content, dict) else {}
-        pair = fonts.get(str(c.get("font") or settings["default_font"]).strip().lower().replace(" ", "-"), fonts["poppins"])
-        pal = palettes.get(str(c.get("palette") or settings["default_palette"]).strip().lower(), palettes["signal"])
-        pixel_method(rep, masks, png if png is not None and png.size == (W, H) else None, settings, names, pair["body"], _rgb(pal["ink"]))
-    if G is not None:
-        contrast_rule(rep, G, masks, png if png is not None and png.size == (W, H) else None, names)
-        if masks is not None and isinstance(content, dict):
-            integrity_rule(rep, folder, content, G, masks, png, names)
-    g = G or {}
+        guard("masks.png", pixel_method, rep, masks, bg, png, settings, names, footer_fonts)
+    if G is not _MISSING:
+        guard("geometry.json", contrast_rule, rep, G, masks, png, names)
+        if masks is not None and content is not _MISSING:
+            guard("geometry.json", integrity_rule, rep, folder, content, G, bg, masks, png, names,
+                  os.path.join(folder, picture[:-4] + ".gif"))
+    g = G if G is not _MISSING else {}
     attempt, n = g.get("attempt"), len(rep.findings)
+    count = f"{n} finding{'' if n == 1 else 's'}"
     report = {
         "result": "fail" if n else "pass",
-        "summary": f"{n} finding{'' if n == 1 else 's'} on attempt {attempt} of {MAX_ATTEMPTS}",
+        "summary": f"{count} on attempt {attempt} of {MAX_ATTEMPTS}" if attempt else f"{count}, the attempt is not known because geometry.json could not be used",
         "finding_count": n,
         "attempt": attempt,
         "max_attempts": MAX_ATTEMPTS,
         "variant": g.get("variant"),
+        "zoom": g.get("zoom"),
         "earlier_attempts": g.get("earlier_attempts", []),
         "picture": picture,
+        "empty_share": rep.empty_share,
         "findings": sorted(rep.findings, key=lambda f: (f["rule"], f["method"], f["where"])),
+        "input_errors": rep.inputs,
         "tests": dict(sorted(rep.tests.items(), key=lambda kv: (int(kv[0].split()[1]), kv[0]))),
         "clearances_px": CLEAR,
+        "tolerances": TOLERANCES,
+        "limits": dict(LIMITS, min_step_px=MIN_STEP, empty_reach_px=EMPTY_REACH, empty_limit=EMPTY_LIMIT),
         "checked_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     if write:
@@ -921,18 +1570,45 @@ def lines(report):
     return out
 
 
+def exit_code(report):
+    return 2 if report["input_errors"] else 1 if report["findings"] else 0
+
+
+def pillow_ok():
+    return tuple(int(x) for x in re.findall(r"\d+", PIL.__version__)[:2]) >= PILLOW_MIN
+
+
+def stopped(tool, err):
+    """The one line for a run that stopped itself. Exit code 3."""
+    if isinstance(err, TimeUp):
+        return f"{tool}: stopped, {err}. Nothing was delivered"
+    last = traceback.extract_tb(err.__traceback__)[-1]
+    return f"{tool}: stopped by an error inside the program, {type(err).__name__}: {err} ({os.path.basename(last.filename)} line {last.lineno}). Nothing was delivered"
+
+
 def main(argv=None):
+    global DEADLINE
     ap = argparse.ArgumentParser(description="Check one infographic folder. Exit 1 on any finding.")
     ap.add_argument("folder")
     args = ap.parse_args(argv)
     folder = os.path.expanduser(args.folder)
+    if not pillow_ok():
+        print(f"check: Pillow {PIL.__version__} is too old, {PILLOW_MIN[0]}.{PILLOW_MIN[1]} or later is needed")
+        return 3
     if not os.path.isdir(folder):
         print(f"check: {folder} is not a folder")
-        return 1
-    report = check_folder(folder)
+        return 2
+    DEADLINE = time.monotonic() + CHECK_SECONDS
+    try:
+        report = check_folder(folder)
+    except Exception as err:
+        print(stopped("check", err))
+        return 3
+    finally:
+        DEADLINE = None
     for line in lines(report):
         print(line)
-    return 1 if report["findings"] else 0
+    return exit_code(report)
 
 
 if __name__ == "__main__":
