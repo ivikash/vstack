@@ -1,0 +1,70 @@
+{
+  "title": ["10 Patterns for Building", "AI Agents and Workflows"],
+  "subtitle": "5 loops and 5 graphs, each with an example",
+  "takeaway": "A stopping condition, such as a maximum number of iterations.",
+  "examples": true,
+  "sections": [
+    {
+      "label": "LOOPS",
+      "tag": "repeat, then check",
+      "cards": [
+        {
+          "title": "ReAct",
+          "text": "Decide, use a tool, read the result, repeat.",
+          "example": "answer a question by calling a Wikipedia API"
+        },
+        {
+          "title": "Plan-and-Execute",
+          "text": "Write the plan, run the steps, re-plan if the result falls short.",
+          "example": "split a maths problem into subtasks, then carry out the plan"
+        },
+        {
+          "title": "Reflection",
+          "text": "Attempt, reflect on the feedback, retry with the notes.",
+          "example": "write code, read the feedback, note what failed, try again"
+        },
+        {
+          "title": "Evaluator-Optimizer",
+          "text": "One call writes. A second call gives feedback, and the writer revises.",
+          "example": "one model translates literature, a second critiques the nuance"
+        },
+        {
+          "title": "Tree Search",
+          "text": "Try candidate next steps, score them, expand the promising ones.",
+          "example": "Game of 24, with 74% solved against 4% for chain-of-thought prompting"
+        }
+      ]
+    },
+    {
+      "label": "GRAPHS",
+      "tag": "connect, then coordinate",
+      "cards": [
+        {
+          "title": "Prompt Chaining",
+          "text": "Each call feeds the next in a fixed order.",
+          "example": "write marketing copy, then translate it"
+        },
+        {
+          "title": "Routing",
+          "text": "Classify the request, then send it to one specialist.",
+          "example": "refund requests and technical support go to different prompts"
+        },
+        {
+          "title": "Parallel Fan-out",
+          "text": "Run branches at the same time, then merge or compare the results.",
+          "example": "separate prompts review the same code for vulnerabilities"
+        },
+        {
+          "title": "Orchestrator-Workers",
+          "text": "A lead splits the task, hands out the parts, combines the results.",
+          "example": "a coding product that edits a set of files for one request"
+        },
+        {
+          "title": "Handoff Swarm",
+          "text": "One agent hands the conversation to another agent.",
+          "example": "a triage agent passes a request to a sales or refunds agent"
+        }
+      ]
+    }
+  ]
+}

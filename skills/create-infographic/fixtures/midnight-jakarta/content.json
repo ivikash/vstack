@@ -1,0 +1,77 @@
+{
+  "title": ["Five Card Types", "in Two Columns"],
+  "subtitle": "Each card type drawn once on the Midnight palette.",
+  "takeaway": "Five card types cover a whole page.",
+  "examples": false,
+  "palette": "midnight",
+  "font": "plus-jakarta-sans",
+  "sections": [
+    {
+      "label": "SHAPES",
+      "tag": "flow + text + steps",
+      "cards": [
+        {
+          "type": "flow",
+          "title": "Flow diagram",
+          "text": "Boxes and arrows, placed by the program from nodes and edges.",
+          "nodes": [
+            {"id": "write", "label": "Write", "emphasis": true},
+            {"id": "draw", "label": "Draw"},
+            {"id": "check", "label": "Check"}
+          ],
+          "edges": [
+            {"from": "write", "to": "draw"},
+            {"from": "draw", "to": "check"},
+            {"from": "check", "to": "draw"}
+          ]
+        },
+        {
+          "type": "text",
+          "title": "Plain text",
+          "text": "A title and a short paragraph. Use it when the item has no shape of its own."
+        },
+        {
+          "type": "steps",
+          "title": "Numbered steps",
+          "text": "One line per step, in order.",
+          "steps": ["Pick the topic", "Write the cards", "Run the drawing program"]
+        }
+      ]
+    },
+    {
+      "label": "NUMBERS",
+      "tag": "stat + compare + flow",
+      "cards": [
+        {
+          "type": "stat",
+          "title": "One big number",
+          "text": "The number is drawn in the accent colour.",
+          "value": "4",
+          "label": "palettes ship with the skill"
+        },
+        {
+          "type": "compare",
+          "title": "Two-column comparison",
+          "text": "Two short lists side by side.",
+          "left": {"label": "Ships", "items": ["Poppins", "Inter", "Plus Jakarta Sans"]},
+          "right": {"label": "Does not ship", "items": ["Space Grotesk"]}
+        },
+        {
+          "type": "flow",
+          "title": "A skipped layer",
+          "text": "An arrow that skips a layer passes below the box in between.",
+          "nodes": [
+            {"id": "start", "label": "Start", "emphasis": true},
+            {"id": "middle", "label": "Middle"},
+            {"id": "end", "label": "End"}
+          ],
+          "edges": [
+            {"from": "start", "to": "middle"},
+            {"from": "middle", "to": "end"},
+            {"from": "start", "to": "end"}
+          ]
+        }
+      ]
+    }
+  ]
+}

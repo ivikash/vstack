@@ -1,0 +1,25 @@
+{
+  "rows": [
+    {
+      "id": "ReAct",
+      "claim": "answer a question by calling a Wikipedia API",
+      "url": "https://arxiv.org/abs/2210.03629",
+      "quote": "on question answering (HotpotQA) and fact verification (Fever), ReAct overcomes issues of hallucination and error propagation prevalent in chain-of-thought reasoning by interacting with a simple Wikipedia API",
+      "verdict": "correct"
+    },
+    {
+      "id": "Routing",
+      "claim": "refund requests and technical support go to different prompts",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "Directing different types of customer service queries (general questions, refund requests, technical support) into different downstream processes, prompts, and tools.",
+      "verdict": "correct"
+    },
+    {
+      "id": "Parallel Fan-out",
+      "claim": "separate prompts review the same code for vulnerabilities",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "Reviewing a piece of code for vulnerabilities, where several different prompts review and flag the code if they find a problem.",
+      "verdict": "correct"
+    }
+  ]
+}

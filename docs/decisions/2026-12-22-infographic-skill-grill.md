@@ -47,3 +47,31 @@ The owner saw the palette and font samples and a full sample of both posts, then
 | D24 | The first three lines of the LinkedIn post and the X post's opening are held to the same rule as an example: a sources row with a link the run opened and the supporting sentence, and a verdict of correct from a reader that did not write them | the opening is the most-read part of the post, and the first sample's opening claim had no source | the post checker (a sources row for the opening and for the closing rule, each with a verdict of correct) | decided, not built |
 | D25 | An example or an opening that is still not correct after the fifth read fails the run and names the item. The run never drops the example silently and never publishes it with a warning | the same rule as a picture that cannot be drawn clean (D12) | the checker's exit code, proven by a sources file that holds a verdict of wrong | decided, not built |
 | D26 | An example may illustrate the core of its pattern without showing every step of the description | the reader passed such an example with a note, and a stricter rule would remove honest examples | instruction only | decided, not built |
+
+## Build, 12/22/2026
+
+Both skills are built. Every row above that reads "decided, not built" is built as of this section, with
+the enforcer below. The rows of the tables above are left as written, so the log stays a record of what was
+decided and when.
+
+| # | Decisions | Enforced by | Proof |
+|---|---|---|---|
+| 1 | D1, D2, D8 | `skills/create-infographic/` holds the skill text, `scripts/draw.py`, `scripts/check.py` and `scripts/selftest.py`. `scripts/check.sh frontmatter` and `triggers` cover the name and the routing | `scripts/check.sh` group `infographic` |
+| 2 | D3, D12, D20 | checker rules 1 to 7 and 15, each tested from the geometry and from the pixel masks, with one broken sample per rule drawn at selftest time. A tampered geometry file fails by pixels. A content file that cannot be drawn clean ends as `infographic.FAILED.png` after attempt 5 of 5 with exit code 1 | selftest: 41 cases, 0 failed |
+| 3 | D4, D5, D6, D10, D22 | checker rules 7 to 10 and `settings.json` (footer, output root, default palette `signal`, default font `poppins`), `palettes.json` (four palettes), `fonts/` (three pairs with their licence texts) | selftest fixtures in three palettes and three fonts |
+| 4 | D11, D23 | checker rule 11: five card types, examples all on or all off | selftest |
+| 5 | D13, D14, D15 | `skills/write-social-post/scripts/check_post.py` rules 1 to 7 | `scripts/check.sh` group `social-post`: 40 broken samples, 3 green fixtures |
+| 6 | D16, D24, D25 | picture checker rule 12 and post checker rules 9, 10 and 11: a source row with one link, a quote and a verdict of correct for every example, for the opening and for the closing rule | both selftests |
+| 7 | D17 | post checker rule 8 runs `scripts/style-check.py` with `post-rules.json` (20 words, the banned words and the trait words of the house rules), and `scripts/check.sh loop` lists `write-social-post` | `scripts/check.sh` group `loop`: 7 writer skills |
+| 8 | D18, D19 | two skill folders, one output folder that both checkers read | end-to-end run on one folder: picture 0 findings on attempt 2 of 5, posts 0 findings in 11 rules |
+| 9 | D7, D21, D26 | instruction only, in the two skill texts | none |
+
+Found during the build, each one open until the owner rules or a check exists:
+
+| # | Finding | State |
+|---|---|---|
+| 1 | D11 says the example strip is one line. Six of the ten examples of the first infographic do not fit on one line at a readable size, so the strip wraps to two lines | open, owner's ruling |
+| 2 | D13 says line 1 of the LinkedIn post raises a question. A reference the owner shared says a question opener costs reach and puts the question at the close | open, owner's ruling |
+| 3 | The two builders read the shared sources file differently: one wrote two links in one `url` field, the other requires one link per row. The end-to-end run failed on it. The data now holds one link per row | open, the picture checker does not yet refuse a `url` that is not one link |
+| 4 | With examples off, ten bold titles are more than 10% of a short post, so the bold limit and the one-block-per-card rule pull against each other | open, the skill text tells the writer to add plain lines |
+| 5 | The checks ran on one host (Python 3.9, Pillow 11.3). Another font engine can move a text edge by a pixel (TO BE CONFIRMED) | open |

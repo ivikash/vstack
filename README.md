@@ -327,6 +327,8 @@ fetching out of the writers, the sink is the only publisher).
 | `rewrite-and-validate` | the same, then the gate loop (`check.sh loop` pins the pass counts) | |
 | `score-gate` | run any draft through the gate in a fixed loop and return the final draft plus a one-line result | |
 | `gather-evidence` | the gather stage: cache-first, by connector, one `evidence.json` | |
+| `create-infographic` | one checked 1080 x 1350 picture for a topic: cards of flow diagrams, steps, a big number or a comparison, drawn from a content file and redrawn until no arrow, box or text overlaps (`check.sh infographic`) | `content-format.md`, `settings.json`, `palettes.json` |
+| `write-social-post` | a LinkedIn post and an X post for a topic or for an infographic's folder, with a sourced opening and sourced examples (`check.sh social-post`) | `post-format.md`, `post-rules.json` |
 | `leadership-writing` | not invoked. Holds `house-rules.md` (the voice: 17 rules, 4 of them mechanical blockers), `glossary.md` (neutral defaults) and `rationalizations.md` (12 excuses with their rebuttals, 7 red flags), read by every writer and the critic | |
 
 ## Check: the rules, and what enforces them

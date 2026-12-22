@@ -1,0 +1,1180 @@
+{
+ "canvas": [
+  1080,
+  1350
+ ],
+ "footer_band": [
+  0,
+  1290,
+  1080,
+  1350
+ ],
+ "footer": "Vikash Agrawal",
+ "palette": "ember",
+ "colors": {
+  "bg": "FFF3EC",
+  "card": "FFFFFF",
+  "ink": "2A1410",
+  "muted": "6B524B",
+  "accent": "D9431E",
+  "tints": [
+   "FFEBB5",
+   "FFD8C8",
+   "E2EFE6"
+  ]
+ },
+ "font": "poppins",
+ "fonts": [
+  {
+   "file": "Poppins-Bold.ttf",
+   "sha256": "983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c"
+  },
+  {
+   "file": "Poppins-Medium.ttf",
+   "sha256": "90373e7d838d32468438fc3e152dca0bdb12edcab99ea639f158790b1ba1fd05"
+  }
+ ],
+ "attempt": 1,
+ "max_attempts": 5,
+ "variant": "roomy",
+ "earlier_attempts": [],
+ "content_sha256": "c2a20aa95103ce6e4198252f62586c66f8151121441e00230d7adbbab6e24b1e",
+ "elements": [
+  {
+   "id": "title.1",
+   "cls": "text",
+   "kind": "title",
+   "card": null,
+   "rect": [
+    290.33,
+    33.0,
+    789.67,
+    79.67
+   ],
+   "container": "page",
+   "text": "Three Agent Patterns",
+   "size": 46.0,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFF3EC"
+  },
+  {
+   "id": "subtitle",
+   "cls": "text",
+   "kind": "subtitle",
+   "card": null,
+   "rect": [
+    305.0,
+    87.0,
+    775.0,
+    105.33
+   ],
+   "container": "page",
+   "text": "One column, with a sourced example on every card.",
+   "size": 18.0,
+   "bold": false,
+   "fill": "6B524B",
+   "bg": "FFF3EC"
+  },
+  {
+   "id": "s1.pill",
+   "cls": "box",
+   "kind": "pill",
+   "card": null,
+   "rect": [
+    36.0,
+    121.0,
+    1038.0,
+    159.0
+   ],
+   "fill": "FFD8C8",
+   "border": "2A1410",
+   "border_w": 2.5
+  },
+  {
+   "id": "s1.label",
+   "cls": "text",
+   "kind": "section-label",
+   "card": null,
+   "rect": [
+    52.0,
+    132.67,
+    154.0,
+    147.0
+   ],
+   "container": "s1.pill",
+   "text": "PATTERNS",
+   "size": 20.0,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "s1.tag",
+   "cls": "text",
+   "kind": "section-tag",
+   "card": null,
+   "rect": [
+    911.33,
+    134.33,
+    1022.0,
+    148.67
+   ],
+   "container": "s1.pill",
+   "text": "flow + examples",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "c1.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c1",
+   "rect": [
+    42.0,
+    177.0,
+    1044.0,
+    451.67
+   ],
+   "fill": "2A1410",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c1",
+   "cls": "card",
+   "kind": "card",
+   "card": "c1",
+   "rect": [
+    36.0,
+    171.0,
+    1038.0,
+    445.67
+   ],
+   "fill": "FFFFFF",
+   "border": "2A1410",
+   "border_w": 3
+  },
+  {
+   "id": "c1.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c1",
+   "rect": [
+    54.0,
+    189.0,
+    117.33,
+    204.33
+   ],
+   "container": "c1",
+   "text": "ReAct",
+   "size": 21.0,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c1.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c1",
+   "rect": [
+    999.33,
+    188.67,
+    1020.0,
+    203.67
+   ],
+   "container": "c1",
+   "text": "01",
+   "size": 20,
+   "bold": true,
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c1.n1",
+   "cls": "box",
+   "kind": "node",
+   "card": "c1",
+   "rect": [
+    315.67,
+    269.67,
+    399.33,
+    299.67
+   ],
+   "fill": "FFEBB5",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c1.lb1",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c1",
+   "rect": [
+    334.0,
+    278.33,
+    381.33,
+    289.33
+   ],
+   "container": "c1.n1",
+   "text": "Decide",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFEBB5"
+  },
+  {
+   "id": "c1.n2",
+   "cls": "box",
+   "kind": "node",
+   "card": "c1",
+   "rect": [
+    495.33,
+    269.67,
+    578.67,
+    299.67
+   ],
+   "fill": "FFD8C8",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c1.lb2",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c1",
+   "rect": [
+    522.67,
+    279.33,
+    551.33,
+    289.33
+   ],
+   "container": "c1.n2",
+   "text": "Tool",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "c1.n3",
+   "cls": "box",
+   "kind": "node",
+   "card": "c1",
+   "rect": [
+    674.67,
+    269.67,
+    758.33,
+    299.67
+   ],
+   "fill": "FFD8C8",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c1.lb3",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c1",
+   "rect": [
+    687.67,
+    279.33,
+    745.0,
+    289.33
+   ],
+   "container": "c1.n3",
+   "text": "Observe",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "c1.e1",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c1",
+   "src": "c1.n1",
+   "dst": "c1.n2",
+   "points": [
+    [
+     399.33,
+     284.67
+    ],
+    [
+     495.33,
+     284.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c1.e2",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c1",
+   "src": "c1.n2",
+   "dst": "c1.n3",
+   "points": [
+    [
+     578.67,
+     284.67
+    ],
+    [
+     674.67,
+     284.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c1.e3",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c1",
+   "src": "c1.n3",
+   "dst": "c1.n1",
+   "points": [
+    [
+     716.67,
+     299.67
+    ],
+    [
+     716.67,
+     314.67
+    ],
+    [
+     357.33,
+     314.67
+    ],
+    [
+     357.33,
+     299.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c1.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c1",
+   "rect": [
+    54.0,
+    380.33,
+    365.67,
+    396.0
+   ],
+   "container": "c1",
+   "text": "Decide, use a tool, read the result, repeat.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "6B524B",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c1.x",
+   "cls": "box",
+   "kind": "strip",
+   "card": "c1",
+   "rect": [
+    48.0,
+    404.33,
+    1026.0,
+    433.67
+   ],
+   "fill": "E2EFE6",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c1.xl",
+   "cls": "text",
+   "kind": "example-label",
+   "card": "c1",
+   "rect": [
+    58.0,
+    414.0,
+    119.67,
+    427.0
+   ],
+   "container": "c1.x",
+   "text": "Example:",
+   "size": 13.0,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "E2EFE6"
+  },
+  {
+   "id": "c1.x1",
+   "cls": "text",
+   "kind": "example",
+   "card": "c1",
+   "rect": [
+    124.0,
+    413.67,
+    419.33,
+    427.0
+   ],
+   "container": "c1.x",
+   "text": "answer a question by calling a Wikipedia API.",
+   "size": 13.0,
+   "bold": false,
+   "fill": "2A1410",
+   "bg": "E2EFE6"
+  },
+  {
+   "id": "c2.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c2",
+   "rect": [
+    42.0,
+    471.67,
+    1044.0,
+    782.0
+   ],
+   "fill": "2A1410",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c2",
+   "cls": "card",
+   "kind": "card",
+   "card": "c2",
+   "rect": [
+    36.0,
+    465.67,
+    1038.0,
+    776.0
+   ],
+   "fill": "FFFFFF",
+   "border": "2A1410",
+   "border_w": 3
+  },
+  {
+   "id": "c2.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c2",
+   "rect": [
+    54.0,
+    481.67,
+    138.33,
+    504.67
+   ],
+   "container": "c2",
+   "text": "Routing",
+   "size": 21.0,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c2.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c2",
+   "rect": [
+    995.67,
+    483.33,
+    1020.0,
+    498.33
+   ],
+   "container": "c2",
+   "text": "02",
+   "size": 20,
+   "bold": true,
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c2.n1",
+   "cls": "box",
+   "kind": "node",
+   "card": "c2",
+   "rect": [
+    423.33,
+    591.33,
+    489.0,
+    621.33
+   ],
+   "fill": "FFEBB5",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c2.lb1",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c2",
+   "rect": [
+    436.33,
+    601.67,
+    476.0,
+    611.33
+   ],
+   "container": "c2.n1",
+   "text": "Route",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFEBB5"
+  },
+  {
+   "id": "c2.n2",
+   "cls": "box",
+   "kind": "node",
+   "card": "c2",
+   "rect": [
+    585.0,
+    571.33,
+    650.67,
+    601.33
+   ],
+   "fill": "FFD8C8",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c2.lb2",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c2",
+   "rect": [
+    613.0,
+    581.67,
+    622.67,
+    591.33
+   ],
+   "container": "c2.n2",
+   "text": "A",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "c2.n3",
+   "cls": "box",
+   "kind": "node",
+   "card": "c2",
+   "rect": [
+    585.0,
+    611.33,
+    650.67,
+    641.33
+   ],
+   "fill": "FFD8C8",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c2.lb3",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c2",
+   "rect": [
+    613.33,
+    621.67,
+    622.0,
+    631.33
+   ],
+   "container": "c2.n3",
+   "text": "B",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "c2.e1",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c2",
+   "src": "c2.n1",
+   "dst": "c2.n2",
+   "points": [
+    [
+     489.0,
+     599.33
+    ],
+    [
+     532.0,
+     599.33
+    ],
+    [
+     532.0,
+     586.33
+    ],
+    [
+     585.0,
+     586.33
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c2.e2",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c2",
+   "src": "c2.n1",
+   "dst": "c2.n3",
+   "points": [
+    [
+     489.0,
+     613.33
+    ],
+    [
+     542.0,
+     613.33
+    ],
+    [
+     542.0,
+     626.33
+    ],
+    [
+     585.0,
+     626.33
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c2.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c2",
+   "rect": [
+    54.0,
+    710.67,
+    430.67,
+    726.33
+   ],
+   "container": "c2",
+   "text": "Classify the request, then send it to one specialist.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "6B524B",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c2.x",
+   "cls": "box",
+   "kind": "strip",
+   "card": "c2",
+   "rect": [
+    48.0,
+    734.67,
+    1026.0,
+    764.0
+   ],
+   "fill": "E2EFE6",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c2.xl",
+   "cls": "text",
+   "kind": "example-label",
+   "card": "c2",
+   "rect": [
+    58.0,
+    744.33,
+    119.67,
+    757.33
+   ],
+   "container": "c2.x",
+   "text": "Example:",
+   "size": 13.0,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "E2EFE6"
+  },
+  {
+   "id": "c2.x1",
+   "cls": "text",
+   "kind": "example",
+   "card": "c2",
+   "rect": [
+    124.0,
+    744.0,
+    534.0,
+    757.33
+   ],
+   "container": "c2.x",
+   "text": "refund requests and technical support go to different prompts.",
+   "size": 13.0,
+   "bold": false,
+   "fill": "2A1410",
+   "bg": "E2EFE6"
+  },
+  {
+   "id": "c3.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c3",
+   "rect": [
+    42.0,
+    802.0,
+    1044.0,
+    1112.33
+   ],
+   "fill": "2A1410",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c3",
+   "cls": "card",
+   "kind": "card",
+   "card": "c3",
+   "rect": [
+    36.0,
+    796.0,
+    1038.0,
+    1106.33
+   ],
+   "fill": "FFFFFF",
+   "border": "2A1410",
+   "border_w": 3
+  },
+  {
+   "id": "c3.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c3",
+   "rect": [
+    54.0,
+    813.33,
+    228.67,
+    829.33
+   ],
+   "container": "c3",
+   "text": "Parallel Fan-out",
+   "size": 21.0,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c3.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c3",
+   "rect": [
+    995.0,
+    813.67,
+    1020.0,
+    828.67
+   ],
+   "container": "c3",
+   "text": "03",
+   "size": 20,
+   "bold": true,
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c3.n1",
+   "cls": "box",
+   "kind": "node",
+   "card": "c3",
+   "rect": [
+    337.0,
+    921.67,
+    406.33,
+    951.67
+   ],
+   "fill": "FFEBB5",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c3.lb1",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c3",
+   "rect": [
+    356.33,
+    930.33,
+    387.0,
+    945.0
+   ],
+   "container": "c3.n1",
+   "text": "Split",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFEBB5"
+  },
+  {
+   "id": "c3.n2",
+   "cls": "box",
+   "kind": "node",
+   "card": "c3",
+   "rect": [
+    502.33,
+    901.67,
+    571.67,
+    931.67
+   ],
+   "fill": "FFD8C8",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c3.lb2",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c3",
+   "rect": [
+    532.0,
+    911.67,
+    541.67,
+    921.33
+   ],
+   "container": "c3.n2",
+   "text": "A",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "c3.n3",
+   "cls": "box",
+   "kind": "node",
+   "card": "c3",
+   "rect": [
+    502.33,
+    941.67,
+    571.67,
+    971.67
+   ],
+   "fill": "FFD8C8",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c3.lb3",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c3",
+   "rect": [
+    532.67,
+    951.67,
+    541.33,
+    961.33
+   ],
+   "container": "c3.n3",
+   "text": "B",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "c3.n4",
+   "cls": "box",
+   "kind": "node",
+   "card": "c3",
+   "rect": [
+    667.67,
+    921.67,
+    737.0,
+    951.67
+   ],
+   "fill": "FFD8C8",
+   "border": "2A1410",
+   "border_w": 2
+  },
+  {
+   "id": "c3.lb4",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c3",
+   "rect": [
+    680.67,
+    931.67,
+    724.0,
+    945.0
+   ],
+   "container": "c3.n4",
+   "text": "Merge",
+   "size": 13.33,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "FFD8C8"
+  },
+  {
+   "id": "c3.e1",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c3",
+   "src": "c3.n1",
+   "dst": "c3.n2",
+   "points": [
+    [
+     406.33,
+     929.67
+    ],
+    [
+     449.33,
+     929.67
+    ],
+    [
+     449.33,
+     916.67
+    ],
+    [
+     502.33,
+     916.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c3.e2",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c3",
+   "src": "c3.n1",
+   "dst": "c3.n3",
+   "points": [
+    [
+     406.33,
+     943.67
+    ],
+    [
+     459.33,
+     943.67
+    ],
+    [
+     459.33,
+     956.67
+    ],
+    [
+     502.33,
+     956.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c3.e3",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c3",
+   "src": "c3.n2",
+   "dst": "c3.n4",
+   "points": [
+    [
+     571.67,
+     916.67
+    ],
+    [
+     614.67,
+     916.67
+    ],
+    [
+     614.67,
+     929.67
+    ],
+    [
+     667.67,
+     929.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c3.e4",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c3",
+   "src": "c3.n3",
+   "dst": "c3.n4",
+   "points": [
+    [
+     571.67,
+     956.67
+    ],
+    [
+     624.67,
+     956.67
+    ],
+    [
+     624.67,
+     943.67
+    ],
+    [
+     667.67,
+     943.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "D9431E",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c3.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c3",
+   "rect": [
+    54.0,
+    1041.0,
+    566.33,
+    1056.67
+   ],
+   "container": "c3",
+   "text": "Run branches at the same time, then merge or compare the results.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "6B524B",
+   "bg": "FFFFFF"
+  },
+  {
+   "id": "c3.x",
+   "cls": "box",
+   "kind": "strip",
+   "card": "c3",
+   "rect": [
+    48.0,
+    1065.0,
+    1026.0,
+    1094.33
+   ],
+   "fill": "E2EFE6",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c3.xl",
+   "cls": "text",
+   "kind": "example-label",
+   "card": "c3",
+   "rect": [
+    58.0,
+    1074.67,
+    119.67,
+    1087.67
+   ],
+   "container": "c3.x",
+   "text": "Example:",
+   "size": 13.0,
+   "bold": true,
+   "fill": "2A1410",
+   "bg": "E2EFE6"
+  },
+  {
+   "id": "c3.x1",
+   "cls": "text",
+   "kind": "example",
+   "card": "c3",
+   "rect": [
+    124.0,
+    1074.33,
+    510.0,
+    1087.67
+   ],
+   "container": "c3.x",
+   "text": "separate prompts review the same code for vulnerabilities.",
+   "size": 13.0,
+   "bold": false,
+   "fill": "2A1410",
+   "bg": "E2EFE6"
+  },
+  {
+   "id": "divider",
+   "cls": "box",
+   "kind": "divider",
+   "card": null,
+   "rect": [
+    36.0,
+    1276.0,
+    1044.0,
+    1278.0
+   ],
+   "fill": "6B524B",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "footer",
+   "cls": "text",
+   "kind": "footer",
+   "card": null,
+   "rect": [
+    461.67,
+    1311.33,
+    618.33,
+    1332.67
+   ],
+   "container": "footer",
+   "text": "Vikash Agrawal",
+   "size": 20,
+   "bold": false,
+   "fill": "2A1410",
+   "bg": "FFF3EC"
+  }
+ ]
+}

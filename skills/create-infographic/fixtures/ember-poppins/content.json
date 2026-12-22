@@ -1,0 +1,65 @@
+{
+  "title": ["Three Agent Patterns"],
+  "subtitle": "One column, with a sourced example on every card.",
+  "takeaway": "Every example on the picture has a source row.",
+  "examples": true,
+  "palette": "ember",
+  "font": "poppins",
+  "sections": [
+    {
+      "label": "PATTERNS",
+      "tag": "flow + examples",
+      "cards": [
+        {
+          "type": "flow",
+          "title": "ReAct",
+          "text": "Decide, use a tool, read the result, repeat.",
+          "example": "answer a question by calling a Wikipedia API.",
+          "nodes": [
+            {"id": "decide", "label": "Decide", "emphasis": true},
+            {"id": "tool", "label": "Tool"},
+            {"id": "observe", "label": "Observe"}
+          ],
+          "edges": [
+            {"from": "decide", "to": "tool"},
+            {"from": "tool", "to": "observe"},
+            {"from": "observe", "to": "decide"}
+          ]
+        },
+        {
+          "type": "flow",
+          "title": "Routing",
+          "text": "Classify the request, then send it to one specialist.",
+          "example": "refund requests and technical support go to different prompts.",
+          "nodes": [
+            {"id": "route", "label": "Route", "emphasis": true},
+            {"id": "a", "label": "A"},
+            {"id": "b", "label": "B"}
+          ],
+          "edges": [
+            {"from": "route", "to": "a"},
+            {"from": "route", "to": "b"}
+          ]
+        },
+        {
+          "type": "flow",
+          "title": "Parallel Fan-out",
+          "text": "Run branches at the same time, then merge or compare the results.",
+          "example": "separate prompts review the same code for vulnerabilities.",
+          "nodes": [
+            {"id": "split", "label": "Split", "emphasis": true},
+            {"id": "a", "label": "A"},
+            {"id": "b", "label": "B"},
+            {"id": "merge", "label": "Merge"}
+          ],
+          "edges": [
+            {"from": "split", "to": "a"},
+            {"from": "split", "to": "b"},
+            {"from": "a", "to": "merge"},
+            {"from": "b", "to": "merge"}
+          ]
+        }
+      ]
+    }
+  ]
+}

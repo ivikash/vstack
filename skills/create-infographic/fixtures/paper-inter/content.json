@@ -1,0 +1,51 @@
+{
+  "title": ["How One Infographic", "Gets Checked"],
+  "subtitle": "One content file, one drawing program, one checker.",
+  "takeaway": "A picture with any finding is never delivered.",
+  "examples": false,
+  "palette": "paper",
+  "font": "inter",
+  "sections": [
+    {
+      "label": "THE CHECK",
+      "tag": "text + steps + stat + compare",
+      "cards": [
+        {
+          "type": "text",
+          "title": "What the checker measures",
+          "text": "Every arrow, box and text block is measured twice, once from the geometry file and once from the pixel masks. A single finding fails the picture."
+        },
+        {
+          "type": "steps",
+          "title": "How a run goes",
+          "text": "The drawing program redraws by itself when the check fails.",
+          "steps": [
+            "Write the content file",
+            "Draw the picture",
+            "Read the check report"
+          ]
+        },
+        {
+          "type": "stat",
+          "title": "Redraw limit",
+          "text": "After the last attempt the picture is saved with FAILED in its name.",
+          "value": "5",
+          "label": "attempts at most, each with another arrangement"
+        },
+        {
+          "type": "compare",
+          "title": "Two methods",
+          "text": "The two methods share no code, and either one fails the picture.",
+          "left": {
+            "label": "Geometry",
+            "items": ["Rectangles and arrow paths", "Exact arithmetic"]
+          },
+          "right": {
+            "label": "Pixels",
+            "items": ["One mask per element", "Grown by the clearance"]
+          }
+        }
+      ]
+    }
+  ]
+}

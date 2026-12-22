@@ -1,0 +1,1484 @@
+{
+ "canvas": [
+  1080,
+  1350
+ ],
+ "footer_band": [
+  0,
+  1290,
+  1080,
+  1350
+ ],
+ "footer": "Vikash Agrawal",
+ "palette": "midnight",
+ "colors": {
+  "bg": "0B1220",
+  "card": "162033",
+  "ink": "F4F6FA",
+  "muted": "A9B4C6",
+  "accent": "FFC24B",
+  "tints": [
+   "4A3C12",
+   "1F4038",
+   "27365A"
+  ]
+ },
+ "font": "plus-jakarta-sans",
+ "fonts": [
+  {
+   "file": "PlusJakartaSans.ttf",
+   "sha256": "89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdedcf02ee9099ff68bc8"
+  }
+ ],
+ "attempt": 1,
+ "max_attempts": 5,
+ "variant": "roomy",
+ "earlier_attempts": [],
+ "content_sha256": "969eff6ad61e1b54b59bf9ff2ce3c5a6d907393ca90fa70da86f497be879c8e3",
+ "elements": [
+  {
+   "id": "title.1",
+   "cls": "text",
+   "kind": "title",
+   "card": null,
+   "rect": [
+    362.67,
+    33.0,
+    717.33,
+    78.33
+   ],
+   "container": "page",
+   "text": "Five Card Types",
+   "size": 46.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "0B1220"
+  },
+  {
+   "id": "title.2",
+   "cls": "text",
+   "kind": "title",
+   "card": null,
+   "rect": [
+    365.33,
+    87.0,
+    715.0,
+    122.67
+   ],
+   "container": "page",
+   "text": "in Two Columns",
+   "size": 46.0,
+   "bold": true,
+   "fill": "FFC24B",
+   "bg": "0B1220"
+  },
+  {
+   "id": "subtitle",
+   "cls": "text",
+   "kind": "subtitle",
+   "card": null,
+   "rect": [
+    320.0,
+    141.33,
+    760.33,
+    159.0
+   ],
+   "container": "page",
+   "text": "Each card type drawn once on the Midnight palette.",
+   "size": 18.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "0B1220"
+  },
+  {
+   "id": "s1.pill",
+   "cls": "box",
+   "kind": "pill",
+   "card": null,
+   "rect": [
+    36.0,
+    175.0,
+    523.0,
+    213.0
+   ],
+   "fill": "1F4038",
+   "border": "F4F6FA",
+   "border_w": 2.5
+  },
+  {
+   "id": "s1.label",
+   "cls": "text",
+   "kind": "section-label",
+   "card": null,
+   "rect": [
+    52.0,
+    186.0,
+    132.0,
+    201.67
+   ],
+   "container": "s1.pill",
+   "text": "SHAPES",
+   "size": 20.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "s1.tag",
+   "cls": "text",
+   "kind": "section-tag",
+   "card": null,
+   "rect": [
+    386.33,
+    188.67,
+    507.0,
+    201.67
+   ],
+   "container": "s1.pill",
+   "text": "flow + text + steps",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "s2.pill",
+   "cls": "box",
+   "kind": "pill",
+   "card": null,
+   "rect": [
+    551.0,
+    175.0,
+    1038.0,
+    213.0
+   ],
+   "fill": "27365A",
+   "border": "F4F6FA",
+   "border_w": 2.5
+  },
+  {
+   "id": "s2.label",
+   "cls": "text",
+   "kind": "section-label",
+   "card": null,
+   "rect": [
+    567.0,
+    186.0,
+    666.33,
+    201.67
+   ],
+   "container": "s2.pill",
+   "text": "NUMBERS",
+   "size": 20.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "27365A"
+  },
+  {
+   "id": "s2.tag",
+   "cls": "text",
+   "kind": "section-tag",
+   "card": null,
+   "rect": [
+    879.67,
+    188.67,
+    1022.0,
+    201.67
+   ],
+   "container": "s2.pill",
+   "text": "stat + compare + flow",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "27365A"
+  },
+  {
+   "id": "c1.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c1",
+   "rect": [
+    42.0,
+    231.0,
+    529.0,
+    477.33
+   ],
+   "fill": "F4F6FA",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c1",
+   "cls": "card",
+   "kind": "card",
+   "card": "c1",
+   "rect": [
+    36.0,
+    225.0,
+    523.0,
+    471.33
+   ],
+   "fill": "162033",
+   "border": "F4F6FA",
+   "border_w": 3
+  },
+  {
+   "id": "c1.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c1",
+   "rect": [
+    54.0,
+    242.33,
+    193.33,
+    263.0
+   ],
+   "container": "c1",
+   "text": "Flow diagram",
+   "size": 21.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c1.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c1",
+   "rect": [
+    482.67,
+    242.67,
+    505.0,
+    258.33
+   ],
+   "container": "c1",
+   "text": "01",
+   "size": 20,
+   "bold": true,
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c1.n1",
+   "cls": "box",
+   "kind": "node",
+   "card": "c1",
+   "rect": [
+    81.0,
+    318.67,
+    149.33,
+    348.67
+   ],
+   "fill": "4A3C12",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c1.lb1",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c1",
+   "rect": [
+    97.33,
+    328.67,
+    133.0,
+    339.0
+   ],
+   "container": "c1.n1",
+   "text": "Write",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "4A3C12"
+  },
+  {
+   "id": "c1.n2",
+   "cls": "box",
+   "kind": "node",
+   "card": "c1",
+   "rect": [
+    245.33,
+    318.67,
+    313.67,
+    348.67
+   ],
+   "fill": "1F4038",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c1.lb2",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c1",
+   "rect": [
+    262.0,
+    328.67,
+    297.0,
+    339.0
+   ],
+   "container": "c1.n2",
+   "text": "Draw",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "c1.n3",
+   "cls": "box",
+   "kind": "node",
+   "card": "c1",
+   "rect": [
+    409.67,
+    318.67,
+    478.0,
+    348.67
+   ],
+   "fill": "1F4038",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c1.lb3",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c1",
+   "rect": [
+    422.67,
+    328.33,
+    465.0,
+    339.0
+   ],
+   "container": "c1.n3",
+   "text": "Check",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "c1.e1",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c1",
+   "src": "c1.n1",
+   "dst": "c1.n2",
+   "points": [
+    [
+     149.33,
+     333.67
+    ],
+    [
+     245.33,
+     333.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c1.e2",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c1",
+   "src": "c1.n2",
+   "dst": "c1.n3",
+   "points": [
+    [
+     313.67,
+     333.67
+    ],
+    [
+     409.67,
+     333.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c1.e3",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c1",
+   "src": "c1.n3",
+   "dst": "c1.n2",
+   "points": [
+    [
+     444.0,
+     348.67
+    ],
+    [
+     444.0,
+     363.67
+    ],
+    [
+     279.33,
+     363.67
+    ],
+    [
+     279.33,
+     348.67
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c1.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c1",
+   "rect": [
+    54.0,
+    424.0,
+    284.33,
+    439.0
+   ],
+   "container": "c1",
+   "text": "Boxes and arrows, placed by the",
+   "size": 15.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "c1.d2",
+   "cls": "text",
+   "kind": "description",
+   "card": "c1",
+   "rect": [
+    54.0,
+    443.67,
+    285.0,
+    458.67
+   ],
+   "container": "c1",
+   "text": "program from nodes and edges.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "c2.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c2",
+   "rect": [
+    42.0,
+    497.33,
+    529.0,
+    654.67
+   ],
+   "fill": "F4F6FA",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c2",
+   "cls": "card",
+   "kind": "card",
+   "card": "c2",
+   "rect": [
+    36.0,
+    491.33,
+    523.0,
+    648.67
+   ],
+   "fill": "162033",
+   "border": "F4F6FA",
+   "border_w": 3
+  },
+  {
+   "id": "c2.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c2",
+   "rect": [
+    54.0,
+    508.67,
+    149.67,
+    525.0
+   ],
+   "container": "c2",
+   "text": "Plain text",
+   "size": 21.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c2.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c2",
+   "rect": [
+    479.0,
+    509.0,
+    505.0,
+    524.67
+   ],
+   "container": "c2",
+   "text": "02",
+   "size": 20,
+   "bold": true,
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c2.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c2",
+   "rect": [
+    54.0,
+    571.67,
+    300.67,
+    586.67
+   ],
+   "container": "c2",
+   "text": "A title and a short paragraph. Use it",
+   "size": 15.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "c2.d2",
+   "cls": "text",
+   "kind": "description",
+   "card": "c2",
+   "rect": [
+    54.0,
+    591.33,
+    325.67,
+    606.0
+   ],
+   "container": "c2",
+   "text": "when the item has no shape of its own.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "c3.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c3",
+   "rect": [
+    42.0,
+    674.33,
+    529.0,
+    960.33
+   ],
+   "fill": "F4F6FA",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c3",
+   "cls": "card",
+   "kind": "card",
+   "card": "c3",
+   "rect": [
+    36.0,
+    668.33,
+    523.0,
+    954.33
+   ],
+   "fill": "162033",
+   "border": "F4F6FA",
+   "border_w": 3
+  },
+  {
+   "id": "c3.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c3",
+   "rect": [
+    54.0,
+    685.67,
+    225.0,
+    706.0
+   ],
+   "container": "c3",
+   "text": "Numbered steps",
+   "size": 21.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c3.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c3",
+   "rect": [
+    478.67,
+    686.0,
+    505.0,
+    701.67
+   ],
+   "container": "c3",
+   "text": "03",
+   "size": 20,
+   "bold": true,
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c3.b1",
+   "cls": "box",
+   "kind": "badge",
+   "card": "c3",
+   "rect": [
+    54.0,
+    769.33,
+    80.0,
+    795.33
+   ],
+   "fill": "4A3C12",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c3.k1",
+   "cls": "text",
+   "kind": "step-number",
+   "card": "c3",
+   "rect": [
+    64.33,
+    777.67,
+    69.67,
+    787.33
+   ],
+   "container": "c3.b1",
+   "text": "1",
+   "size": 12.67,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "4A3C12"
+  },
+  {
+   "id": "c3.s1",
+   "cls": "text",
+   "kind": "step",
+   "card": "c3",
+   "rect": [
+    90.0,
+    777.0,
+    181.33,
+    790.67
+   ],
+   "container": "c3",
+   "text": "Pick the topic",
+   "size": 14.0,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c3.b2",
+   "cls": "box",
+   "kind": "badge",
+   "card": "c3",
+   "rect": [
+    54.0,
+    802.33,
+    80.0,
+    828.33
+   ],
+   "fill": "4A3C12",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c3.k2",
+   "cls": "text",
+   "kind": "step-number",
+   "card": "c3",
+   "rect": [
+    63.33,
+    810.33,
+    71.0,
+    820.0
+   ],
+   "container": "c3.b2",
+   "text": "2",
+   "size": 12.67,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "4A3C12"
+  },
+  {
+   "id": "c3.s2",
+   "cls": "text",
+   "kind": "step",
+   "card": "c3",
+   "rect": [
+    90.0,
+    810.0,
+    190.33,
+    821.0
+   ],
+   "container": "c3",
+   "text": "Write the cards",
+   "size": 14.0,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c3.b3",
+   "cls": "box",
+   "kind": "badge",
+   "card": "c3",
+   "rect": [
+    54.0,
+    835.33,
+    80.0,
+    861.33
+   ],
+   "fill": "4A3C12",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c3.k3",
+   "cls": "text",
+   "kind": "step-number",
+   "card": "c3",
+   "rect": [
+    63.0,
+    843.67,
+    70.67,
+    853.67
+   ],
+   "container": "c3.b3",
+   "text": "3",
+   "size": 12.67,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "4A3C12"
+  },
+  {
+   "id": "c3.s3",
+   "cls": "text",
+   "kind": "step",
+   "card": "c3",
+   "rect": [
+    90.0,
+    843.0,
+    257.67,
+    857.0
+   ],
+   "container": "c3",
+   "text": "Run the drawing program",
+   "size": 14.0,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c3.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c3",
+   "rect": [
+    54.0,
+    926.67,
+    240.67,
+    941.33
+   ],
+   "container": "c3",
+   "text": "One line per step, in order.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "c4.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c4",
+   "rect": [
+    557.0,
+    231.0,
+    1044.0,
+    447.33
+   ],
+   "fill": "F4F6FA",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c4",
+   "cls": "card",
+   "kind": "card",
+   "card": "c4",
+   "rect": [
+    551.0,
+    225.0,
+    1038.0,
+    441.33
+   ],
+   "fill": "162033",
+   "border": "F4F6FA",
+   "border_w": 3
+  },
+  {
+   "id": "c4.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c4",
+   "rect": [
+    569.0,
+    242.33,
+    733.33,
+    263.0
+   ],
+   "container": "c4",
+   "text": "One big number",
+   "size": 21.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c4.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c4",
+   "rect": [
+    992.67,
+    242.67,
+    1020.0,
+    258.33
+   ],
+   "container": "c4",
+   "text": "04",
+   "size": 20,
+   "bold": true,
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c4.v",
+   "cls": "text",
+   "kind": "stat-value",
+   "card": "c4",
+   "rect": [
+    569.0,
+    320.67,
+    598.0,
+    353.67
+   ],
+   "container": "c4",
+   "text": "4",
+   "size": 44.0,
+   "bold": true,
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c4.vl1",
+   "cls": "text",
+   "kind": "stat-label",
+   "card": "c4",
+   "rect": [
+    616.0,
+    331.33,
+    797.33,
+    346.0
+   ],
+   "container": "c4",
+   "text": "palettes ship with the skill",
+   "size": 15.0,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c4.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c4",
+   "rect": [
+    569.0,
+    413.33,
+    861.67,
+    425.33
+   ],
+   "container": "c4",
+   "text": "The number is drawn in the accent colour.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "c5.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c5",
+   "rect": [
+    557.0,
+    467.0,
+    1044.0,
+    752.67
+   ],
+   "fill": "F4F6FA",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c5",
+   "cls": "card",
+   "kind": "card",
+   "card": "c5",
+   "rect": [
+    551.0,
+    461.0,
+    1038.0,
+    746.67
+   ],
+   "fill": "162033",
+   "border": "F4F6FA",
+   "border_w": 3
+  },
+  {
+   "id": "c5.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c5",
+   "rect": [
+    569.0,
+    478.33,
+    829.0,
+    498.67
+   ],
+   "container": "c5",
+   "text": "Two-column comparison",
+   "size": 21.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c5.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c5",
+   "rect": [
+    993.67,
+    478.67,
+    1020.0,
+    494.33
+   ],
+   "container": "c5",
+   "text": "05",
+   "size": 20,
+   "bold": true,
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c5.p1",
+   "cls": "box",
+   "kind": "panel",
+   "card": "c5",
+   "rect": [
+    569.0,
+    562.0,
+    788.67,
+    653.67
+   ],
+   "fill": "1F4038",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c5.p1.h",
+   "cls": "text",
+   "kind": "panel-label",
+   "card": "c5",
+   "rect": [
+    581.0,
+    575.67,
+    617.0,
+    588.67
+   ],
+   "container": "c5.p1",
+   "text": "Ships",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "c5.p1.i1",
+   "cls": "text",
+   "kind": "panel-item",
+   "card": "c5",
+   "rect": [
+    581.0,
+    595.0,
+    632.33,
+    607.67
+   ],
+   "container": "c5.p1",
+   "text": "Poppins",
+   "size": 13.0,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "c5.p1.i2",
+   "cls": "text",
+   "kind": "panel-item",
+   "card": "c5",
+   "rect": [
+    581.0,
+    613.0,
+    609.67,
+    623.33
+   ],
+   "container": "c5.p1",
+   "text": "Inter",
+   "size": 13.0,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "c5.p1.i3",
+   "cls": "text",
+   "kind": "panel-item",
+   "card": "c5",
+   "rect": [
+    581.0,
+    631.0,
+    685.33,
+    641.33
+   ],
+   "container": "c5.p1",
+   "text": "Plus Jakarta Sans",
+   "size": 13.0,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "c5.p2",
+   "cls": "box",
+   "kind": "panel",
+   "card": "c5",
+   "rect": [
+    800.67,
+    562.0,
+    1020.0,
+    653.67
+   ],
+   "fill": "27365A",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c5.p2.h",
+   "cls": "text",
+   "kind": "panel-label",
+   "card": "c5",
+   "rect": [
+    812.67,
+    575.67,
+    900.33,
+    588.67
+   ],
+   "container": "c5.p2",
+   "text": "Does not ship",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "27365A"
+  },
+  {
+   "id": "c5.p2.i1",
+   "cls": "text",
+   "kind": "panel-item",
+   "card": "c5",
+   "rect": [
+    812.67,
+    595.0,
+    905.67,
+    607.67
+   ],
+   "container": "c5.p2",
+   "text": "Space Grotesk",
+   "size": 13.0,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "27365A"
+  },
+  {
+   "id": "c5.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c5",
+   "rect": [
+    569.0,
+    719.33,
+    761.0,
+    734.33
+   ],
+   "container": "c5",
+   "text": "Two short lists side by side.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "c6.shadow",
+   "cls": "shadow",
+   "kind": "shadow",
+   "card": "c6",
+   "rect": [
+    557.0,
+    773.0,
+    1044.0,
+    992.0
+   ],
+   "fill": "F4F6FA",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "c6",
+   "cls": "card",
+   "kind": "card",
+   "card": "c6",
+   "rect": [
+    551.0,
+    767.0,
+    1038.0,
+    986.0
+   ],
+   "fill": "162033",
+   "border": "F4F6FA",
+   "border_w": 3
+  },
+  {
+   "id": "c6.title",
+   "cls": "text",
+   "kind": "card-title",
+   "card": "c6",
+   "rect": [
+    569.0,
+    784.33,
+    726.67,
+    805.0
+   ],
+   "container": "c6",
+   "text": "A skipped layer",
+   "size": 21.0,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "162033"
+  },
+  {
+   "id": "c6.num",
+   "cls": "text",
+   "kind": "card-number",
+   "card": "c6",
+   "rect": [
+    994.0,
+    784.67,
+    1020.0,
+    800.33
+   ],
+   "container": "c6",
+   "text": "06",
+   "size": 20,
+   "bold": true,
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c6.n1",
+   "cls": "box",
+   "kind": "node",
+   "card": "c6",
+   "rect": [
+    591.67,
+    865.33,
+    663.0,
+    895.33
+   ],
+   "fill": "4A3C12",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c6.lb1",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c6",
+   "rect": [
+    610.67,
+    875.0,
+    643.67,
+    885.67
+   ],
+   "container": "c6.n1",
+   "text": "Start",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "4A3C12"
+  },
+  {
+   "id": "c6.n2",
+   "cls": "box",
+   "kind": "node",
+   "card": "c6",
+   "rect": [
+    759.0,
+    855.33,
+    830.0,
+    885.33
+   ],
+   "fill": "1F4038",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c6.lb2",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c6",
+   "rect": [
+    772.0,
+    865.0,
+    817.33,
+    875.67
+   ],
+   "container": "c6.n2",
+   "text": "Middle",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "c6.n3",
+   "cls": "box",
+   "kind": "node",
+   "card": "c6",
+   "rect": [
+    926.0,
+    865.33,
+    997.33,
+    895.33
+   ],
+   "fill": "1F4038",
+   "border": "F4F6FA",
+   "border_w": 2
+  },
+  {
+   "id": "c6.lb3",
+   "cls": "text",
+   "kind": "node-label",
+   "card": "c6",
+   "rect": [
+    949.33,
+    875.0,
+    974.0,
+    885.67
+   ],
+   "container": "c6.n3",
+   "text": "End",
+   "size": 13.33,
+   "bold": true,
+   "fill": "F4F6FA",
+   "bg": "1F4038"
+  },
+  {
+   "id": "c6.e1",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c6",
+   "src": "c6.n1",
+   "dst": "c6.n2",
+   "points": [
+    [
+     663.0,
+     873.33
+    ],
+    [
+     706.0,
+     873.33
+    ],
+    [
+     706.0,
+     870.33
+    ],
+    [
+     759.0,
+     870.33
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c6.e2",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c6",
+   "src": "c6.n2",
+   "dst": "c6.n3",
+   "points": [
+    [
+     830.0,
+     870.33
+    ],
+    [
+     873.0,
+     870.33
+    ],
+    [
+     873.0,
+     873.33
+    ],
+    [
+     926.0,
+     873.33
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c6.e3",
+   "cls": "arrow",
+   "kind": "arrow",
+   "card": "c6",
+   "src": "c6.n1",
+   "dst": "c6.n3",
+   "points": [
+    [
+     663.0,
+     887.33
+    ],
+    [
+     716.0,
+     887.33
+    ],
+    [
+     716.0,
+     900.33
+    ],
+    [
+     883.0,
+     900.33
+    ],
+    [
+     883.0,
+     887.33
+    ],
+    [
+     926.0,
+     887.33
+    ]
+   ],
+   "width": 2.67,
+   "head": [
+    9.0,
+    4.67
+   ],
+   "fill": "FFC24B",
+   "bg": "162033"
+  },
+  {
+   "id": "c6.d1",
+   "cls": "text",
+   "kind": "description",
+   "card": "c6",
+   "rect": [
+    569.0,
+    958.0,
+    995.67,
+    973.0
+   ],
+   "container": "c6",
+   "text": "An arrow that skips a layer passes below the box in between.",
+   "size": 15.0,
+   "bold": false,
+   "fill": "A9B4C6",
+   "bg": "162033"
+  },
+  {
+   "id": "divider",
+   "cls": "box",
+   "kind": "divider",
+   "card": null,
+   "rect": [
+    36.0,
+    1276.0,
+    1044.0,
+    1278.0
+   ],
+   "fill": "A9B4C6",
+   "border": null,
+   "border_w": 0
+  },
+  {
+   "id": "footer",
+   "cls": "text",
+   "kind": "footer",
+   "card": null,
+   "rect": [
+    468.33,
+    1312.0,
+    611.33,
+    1332.0
+   ],
+   "container": "footer",
+   "text": "Vikash Agrawal",
+   "size": 20,
+   "bold": false,
+   "fill": "F4F6FA",
+   "bg": "0B1220"
+  }
+ ]
+}

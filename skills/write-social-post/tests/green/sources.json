@@ -1,0 +1,102 @@
+{
+  "rows": [
+    {
+      "id": "opening",
+      "claim": "What stops an agent that runs in a loop?\nA stopping condition, such as a maximum number of iterations.\n10 patterns, each with an example ↓",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "it's also common to include stopping conditions (such as a maximum number of iterations) to maintain control",
+      "verdict": "correct"
+    },
+    {
+      "id": "ReAct",
+      "claim": "answer a question by calling a Wikipedia API",
+      "url": "https://arxiv.org/abs/2210.03629",
+      "quote": "on question answering (HotpotQA) and fact verification (Fever), ReAct overcomes issues of hallucination and error propagation prevalent in chain-of-thought reasoning by interacting with a simple Wikipedia API",
+      "verdict": "correct"
+    },
+    {
+      "id": "Plan-and-Execute",
+      "claim": "split a maths problem into subtasks, then carry out the plan",
+      "url": "https://arxiv.org/abs/2305.04091",
+      "quote": "first, devising a plan to divide the entire task into smaller subtasks, and then carrying out the subtasks according to the plan [...] the math reasoning problem",
+      "verdict": "correct"
+    },
+    {
+      "id": "Plan-and-Execute (description)",
+      "claim": "Write the plan, run the steps, re-plan if the result falls short.",
+      "url": "https://www.langchain.com/blog/planning-agents",
+      "quote": "Once execution is completed, the agent is called again with a re-planning prompt, letting it decide whether to finish with a response or whether to generate a follow-up plan",
+      "verdict": "correct"
+    },
+    {
+      "id": "Reflection",
+      "claim": "write code, read the feedback, note what failed, try again",
+      "url": "https://arxiv.org/abs/2303.11366",
+      "quote": "Reflexion agents verbally reflect on task feedback signals, then maintain their own reflective text in an episodic memory buffer to induce better decision-making in subsequent trials [...] accuracy on the HumanEval coding benchmark",
+      "verdict": "correct"
+    },
+    {
+      "id": "Evaluator-Optimizer",
+      "claim": "one model translates literature, a second critiques the nuance",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "one LLM call generates a response while another provides evaluation and feedback in a loop [...] Literary translation where there are nuances that the translator LLM might not capture initially, but where an evaluator LLM can provide useful critiques.",
+      "verdict": "correct"
+    },
+    {
+      "id": "Tree Search",
+      "claim": "Game of 24, with 74% solved against 4% for chain-of-thought prompting",
+      "url": "https://arxiv.org/abs/2305.10601",
+      "quote": "in Game of 24, while GPT-4 with chain-of-thought prompting only solved 4% of tasks, our method achieved a success rate of 74%",
+      "verdict": "correct"
+    },
+    {
+      "id": "Prompt Chaining",
+      "claim": "write marketing copy, then translate it",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "Generating Marketing copy, then translating it into a different language.",
+      "verdict": "correct"
+    },
+    {
+      "id": "Routing",
+      "claim": "refund requests and technical support go to different prompts",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "Directing different types of customer service queries (general questions, refund requests, technical support) into different downstream processes, prompts, and tools.",
+      "verdict": "correct"
+    },
+    {
+      "id": "Parallel Fan-out",
+      "claim": "separate prompts review the same code for vulnerabilities",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "LLMs can sometimes work simultaneously on a task and have their outputs aggregated programmatically [...] Reviewing a piece of code for vulnerabilities, where several different prompts review and flag the code if they find a problem.",
+      "verdict": "correct"
+    },
+    {
+      "id": "Orchestrator-Workers",
+      "claim": "a coding product that edits a set of files for one request",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "a central LLM dynamically breaks down tasks, delegates them to worker LLMs, and synthesizes their results [...] Coding products that make complex changes to multiple files each time.",
+      "verdict": "correct"
+    },
+    {
+      "id": "Handoff Swarm",
+      "claim": "a triage agent passes a request to a sales or refunds agent",
+      "url": "https://raw.githubusercontent.com/openai/swarm/main/examples/triage_agent/README.md",
+      "quote": "a triage agent, which takes in user inputs and chooses whether to respond directly, or triage the request to a sales or refunds agent",
+      "verdict": "correct"
+    },
+    {
+      "id": "Handoff Swarm (description)",
+      "claim": "One agent hands the conversation to another agent.",
+      "url": "https://raw.githubusercontent.com/openai/swarm/main/README.md",
+      "quote": "An `Agent` encompasses `instructions` and `tools`, and can at any point choose to hand off a conversation to another `Agent`.",
+      "verdict": "correct"
+    },
+    {
+      "id": "closing",
+      "claim": "Give every loop a stopping condition, such as a maximum number of iterations.",
+      "url": "https://www.anthropic.com/engineering/building-effective-agents",
+      "quote": "it's also common to include stopping conditions (such as a maximum number of iterations) to maintain control",
+      "verdict": "correct"
+    }
+  ]
+}

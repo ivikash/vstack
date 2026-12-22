@@ -24,6 +24,14 @@
 #   agent-text  tools/agent_text_inventory.py: the root instruction files (README agent sections, docs/RULES.md) hold
 #               only reviewed one-sentence judgment claims, every deleted or converted claim in
 #               tools/agent-text/decisions.csv stays gone, and the extractor passes its selftest
+#   infographic skills/create-infographic/scripts/selftest.py: every rule of the picture checker (an arrow over an arrow, a box
+#               or text, text outside its box, boxes that touch, the footer band, the footer text, contrast, palette and
+#               font, size, card types, examples, sources, files) fails its deliberately broken sample, by geometry and by
+#               pixels, a tampered geometry file fails by pixels, a content file that cannot be drawn clean ends as FAILED
+#               after five attempts, and the stored fixtures pass. Skipped with a notice when Pillow is not installed
+#   social-post skills/write-social-post/scripts/selftest.py: every rule of the post checker (the opening lines, the 140 and
+#               2,200 character limits, one block per card, bold on titles only, one X post, the style rules, a sourced
+#               opening, sourced examples, no verdict other than correct) fails its broken sample and the green fixtures pass
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail=0
@@ -81,14 +89,14 @@ out=$(python3 bin/vstack verify-skills --dirs skills --skills $(ls skills) 2>&1)
 [ $fail -eq 0 ] && say frontmatter "ok ($(ls skills/*/SKILL.md | wc -l | tr -d ' ') skills, spec-conformant names and descriptions, frontmatter parses)"
 
 # loop -----------------------------------------------------------------------------------------
-for s in write-talent-card write-work-summary write-promo-doc write-exec-update rewrite rewrite-and-validate; do
+for s in write-talent-card write-work-summary write-promo-doc write-exec-update rewrite rewrite-and-validate write-social-post; do
   f="skills/$s/SKILL.md"
   grep -q 'validate-writing' "$f" || { say loop "FAIL: $f never invokes validate-writing"; fail=1; }
   grep -qiE 'minimum of two passes|at least two|minimum of TWO' "$f" || { say loop "FAIL: $f has no minimum-pass rule"; fail=1; }
   grep -qiE 'maximum of five|maxRounds|cap(ped)? (the loop )?at five|five passes|at 5 total passes' "$f" || { say loop "FAIL: $f has no maximum-pass cap"; fail=1; }
   grep -q 'house-rules' "$f" || { say loop "FAIL: $f never reads house-rules"; fail=1; }
 done
-[ $fail -eq 0 ] && say loop "ok (6 writer skills: gate, min 2, max 5, house-rules)"
+[ $fail -eq 0 ] && say loop "ok (7 writer skills: gate, min 2, max 5, house-rules)"
 
 # glossary -------------------------------------------------------------------------------------
 keys=$(grep -rhoE '`(principles|rating|levels|roles)\.[a-z_0-9]+`' skills --include=*.md | tr -d '`' | sort -u)
@@ -202,5 +210,22 @@ if python3 tools/agent_text_inventory.py selftest >/dev/null 2>&1 && out=$(pytho
   say agent-text "ok ($(echo "$out" | tail -1 | sed 's/^agent-text ok (//; s/)$//'))"
 else
   say agent-text "FAIL:"; python3 tools/agent_text_inventory.py selftest 2>&1 | tail -3; python3 tools/agent_text_inventory.py check 2>&1 | head -8; fail=1
+fi
+
+# infographic ----------------------------------------------------------------------------------
+# The drawing program and its checker need Pillow, the one dependency of the one skill that draws.
+if ! python3 -c "import PIL" >/dev/null 2>&1; then
+  say infographic "skipped (Pillow is not installed: pip install pillow)"
+elif out=$(python3 skills/create-infographic/scripts/selftest.py 2>&1); then
+  say infographic "ok ($(echo "$out" | tail -1 | sed 's/^selftest: //'))"
+else
+  say infographic "FAIL:"; echo "$out" | grep -v '^ok' | head -12 | sed 's/^/    /'; fail=1
+fi
+
+# social-post ----------------------------------------------------------------------------------
+if out=$(python3 skills/write-social-post/scripts/selftest.py 2>&1); then
+  say social-post "ok ($(echo "$out" | tail -1 | sed 's/^selftest: //'))"
+else
+  say social-post "FAIL:"; echo "$out" | grep -v '^ok' | head -12 | sed 's/^/    /'; fail=1
 fi
 exit $fail

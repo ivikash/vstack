@@ -63,6 +63,22 @@
         "run the gather stage: resolve each connector, fetch on cache miss, never write prose"
       ],
       "negative": ["write the executive update from this evidence", "validate the draft"]
+    },
+    "create-infographic": {
+      "positive": [
+        "create an infographic about ten patterns for AI agents",
+        "make a one-page picture with flow diagrams of boxes and arrows for this topic",
+        "draw an image that compares two options in two columns with a footer"
+      ],
+      "negative": ["write a LinkedIn post about this topic", "write the weekly leadership status update for the program"]
+    },
+    "write-social-post": {
+      "positive": [
+        "write a LinkedIn post and an X post for this topic",
+        "draft a tweet and a LinkedIn post with a sourced opening",
+        "write the social post text for the infographic in this output folder"
+      ],
+      "negative": ["create an infographic image with flow diagrams", "write a talent card for this person"]
     }
   }
 }

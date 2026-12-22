@@ -1,0 +1,42 @@
+{
+ "result": "pass",
+ "summary": "0 findings on attempt 1 of 5",
+ "finding_count": 0,
+ "attempt": 1,
+ "max_attempts": 5,
+ "variant": "roomy",
+ "earlier_attempts": [],
+ "picture": "infographic.png",
+ "findings": [],
+ "tests": {
+  "rule 4 geometry": 33,
+  "rule 4 pixels": 33,
+  "rule 5 geometry": 24,
+  "rule 5 pixels": 50,
+  "rule 6 geometry": 48,
+  "rule 6 pixels": 48,
+  "rule 7 geometry": 1,
+  "rule 7 pixels": 1,
+  "rule 8 colours": 33,
+  "rule 8 pixels": 33,
+  "rule 9 content": 6,
+  "rule 10 pixels": 1,
+  "rule 11 content": 4,
+  "rule 13 files": 5,
+  "rule 14 files": 105,
+  "rule 14 pixels": 1,
+  "rule 15 geometry": 149,
+  "rule 15 pixels": 149
+ },
+ "clearances_px": {
+  "arrow_arrow": 4,
+  "arrow_box": 4,
+  "arrow_text": 3,
+  "box_box": 4,
+  "card_card": 4,
+  "text_inset": 1,
+  "text_text": 1,
+  "pixel_slack": 1
+ },
+ "checked_at": "2026-12-22T08:35:15Z"
+}

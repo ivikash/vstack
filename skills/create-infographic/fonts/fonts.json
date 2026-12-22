@@ -1,0 +1,28 @@
+{
+  "pairs": {
+    "poppins": {
+      "heading": {"file": "Poppins-Bold.ttf", "variation": null},
+      "body": {"file": "Poppins-Medium.ttf", "variation": null}
+    },
+    "inter": {
+      "heading": {"file": "Inter.ttf", "variation": "ExtraBold"},
+      "body": {"file": "Inter.ttf", "variation": "Medium"}
+    },
+    "plus-jakarta-sans": {
+      "heading": {"file": "PlusJakartaSans.ttf", "variation": "ExtraBold"},
+      "body": {"file": "PlusJakartaSans.ttf", "variation": "Medium"}
+    }
+  },
+  "sha256": {
+    "Poppins-Bold.ttf": "983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c",
+    "Poppins-Medium.ttf": "90373e7d838d32468438fc3e152dca0bdb12edcab99ea639f158790b1ba1fd05",
+    "Inter.ttf": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+    "PlusJakartaSans.ttf": "89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdedcf02ee9099ff68bc8"
+  },
+  "licences": {
+    "Poppins-Bold.ttf": "OFL-Poppins.txt",
+    "Poppins-Medium.ttf": "OFL-Poppins.txt",
+    "Inter.ttf": "OFL-Inter.txt",
+    "PlusJakartaSans.ttf": "OFL-PlusJakartaSans.txt"
+  }
+}
