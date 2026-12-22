@@ -174,13 +174,14 @@ Run a minimum of two passes and a maximum of five passes. One pass is write, che
 5. Run the second reader when the only findings left are the ones of step 3 that wait for a read. It
    reads every row, then stamps. Copy its verdicts into `sources.json` and run the checker again. A
    text with another open finding is not read yet, since its fix changes the text and needs a new read.
-   A pass in which the checker already exits 0 needs no new read: the stamp proves the text is the one
-   the reader read.
+   A pass in which the checker already exits 0 needs no new read: the stamp shows the text has not
+   changed since the stamp was written. The checker cannot tell who wrote the stamp, and the rows of
+   `sources.json` are outside it, so only the second reader runs `stamp_read.py`, never the writer.
 6. Fix every finding of steps 3 to 5, then start the next pass.
 
 The second pass runs even when the first is clean. Stop after a pass in which the checker exits 0, every
 verdict is `correct` and the gate reports no blocker. The checker exits 0 only when the read stamp
-matches, so the last thing that touched the text was read.
+matches, so the text is the one that was stamped. That the stamp follows a real read is the reader's word.
 
 After pass five, a remaining finding fails the run. Say the posts are not ready and name the item the
 report names. Never drop an example silently, never hand over a post with a warning, and never resolve a

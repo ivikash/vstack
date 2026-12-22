@@ -121,7 +121,29 @@ clean, one input crashed and three honest inputs were refused.
 
 Known limits after round 3, stated in the skill text: one box feeding six or more boxes, and two return
 arrows of a wrapped chain that interleave, end as FAILED and never as a picture with crossing arrows. The
-pixel side of the text-size rule has 1.5 px of slack. Fonts cover Latin text only.
+pixel side of the text-size rule has 1.5 px of slack. No shipped font draws emoji, Chinese, Japanese or
+Arabic. Against D8: Pillow is no longer the only dependency of the picture skill, because rule 18 needs
+the repository's `scripts/style-check.py` and the sister skill's `post-rules.json`.
+
+## Third independent reads, 12/22/2026
+
+A third reviewer returned VERDICT: PASS by reading (no must-fix, four should-fix, ten notes). A third tester
+ran 40 cases: 35 ok, no overlap passed the checker, no crash. Three of the four should-fix findings were
+sentences in the two skill texts and are corrected (the empty-page rule does go through every arrangement,
+the stamp shows the text is unchanged and not who wrote it, the read and the stamp come before the draw).
+
+Open after three rounds, none of them a picture with overlapping lines:
+
+| # | Finding | Kind |
+|---|---|---|
+| 1 | A long section label or a long stat row still sets the size of the whole page, so a page with 15 px text and a third of it empty passes | layout quality |
+| 2 | Wrapped entries of a compare card have no marker and read as one run of lines | layout quality |
+| 3 | A section label and tag that are both long are drawn over each other and the run ends as FAILED. A long stat value with a long label is refused in two columns. No stated limit covers either | refuses honest content |
+| 4 | Two links in one `url` still pass in three shapes (after a `?`, after `/web/`, a second link with no scheme), and `https://.` passes as a link | sources rule |
+| 5 | Two returns that end on the left side of one box cross when listed nearer source first, and the run ends as FAILED | routing limit |
+| 6 | The fraction rule lets a date written `1/2` pass on the image | owner's ruling |
+| 7 | The two digest implementations are not pinned to one shared object in the selftests | test gap |
+| 8 | The stamp can be written by the writer. Only the skill text forbids it | instruction only |
 
 Still open: the owner's rulings on D11 (the example strip wraps to two lines) and D13 (a
 question as line 1), a source for the subtitle of a picture, proof on a second host, and three points that

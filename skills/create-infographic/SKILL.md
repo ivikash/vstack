@@ -126,7 +126,11 @@ An example is correct only when two things hold.
    that page that supports it). An example with no source is rewritten or dropped, and then every
    card still needs one.
 2. A reader that did not write the content sets `verdict` to `correct`, `wrong` or `cannot tell`.
-   Use a fresh context for that reader. Give it the row and the page, nothing else.
+   Use a fresh context for that reader. Give it the rows, the pages and the content file, and not
+   the writer's reasoning. The reader, never the writer, runs `stamp_read.py` when every verdict is
+   set. The read and the stamp come before the draw, because with `examples` true the draw fails
+   rule 12 without them. The stamp shows the text has not changed since it was written. It does not
+   show who wrote it.
 
 Anything other than `correct` blocks the run. Rewrite the example and have it read again, at most
 five reads per example. If it is still not `correct`, stop, fail the run and name the card. Never
@@ -196,8 +200,8 @@ Exit codes of `draw.py` and `check.py`:
 slowest valid page (two sections of 8 cards, each a flow diagram at the limits) took about 6 seconds
 to draw and 1 second to check on the build host.
 
-A finding that no arrangement can fix (a missing example, a wrong verdict, a house rule, an empty
-page) stops the loop at once. When the run fails, change the content, not the program: shorten the
+A finding that no arrangement can fix (a missing example, a wrong verdict, a house rule) stops the
+loop at once. When the run fails, change the content, not the program: shorten the
 text the report names, split a card, remove a card, or simplify the flow diagram. Then draw again.
 Never edit `geometry.json` or `masks.png`, never rename a FAILED picture, and never draw by hand.
 
