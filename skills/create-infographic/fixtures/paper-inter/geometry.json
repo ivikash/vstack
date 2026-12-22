@@ -33,7 +33,7 @@
  "attempt": 1,
  "max_attempts": 5,
  "variant": "roomy",
- "zoom": 1.562,
+ "zoom": 1.547,
  "earlier_attempts": [],
  "content_sha256": "ff86f113655fa5dd5aaefbbd5b05f845c9ea65f25fc623fe0094ba75d335b345",
  "elements": [
@@ -44,9 +44,9 @@
    "card": null,
    "rect": [
     245.67,
-    34.33,
+    34.0,
     835.67,
-    91.67
+    91.33
    ],
    "container": "page",
    "text": "How One Infographic",
@@ -62,9 +62,9 @@
    "card": null,
    "rect": [
     344.0,
-    103.67,
+    103.33,
     734.67,
-    146.67
+    146.33
    ],
    "container": "page",
    "text": "Gets Checked",
@@ -80,9 +80,9 @@
    "card": null,
    "rect": [
     256.33,
-    170.33,
+    170.0,
     823.33,
-    192.67
+    192.33
    ],
    "container": "page",
    "text": "One content file, one drawing program, one checker.",
@@ -98,9 +98,9 @@
    "card": null,
    "rect": [
     36.0,
-    212.67,
+    212.33,
     1038.0,
-    260.33
+    260.0
    ],
    "fill": "D2ECD0",
    "border": "020309",
@@ -113,9 +113,9 @@
    "card": null,
    "rect": [
     52.67,
-    227.0,
+    226.67,
     197.33,
-    246.0
+    245.67
    ],
    "container": "s1.pill",
    "text": "THE CHECK",
@@ -130,14 +130,14 @@
    "kind": "section-tag",
    "card": null,
    "rect": [
-    777.67,
-    231.0,
-    1021.33,
-    246.33
+    773.0,
+    230.33,
+    1021.67,
+    246.0
    ],
    "container": "s1.pill",
    "text": "text + steps + stat + compare",
-   "size": 17.0,
+   "size": 17.33,
    "bold": true,
    "fill": "020309",
    "bg": "D2ECD0"
@@ -149,9 +149,9 @@
    "card": "c1",
    "rect": [
     42.0,
-    281.33,
+    281.0,
     1044.0,
-    435.0
+    433.33
    ],
    "fill": "020309",
    "border": null,
@@ -164,9 +164,9 @@
    "card": "c1",
    "rect": [
     36.0,
-    275.33,
+    275.0,
     1038.0,
-    429.0
+    427.33
    ],
    "fill": "FFFFFF",
    "border": "020309",
@@ -179,13 +179,13 @@
    "card": "c1",
    "rect": [
     64.67,
-    303.33,
-    516.0,
-    327.67
+    302.67,
+    511.33,
+    326.67
    ],
    "container": "c1",
    "text": "What the checker measures",
-   "size": 32.67,
+   "size": 32.33,
    "bold": true,
    "fill": "020309",
    "bg": "FFFFFF"
@@ -196,14 +196,14 @@
    "kind": "card-number",
    "card": "c1",
    "rect": [
-    975.33,
-    303.33,
+    976.0,
+    303.0,
     1008.33,
-    327.0
+    326.33
    ],
    "container": "c1",
    "text": "01",
-   "size": 31.33,
+   "size": 31.0,
    "bold": true,
    "fill": "2F8A60",
    "bg": "FFFFFF"
@@ -215,9 +215,9 @@
    "card": "c1",
    "rect": [
     65.67,
-    355.0,
+    353.67,
     992.33,
-    378.33
+    377.0
    ],
    "container": "c1",
    "text": "Every arrow, box and text block is measured twice, once from the geometry file and",
@@ -233,9 +233,9 @@
    "card": "c1",
    "rect": [
     65.0,
-    385.33,
+    384.0,
     726.67,
-    408.67
+    407.33
    ],
    "container": "c1",
    "text": "once from the pixel masks. A single finding fails the picture.",
@@ -251,9 +251,9 @@
    "card": "c2",
    "rect": [
     42.0,
-    462.67,
+    460.67,
     1044.0,
-    742.0
+    737.33
    ],
    "fill": "020309",
    "border": null,
@@ -266,9 +266,9 @@
    "card": "c2",
    "rect": [
     36.0,
-    456.67,
+    454.67,
     1038.0,
-    736.0
+    731.33
    ],
    "fill": "FFFFFF",
    "border": "020309",
@@ -281,13 +281,13 @@
    "card": "c2",
    "rect": [
     65.67,
-    484.67,
-    311.0,
-    516.0
+    482.33,
+    308.33,
+    513.0
    ],
    "container": "c2",
    "text": "How a run goes",
-   "size": 32.67,
+   "size": 32.33,
    "bold": true,
    "fill": "020309",
    "bg": "FFFFFF"
@@ -298,14 +298,14 @@
    "kind": "card-number",
    "card": "c2",
    "rect": [
-    969.33,
-    484.67,
+    970.0,
+    482.67,
     1008.67,
-    508.33
+    506.0
    ],
    "container": "c2",
    "text": "02",
-   "size": 31.33,
+   "size": 31.0,
    "bold": true,
    "fill": "2F8A60",
    "bg": "FFFFFF"
@@ -317,9 +317,9 @@
    "card": "c2",
    "rect": [
     64.0,
-    530.67,
-    104.67,
-    571.33
+    527.67,
+    104.33,
+    568.0
    ],
    "fill": "FDEEC4",
    "border": "020309",
@@ -331,14 +331,14 @@
    "kind": "step-number",
    "card": "c2",
    "rect": [
-    80.67,
-    543.67,
+    80.0,
+    539.67,
     87.67,
-    558.0
+    555.67
    ],
    "container": "c2.b1",
    "text": "1",
-   "size": 19.67,
+   "size": 21.67,
    "bold": true,
    "fill": "020309",
    "bg": "FDEEC4"
@@ -349,14 +349,14 @@
    "kind": "step",
    "card": "c2",
    "rect": [
-    120.67,
-    542.0,
-    339.0,
-    559.33
+    120.0,
+    539.0,
+    335.33,
+    556.0
    ],
    "container": "c2",
    "text": "Write the content file",
-   "size": 22.0,
+   "size": 21.67,
    "bold": false,
    "fill": "020309",
    "bg": "FFFFFF"
@@ -368,9 +368,9 @@
    "card": "c2",
    "rect": [
     64.0,
-    582.33,
-    104.67,
-    623.0
+    578.67,
+    104.33,
+    619.0
    ],
    "fill": "FDEEC4",
    "border": "020309",
@@ -382,14 +382,14 @@
    "kind": "step-number",
    "card": "c2",
    "rect": [
-    78.67,
-    595.0,
-    89.67,
-    609.67
+    78.0,
+    590.67,
+    90.33,
+    606.67
    ],
    "container": "c2.b2",
    "text": "2",
-   "size": 19.67,
+   "size": 21.67,
    "bold": true,
    "fill": "020309",
    "bg": "FDEEC4"
@@ -400,14 +400,14 @@
    "kind": "step",
    "card": "c2",
    "rect": [
-    122.0,
-    594.0,
-    293.33,
-    615.33
+    121.33,
+    590.0,
+    290.33,
+    611.33
    ],
    "container": "c2",
    "text": "Draw the picture",
-   "size": 22.0,
+   "size": 21.67,
    "bold": false,
    "fill": "020309",
    "bg": "FFFFFF"
@@ -419,9 +419,9 @@
    "card": "c2",
    "rect": [
     64.0,
-    633.67,
-    104.67,
-    674.33
+    629.67,
+    104.33,
+    670.0
    ],
    "fill": "FDEEC4",
    "border": "020309",
@@ -433,14 +433,14 @@
    "kind": "step-number",
    "card": "c2",
    "rect": [
-    78.67,
-    646.67,
-    90.33,
-    661.67
+    77.67,
+    642.0,
+    90.67,
+    658.33
    ],
    "container": "c2.b3",
    "text": "3",
-   "size": 19.67,
+   "size": 21.67,
    "bold": true,
    "fill": "020309",
    "bg": "FDEEC4"
@@ -451,14 +451,14 @@
    "kind": "step",
    "card": "c2",
    "rect": [
-    122.0,
-    646.0,
-    352.67,
-    667.0
+    121.33,
+    642.0,
+    348.33,
+    662.67
    ],
    "container": "c2",
    "text": "Read the check report",
-   "size": 22.0,
+   "size": 21.67,
    "bold": false,
    "fill": "020309",
    "bg": "FFFFFF"
@@ -470,9 +470,9 @@
    "card": "c2",
    "rect": [
     65.0,
-    692.67,
+    688.0,
     736.33,
-    716.0
+    711.33
    ],
    "container": "c2",
    "text": "The drawing program redraws by itself when the check fails.",
@@ -488,9 +488,9 @@
    "card": "c3",
    "rect": [
     42.0,
-    770.0,
+    765.0,
     1044.0,
-    981.33
+    974.0
    ],
    "fill": "020309",
    "border": null,
@@ -503,9 +503,9 @@
    "card": "c3",
    "rect": [
     36.0,
-    764.0,
+    759.0,
     1038.0,
-    975.33
+    968.0
    ],
    "fill": "FFFFFF",
    "border": "020309",
@@ -518,13 +518,13 @@
    "card": "c3",
    "rect": [
     65.67,
-    790.67,
-    263.33,
-    816.33
+    785.0,
+    261.33,
+    810.67
    ],
    "container": "c3",
    "text": "Redraw limit",
-   "size": 32.67,
+   "size": 32.33,
    "bold": true,
    "fill": "020309",
    "bg": "FFFFFF"
@@ -535,14 +535,14 @@
    "kind": "card-number",
    "card": "c3",
    "rect": [
-    968.67,
-    792.0,
-    1008.67,
-    815.67
+    969.33,
+    787.0,
+    1009.0,
+    810.33
    ],
    "container": "c3",
    "text": "03",
-   "size": 31.33,
+   "size": 31.0,
    "bold": true,
    "fill": "2F8A60",
    "bg": "FFFFFF"
@@ -553,14 +553,14 @@
    "kind": "stat-value",
    "card": "c3",
    "rect": [
-    66.67,
-    850.67,
-    105.0,
-    901.67
+    66.33,
+    844.67,
+    104.67,
+    895.0
    ],
    "container": "c3",
    "text": "5",
-   "size": 68.67,
+   "size": 68.0,
    "bold": true,
    "fill": "2F8A60",
    "bg": "FFFFFF"
@@ -571,10 +571,10 @@
    "kind": "stat-label",
    "card": "c3",
    "rect": [
-    136.33,
-    866.67,
-    596.33,
-    889.67
+    135.67,
+    860.33,
+    595.67,
+    883.33
    ],
    "container": "c3",
    "text": "attempts, each with another arrangement",
@@ -590,9 +590,9 @@
    "card": "c3",
    "rect": [
     64.33,
-    931.67,
+    924.67,
     792.33,
-    954.67
+    947.67
    ],
    "container": "c3",
    "text": "After the last attempt the picture is saved with FAILED in its name.",
@@ -608,9 +608,9 @@
    "card": "c4",
    "rect": [
     42.0,
-    1009.33,
+    1002.0,
     1044.0,
-    1260.67
+    1261.0
    ],
    "fill": "020309",
    "border": null,
@@ -623,9 +623,9 @@
    "card": "c4",
    "rect": [
     36.0,
-    1003.33,
+    996.0,
     1038.0,
-    1254.67
+    1255.0
    ],
    "fill": "FFFFFF",
    "border": "020309",
@@ -638,13 +638,13 @@
    "card": "c4",
    "rect": [
     65.0,
-    1031.33,
-    281.67,
-    1055.67
+    1023.67,
+    279.33,
+    1047.67
    ],
    "container": "c4",
    "text": "Two methods",
-   "size": 32.67,
+   "size": 32.33,
    "bold": true,
    "fill": "020309",
    "bg": "FFFFFF"
@@ -655,14 +655,14 @@
    "kind": "card-number",
    "card": "c4",
    "rect": [
-    967.67,
-    1031.33,
-    1008.67,
-    1055.0
+    968.33,
+    1024.0,
+    1009.0,
+    1047.33
    ],
    "container": "c4",
    "text": "04",
-   "size": 31.33,
+   "size": 31.0,
    "bold": true,
    "fill": "2F8A60",
    "bg": "FFFFFF"
@@ -674,9 +674,9 @@
    "card": "c4",
    "rect": [
     64.0,
-    1077.33,
-    527.33,
-    1193.0
+    1069.0,
+    528.0,
+    1193.67
    ],
    "fill": "D2ECD0",
    "border": "020309",
@@ -689,13 +689,13 @@
    "card": "c4",
    "rect": [
     83.33,
-    1099.0,
-    186.33,
-    1119.33
+    1091.33,
+    189.67,
+    1112.0
    ],
    "container": "c4.p1",
    "text": "Geometry",
-   "size": 21.0,
+   "size": 21.67,
    "bold": true,
    "fill": "020309",
    "bg": "D2ECD0"
@@ -706,14 +706,14 @@
    "kind": "panel-item",
    "card": "c4",
    "rect": [
-    84.0,
-    1129.33,
-    353.0,
-    1149.0
+    84.33,
+    1122.33,
+    370.67,
+    1143.33
    ],
    "container": "c4.p1",
    "text": "Rectangles and arrow paths",
-   "size": 20.33,
+   "size": 21.67,
    "bold": false,
    "fill": "020309",
    "bg": "D2ECD0"
@@ -724,14 +724,14 @@
    "kind": "panel-item",
    "card": "c4",
    "rect": [
-    84.0,
-    1156.67,
-    238.67,
-    1172.67
+    84.33,
+    1156.33,
+    249.0,
+    1173.33
    ],
    "container": "c4.p1",
    "text": "Exact arithmetic",
-   "size": 20.33,
+   "size": 21.67,
    "bold": false,
    "fill": "020309",
    "bg": "D2ECD0"
@@ -743,9 +743,9 @@
    "card": "c4",
    "rect": [
     546.33,
-    1077.33,
-    1009.67,
-    1193.0
+    1069.0,
+    1010.33,
+    1193.67
    ],
    "fill": "E5F5F9",
    "border": "020309",
@@ -758,13 +758,13 @@
    "card": "c4",
    "rect": [
     566.0,
-    1098.33,
-    627.0,
-    1115.0
+    1090.33,
+    629.0,
+    1107.67
    ],
    "container": "c4.p2",
    "text": "Pixels",
-   "size": 21.0,
+   "size": 21.67,
    "bold": true,
    "fill": "020309",
    "bg": "E5F5F9"
@@ -776,13 +776,13 @@
    "card": "c4",
    "rect": [
     566.0,
-    1129.33,
-    783.33,
-    1148.67
+    1122.33,
+    797.33,
+    1143.0
    ],
    "container": "c4.p2",
    "text": "One mask per element",
-   "size": 20.33,
+   "size": 21.67,
    "bold": false,
    "fill": "020309",
    "bg": "E5F5F9"
@@ -794,13 +794,13 @@
    "card": "c4",
    "rect": [
     566.0,
-    1157.33,
-    795.0,
-    1176.67
+    1157.0,
+    810.0,
+    1177.67
    ],
    "container": "c4.p2",
    "text": "Grown by the clearance",
-   "size": 20.33,
+   "size": 21.67,
    "bold": false,
    "fill": "020309",
    "bg": "E5F5F9"
@@ -812,9 +812,9 @@
    "card": "c4",
    "rect": [
     65.0,
-    1211.33,
+    1211.67,
     780.0,
-    1234.33
+    1234.67
    ],
    "container": "c4",
    "text": "The two methods share no code, and either one fails the picture.",

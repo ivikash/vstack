@@ -19,17 +19,21 @@ pixels). Also runs:
   fixtures            every folder under ../fixtures passes as stored and passes when drawn again,
                       also after the footer in settings.json is changed
 
-Prints one line per case, then one line per fix of the 12/22/2026 fix round with its cases. Exit
-code 0 only when every case behaves as required. --keep DIR keeps the sample folders.
+Prints one line per case, then one line per fix of the two fix rounds of 12/22/2026 with its
+cases (`fix N` for the first round, `fix 3.N` for the round after the second review). Exit code 0
+only when every case behaves as required. --keep DIR keeps the sample folders.
 """
 import argparse
 import ast
 import contextlib
 import copy
+import hashlib
 import io
 import json
 import os
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -67,7 +71,7 @@ GREEN = page(["Two Ways to Call", "a Language Model"], "A loop repeats. A chain 
     flow("Prompt Chaining", "Each call feeds the next in a fixed order.", ["Extract", "Summarize", "Format"], [(1, 2), (2, 3)],
          "write marketing copy, then translate it."),
 ], examples=True)
-SOURCES = {"rows": [
+ROWS = {"rows": [
     {"id": "ReAct", "claim": "answer a question by calling a Wikipedia API", "url": "https://arxiv.org/abs/2210.03629",
      "quote": "ReAct overcomes issues of hallucination and error propagation prevalent in chain-of-thought reasoning by interacting with a simple Wikipedia API",
      "verdict": "correct"},
@@ -76,6 +80,20 @@ SOURCES = {"rows": [
      "quote": "Generating Marketing copy, then translating it into a different language.", "verdict": "correct"},
 ]}
 NO_SOURCES = {"rows": []}
+
+
+def digest(content):
+    """The read stamp of a content file, written out here as the shared contract defines it."""
+    obj = {key: value for key, value in content.items() if key not in ("palette", "font")}
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def read_by(content, rows=None):
+    """The sources of a content file with the stamp of a second reader who read exactly that content."""
+    return dict(copy.deepcopy(rows or ROWS), read={"content_sha256": digest(content), "posts_sha256": ""})
+
+
+SOURCES = read_by(GREEN)
 # Two boxes on the left, two on the right, and each arrow goes to the box on the other row.
 CROSSED = page(["A Diagram That", "Cannot Be Drawn Clean"], "Two arrows that must cross.", [
     flow("Crossed Wires", "Each box on the left feeds the box on the other row.", ["A", "B", "C", "D"], [(1, 4), (2, 3)]),
@@ -159,9 +177,9 @@ class Run:
             dump(os.path.join(path, "sources.json"), sources)
         return path
 
-    def drawn(self, name, mutate=None, content=GREEN, settings=SETTINGS, sources=SOURCES):
+    def drawn(self, name, mutate=None, content=GREEN, settings=SETTINGS, sources=None):
         """Draw `content` once (no redraw loop), with the scene changed by `mutate` before it is rendered."""
-        folder = self.folder(name, content, sources)
+        folder = self.folder(name, content, sources or (read_by(content) if content["examples"] else NO_SOURCES))
         scene = draw.build(content, settings, 1)
         if mutate:
             mutate(scene)
@@ -183,10 +201,11 @@ class Run:
         print(self.rows[-1], flush=True)
         return ok
 
-    def must_fail(self, rule, name, what, folder, methods, fix=None, none_by=(), settings=SETTINGS):
-        """The folder must fail `rule` by every method in `methods`, and have no finding by `none_by`."""
+    def must_fail(self, rule, name, what, folder, methods, fix=None, none_by=(), settings=SETTINGS, saying=""):
+        """The folder must fail `rule` by every method in `methods` with a finding that holds
+        `saying`, and have no finding by `none_by`."""
         report = check.check_folder(folder, settings=settings)
-        got = {f["method"] for f in report["findings"] if f["rule"] == rule}
+        got = {f["method"] for f in report["findings"] if f["rule"] == rule and saying in f["detail"]}
         stray = sorted({f["method"] for f in report["findings"]} & set(none_by))
         ok = report["result"] == "fail" and methods <= got and not stray
         seen = ", ".join(sorted(got)) or "nothing"
@@ -222,9 +241,15 @@ def interior_runs(folder):
     return runs
 
 
-def stored_settings(folder):
+def stored_settings(folder, live=None):
     """The live settings with the footer a stored fixture was drawn with."""
-    return dict(SETTINGS, footer=draw.load_json(os.path.join(folder, "geometry.json"))["footer"])
+    return dict(live or SETTINGS, footer=draw.load_json(os.path.join(folder, "geometry.json"))["footer"])
+
+
+def stored_check(folder, live):
+    """Check a stored fixture for a user whose settings are `live`. A fixture carries the footer
+    it was drawn with, so it is held to that footer and not to the one in settings.json."""
+    return check.check_folder(folder, settings=stored_settings(folder, live), write=False)
 
 
 def reaches(tree, start):
@@ -478,7 +503,7 @@ def cases(run):
     def text_on_box(s):
         t, n1 = el(s, "c1.d1"), el(s, "c1.n1")["rect"]
         draw.shift(t, n1[0] - t["rect"][0] - 10, n1[1] - t["rect"][1] + 4)
-    run.must_fail(15, "text-on-box", "the description is moved onto a box of the diagram", run.drawn("r15-text-on-box", text_on_box), BOTH, fix=16)
+    run.must_fail(15, "text-on-box", "the description is moved onto a box of the diagram", run.drawn("r15-text-on-box", text_on_box), BOTH, fix=16, saying="box c1.n1")
 
     # ---- rule 16: a connector with a short step
     def stepped(s):
@@ -518,7 +543,7 @@ def cases(run):
 
     # ---- rule 18: the house rules on the text of the image
     for name, text, what in (("banned-word-on-image", "A very robust loop that repeats.", "a card text holds the words very and robust"),
-                             ("semicolon-on-image", "Decide, then act; read the result.", "a card text holds a semicolon"),
+                             ("semicolon-on-image", "Decide, then act" + chr(0x3B) + " read the result.", "a card text holds a semicolon"),
                              ("long-sentence-on-image", "Decide what to do next and then use a tool and then read what the tool gave back and then decide again until the task is done at last.",
                               "a card text is one sentence of 29 words")):
         content = changed(lambda c, text=text: c["sections"][0]["cards"][0].update(text=text))
@@ -641,7 +666,7 @@ def cases(run):
                 f"check-report.json {'LEFT' if os.path.exists(os.path.join(folder, 'check-report.json')) else 'absent'}, "
                 f"working picture {'LEFT' if os.path.exists(os.path.join(folder, draw.WORK)) else 'absent'}")
 
-    for name, error, want in (("crash-leaves-no-picture", RuntimeError("the checker broke"), 3), ("interrupt-leaves-no-picture", KeyboardInterrupt(), None)):
+    for name, error, want in (("crash-leaves-no-picture", RuntimeError("the checker broke"), 3), ("interrupt-leaves-no-picture", KeyboardInterrupt(), 130)):
         folder = run.folder(name, CROSSED, NO_SOURCES)
         calls = []
 
@@ -651,16 +676,13 @@ def cases(run):
                 raise error
             return real_check(f, **kw)
         check.check_folder = breaking
-        code, out = None, ""
         try:
             code, out = quiet(draw.main, [folder])
-        except KeyboardInterrupt:
-            code = "interrupt"
         finally:
             check.check_folder = real_check
-        ok = "LEFT" not in state(folder) and "Traceback" not in out and code == (want or "interrupt") \
-            and os.path.exists(os.path.join(folder, "infographic.FAILED.png"))
-        run.note(ok, "no-early", name, f"the second check raises {type(error).__name__}: exit {code}, {state(folder)}, what was drawn is kept as infographic.FAILED.png", 2)
+        ok = "LEFT" not in state(folder) and "Traceback" not in out and code == want and not left_over(folder)
+        run.note(ok, "no-early", name, f"the second check raises {type(error).__name__}: exit {code}, no traceback, {state(folder)}, "
+                 f"{len(left_over(folder))} files left beside the two inputs", [2, "3.11"] if want == 130 else 2)
 
     folder = run.folder("time-limit", CROSSED, NO_SOURCES)
     real_seconds, draw.DRAW_SECONDS = draw.DRAW_SECONDS, -1
@@ -754,19 +776,22 @@ def cases(run):
     text = "\n".join(skill_lines)
     lost = [k for k, v in check.TOLERANCES.items() if not any(f"`{k}`" in line and f"| {v:g} |" in line for line in skill_lines)]
     minimum = f"Pillow {check.PILLOW_MIN[0]}.{check.PILLOW_MIN[1]}"
-    run.note(not lost and minimum in text and "from the skill folder" in text and "no other tolerance" not in text and check.pillow_ok(),
+    truthful = "and no others" not in text and "only dependency" not in text and "post-rules.json" in text and f"{check.MIN_TEXT} px" in text
+    run.note(not lost and minimum in text and "from the skill folder" in text and truthful and check.pillow_ok(),
              "docs", "skill-text-matches-the-checker",
              f"SKILL.md names {minimum}, says the commands run from the skill folder and lists {len(check.TOLERANCES) - len(lost)} of "
-             f"{len(check.TOLERANCES)} tolerances with the values the checker uses" + (f", MISSING {lost}" if lost else ""), 15)
+             f"{len(check.TOLERANCES)} tolerances with the values the checker uses, without claiming there are no others"
+             + (f", MISSING {lost}" if lost else ""), [15, "3.5", "3.7"])
 
     # ---- fixtures: the other four card types, the other three palettes, the other two font pairs
     other = dict(SETTINGS, footer=OTHER_FOOTER)
     kept = []
+    round3(run, green)
     for name in sorted(os.listdir(fixtures)) if os.path.isdir(fixtures) else []:
         src = os.path.join(fixtures, name)
         if not os.path.exists(os.path.join(src, "content.json")):
             continue
-        stored = check.check_folder(src, settings=stored_settings(src), write=False)
+        stored = stored_check(src, SETTINGS)
         fresh = run.folder("fixture-" + name)
         for f in ("content.json", "sources.json"):
             shutil.copy(os.path.join(src, f), fresh)
@@ -778,7 +803,7 @@ def cases(run):
                  f"palette {draw.palette_name(c, SETTINGS)}, font {draw.font_name(c, SETTINGS)}, cards {', '.join(types)}: "
                  f"stored folder {stored['summary']}, drawn again {redrawn['summary']}")
         # a user who changes the footer: the stored folder still passes, a new drawing passes, the old footer fails the new setting
-        after = check.check_folder(src, settings=dict(other, footer=stored_settings(src)["footer"]), write=False)
+        after = stored_check(src, other)      # the same check, by a user whose settings.json holds another footer
         fresh = run.folder("footer-" + name)
         for f in ("content.json", "sources.json"):
             shutil.copy(os.path.join(src, f), fresh)
@@ -787,7 +812,300 @@ def cases(run):
         kept.append(after["result"] == "pass" and code == 0 and any(f["rule"] == 7 for f in old["findings"]))
     run.note(bool(kept) and all(kept), "fixture", "footer-changed-in-settings",
              f"with the footer set to {OTHER_FOOTER!r}: {sum(kept)} of {len(kept)} stored fixtures still pass, are drawn clean with the new footer, "
-             f"and fail rule 7 when their old footer is held against the new setting", 11)
+             f"and fail rule 7 when their old footer is held against the new setting", [11, "3.2"])
+
+
+STATIONS = ["Mill", "Sift", "Mix", "Rest", "Fold", "Cut", "Roll", "Proof", "Score", "Bake", "Cool", "Pack"]
+
+
+# title, description, example, box labels, arrows: ten cards that fill a page of two columns
+TEN = (
+    ("ReAct", "Decide, use a tool, read the result, repeat.", "answer a question by calling a Wikipedia API.",
+     ["Decide", "Tool", "Observe"], [(1, 2), (2, 3), (3, 1)]),
+    ("Plan-and-Execute", "Write the plan, run the steps, re-plan if the result falls short.", "split a maths problem into subtasks, then carry out the plan.",
+     ["Plan", "Execute", "Check"], [(1, 2), (2, 3), (3, 1)]),
+    ("Reflection", "Attempt, reflect on the feedback, retry with the notes.", "write code, read the feedback, note what failed, try again.",
+     ["Attempt", "Reflect", "Retry"], [(1, 2), (2, 3), (3, 2)]),
+    ("Evaluator-Optimizer", "One call writes. A second call gives feedback, and the writer revises.", "one model translates literature, a second critiques the nuance.",
+     ["Generate", "Evaluate", "Improve"], [(1, 2), (2, 3), (3, 1)]),
+    ("Tree Search", "Try candidate next steps, score them, expand the promising ones.", "Game of 24, with 74% solved against 4% for chain-of-thought prompting.",
+     ["Expand", "A", "B", "Score", "Select"], [(1, 2), (1, 3), (2, 4), (3, 4), (4, 5), (5, 1)]),
+    ("Prompt Chaining", "Each call feeds the next in a fixed order.", "write marketing copy, then translate it.",
+     ["Extract", "Summarize", "Format"], [(1, 2), (2, 3)]),
+    ("Routing", "Classify the request, then send it to one specialist.", "refund requests and technical support go to different prompts.",
+     ["Route", "A", "B"], [(1, 2), (1, 3)]),
+    ("Parallel Fan-out", "Run branches at the same time, then merge or compare the results.", "separate prompts review the same code for vulnerabilities.",
+     ["Split", "A", "B", "Merge"], [(1, 2), (1, 3), (2, 4), (3, 4)]),
+    ("Orchestrator-Workers", "A lead splits the task, hands out the parts, combines the results.", "a coding product that edits a set of files for one request.",
+     ["Lead", "A", "B", "C"], [(1, 2), (1, 3), (1, 4), (2, 1), (3, 1), (4, 1)]),
+    ("Handoff Swarm", "One agent hands the conversation to another agent.", "a triage agent passes a request to a sales or refunds agent.",
+     ["Agent A", "Agent B", "Agent C"], [(1, 2), (2, 3)]),
+)
+
+
+def chain_page(n, backs):
+    """One card alone on a page: a chain of n boxes with the given returns."""
+    card = flow("One loaf", "Each station hands the dough to the next one.", STATIONS[:n], [(i, i + 1) for i in range(1, n)] + backs)
+    return page(["A Loaf in", f"{n} Stations"], "From grain to shelf in one bakery.", [card])
+
+
+def texts_of(folder, kind=None):
+    g = draw.load_json(os.path.join(folder, "geometry.json"))
+    return [e for e in g["elements"] if e["cls"] == "text" and (kind is None or e["kind"] == kind)], {e["id"]: e for e in g["elements"]}
+
+
+def round3(run, green):
+    """The cases of the fix round after the second review and the second retest."""
+    rules18 = lambda rep: [f["detail"] for f in rep["findings"] if f["rule"] == 18]      # noqa: E731
+
+    # ---- 3.1 the footer of settings.json is held to the font like every drawn string
+    greek = dict(SETTINGS, footer="Ελληνικά")
+    folder = run.folder("footer-greek", GREEN, SOURCES)
+    said = []
+    code = draw.run(folder, settings=greek, say=said.append)
+    rep = check.check_folder(run.copy("footer-greek-check", green), settings=greek)
+    named = [f for f in rep["findings"] if f["rule"] == 19 and f["where"] == "settings.json" and "U+0395" in f["detail"]]
+    ok = (code == 2 and not left_over(folder) and any("settings.json: footer" in line and "U+0395" in line and "poppins" in line for line in said)
+          and bool(named) and check.exit_code(rep) == 2)
+    run.rules.add(19)
+    run.note(ok, "refused", "footer-the-font-cannot-draw", f"a Greek footer with the font pair poppins: draw.py exit {code}, {len(left_over(folder))} files left, "
+             f"says {(said or [''])[0][6:96]!r}, check.py rule 19 on settings.json and exit {check.exit_code(rep)}", "3.1")
+    inter = changed(lambda c: c.update(font="inter"))
+    code = draw.run(run.folder("footer-greek-inter", inter, read_by(inter)), settings=greek, say=lambda *a: None)
+    run.note(code == 0, "refused", "footer-the-font-can-draw", f"the same footer with the font pair inter, which holds Greek: exit code {code}", "3.1")
+
+    # ---- 3.3 the value of a stat card is read with its label, as one sentence
+    def stat_page(value, label):
+        return page(["Incidents", "After the Change"], "One number.", [
+            {"type": "stat", "title": "Incidents", "text": "Counted over one quarter.", "value": value, "label": label},
+            {"type": "text", "title": "Why", "text": "The on-call rota changed in the spring. Two alerts were merged into one."}])
+    rep = check.check_folder(run.drawn("r18-stat-number", content=stat_page("40%", "fewer incidents than last quarter")), settings=SETTINGS)
+    run.note(not rules18(rep), "rule 18", "stat-value-carries-the-number", f"value 40% with the label 'fewer incidents than last quarter': "
+             f"{'no' if not rules18(rep) else 'A'} rule 18 finding, the number of the comparison is the value beside it", "3.3")
+    run.must_fail(18, "stat-value-is-checked", "a stat value reads Robust", run.drawn("r18-stat-value", content=stat_page("Robust", "uptime all year")),
+                  {"style"}, fix="3.3", saying="value and label")
+
+    # ---- 3.4 a rule 18 line names the string, quotes the words at fault and says what to do. A fraction is not a date
+    wordy = changed(lambda c: c["sections"][0]["cards"][0].update(text="A very robust loop that repeats."))
+    rep = run.must_fail(18, "message-says-what-to-do", "a card text holds a banned word", run.drawn("r18-message", content=wordy), {"style"},
+                        fix="3.4", saying="Remove it, or say the fact it stands for")
+    full = [d for d in rules18(rep) if "section 1 card 1 text" in d and "'A very robust loop that repeats.'" in d and "'robust'" in d]
+    run.note(bool(full), "rule 18", "message-names-string-and-word", f"the line reads {(full or rules18(rep) or [''])[0][:150]!r}", "3.4")
+    half = changed(lambda c: c["sections"][0]["cards"][0].update(text="Add 1/2 cup of flour, then stir."))
+    rep = check.check_folder(run.drawn("r18-fraction", content=half), settings=SETTINGS)
+    dated = changed(lambda c: c["sections"][0]["cards"][0].update(text="Ship the loaf on 12/22."))
+    rep2 = check.check_folder(run.drawn("r18-date", content=dated), settings=SETTINGS)
+    run.note(not rules18(rep) and any("date with no year" in d for d in rules18(rep2)), "rule 18", "fraction-is-not-a-date",
+             f"'1/2 cup' on the image: {len(rules18(rep))} rule 18 findings. '12/22' on the image: {len(rules18(rep2))} finding, a date with no year", "3.4")
+
+    # ---- 3.5 rule 18 fails when the house rules cannot be found
+    for attr in ("STYLE_CHECK", "POST_RULES"):
+        real = getattr(check, attr)
+        setattr(check, attr, real + ".gone")
+        try:
+            run.must_fail(18, f"house-rules-not-found-{os.path.basename(real)}", f"{os.path.basename(real)} cannot be found",
+                          run.copy(f"r18-missing-{attr.lower()}", green), {"style"}, fix="3.5", saying="was not found")
+        finally:
+            setattr(check, attr, real)
+
+    # ---- 3.6 an earlier report, a picture that is not opaque, a folder with no content file
+    folder = run.copy("report-removed", green)
+
+    def broken(*a, **kw):
+        raise RuntimeError("the checker broke")
+    real_check, check.check_folder = check.check_folder, broken
+    try:
+        code, out = quiet(check.main, [folder])
+    finally:
+        check.check_folder = real_check
+    run.note(code == 3 and "Traceback" not in out and not os.path.exists(os.path.join(folder, "check-report.json")), "stale", "check-removes-earlier-report",
+             f"check.py stops with an error on a folder that holds a report saying pass: exit {code}, the earlier report is "
+             f"{'LEFT' if os.path.exists(os.path.join(folder, 'check-report.json')) else 'removed'}", "3.6")
+
+    def see_through(folder):
+        path = os.path.join(folder, "infographic.png")
+        with Image.open(path) as im:
+            im = im.convert("RGBA")
+        im.paste((255, 255, 255, 120), (500, 900, 560, 930))
+        im.save(path)
+    run.must_fail(14, "picture-not-opaque", "a block of the picture is made half transparent", run.copy("r14-not-opaque", green, see_through),
+                  {"pixels"}, fix="3.6", saying="not fully opaque")
+    folder = run.copy("no-content-file", green, lambda f: os.remove(os.path.join(f, "content.json")))
+    before = left_over(folder)
+    code, out = quiet(draw.main, [folder])
+    run.note(code == 2 and left_over(folder) == before and "holds no content.json" in out, "stale", "nothing-removed-without-content-file",
+             f"draw.py on a folder with no content.json: exit {code}, {len(left_over(folder))} of {len(before)} other files still there", "3.6")
+
+    # ---- 3.8 a chain wider than its card wraps into rows, and draws clean alone on a page
+    for name, n, backs in (("chain-8-with-a-return", 8, [(8, 1)]), ("chain-9-with-a-return", 9, [(9, 1)]), ("chain-10-with-a-return", 10, [(10, 1)]),
+                           ("chain-12-with-a-return", 12, [(12, 1)]), ("chain-12-with-three-returns", 12, [(12, 1), (9, 4), (7, 6)]),
+                           ("chain-12-plain", 12, [])):
+        folder = run.folder(name, chain_page(n, backs), NO_SOURCES)
+        code = draw.run(folder, say=lambda *a: None)
+        rep = draw.load_json(os.path.join(folder, "check-report.json"))
+        labels, by_id = texts_of(folder, "node-label")
+        rows = len({by_id[t["container"]]["rect"][1] for t in labels}) if labels else 0
+        size = min((t["size"] for t in labels), default=0)
+        title = max((t["size"] for t in texts_of(folder, "card-title")[0]), default=1)
+        run.note(code == 0 and rows >= 2 and size >= 0.6 * title, "snake", name,
+                 f"alone on a page: exit code {code}, {rep['summary']}, {rows} rows, box labels {size:g} px beside a {title:g} px card title, {rep['empty_share']:.0%} empty",
+                 ["3.8", "3.9"] if n == 8 else "3.8")
+    fan = page(["One Kitchen", "Five Stations"], "One ticket feeds five stations.", [
+        flow("Fan of five", "One box feeds five, and all five meet again.", ["Ticket", "Grill", "Fry", "Salad", "Sauce", "Bake", "Pass"],
+             [(1, i) for i in range(2, 7)] + [(i, 7) for i in range(2, 7)])])
+    folder = run.folder("fan-of-five", fan, NO_SOURCES)
+    code = draw.run(folder, say=lambda *a: None)
+    rep = draw.load_json(os.path.join(folder, "check-report.json"))
+    run.note(code == 0, "fits", "fan-of-five", f"one box to five boxes to one box, alone on a page: exit code {code}, {rep['summary']}", "3.8")
+    weave = page(["Two Returns", "That Interleave"], "Each lands inside the reach of the other.", [
+        flow("Four stations", "Mix goes back to Mill, and Rest goes back to Sift.", STATIONS[:4], [(1, 2), (2, 3), (3, 4), (3, 1), (4, 2)]),
+        {"type": "text", "title": "Why it works", "text": "One return runs above the boxes and the other below, so the two never cross."}])
+    folder = run.folder("interleaving-returns-in-one-row", weave, NO_SOURCES)
+    code = draw.run(folder, say=lambda *a: None)
+    rep = draw.load_json(os.path.join(folder, "check-report.json"))
+    g = draw.load_json(os.path.join(folder, "geometry.json"))
+    boxes = [e["rect"] for e in g["elements"] if e["kind"] == "node"]
+    arrows = [e["points"] for e in g["elements"] if e["cls"] == "arrow"]
+    over = sum(1 for pts in arrows if min(y for _, y in pts) < min(b[1] for b in boxes) - 1)
+    under = sum(1 for pts in arrows if max(y for _, y in pts) > max(b[3] for b in boxes) + 1)
+    run.note(code == 0 and len({b[1] for b in boxes}) == 1 and over == 1 and under == 1, "fits", "interleaving-returns-in-one-row",
+             f"box 3 back to box 1 and box 4 back to box 2 in one row: exit code {code}, {rep['summary']}, {over} return above the boxes and {under} below", "3.8")
+    ten = {"title": ["10 Patterns for Building", "AI Agents and Workflows"], "subtitle": "Graphs can contain loops. Every loop needs a stopping rule.",
+           "takeaway": "Every loop needs a stopping rule.", "examples": True, "sections": [
+               {"label": "LOOPS", "tag": "repeat + check", "cards": [flow(t, d, labels, edges, ex) for t, d, ex, labels, edges in TEN[:5]]},
+               {"label": "GRAPHS", "tag": "connect + coordinate", "cards": [flow(t, d, labels, edges, ex) for t, d, ex, labels, edges in TEN[5:]]}]}
+    rows = {"rows": [{"id": t, "claim": ex.rstrip("."), "url": f"https://example.org/pattern-{i}", "quote": "A sentence of the page that supports the example.",
+                      "verdict": "correct"} for i, (t, d, ex, labels, edges) in enumerate(TEN, 1)]}
+    folder = run.folder("ten-flow-cards-two-columns", ten, read_by(ten, rows))
+    code = draw.run(folder, say=lambda *a: None)
+    rep = draw.load_json(os.path.join(folder, "check-report.json"))
+    longest = [max(len(x) for x in col) for col in ([t for t, *_ in TEN], [d for _, d, *_ in TEN], [ex for _, _, ex, *_ in TEN], [x for *_, labels, _ in TEN for x in labels])]
+    run.note(code == 0, "fits", "ten-flow-cards-two-columns",
+             f"two columns of five flow cards with examples: exit code {code}, {rep['summary']}, titles up to {longest[0]} characters, "
+             f"descriptions up to {longest[1]}, examples up to {longest[2]}, box labels up to {longest[3]}, up to "
+             f"{max(len(labels) for *_, labels, _ in TEN)} boxes and {max(len(edges) for *_, edges in TEN)} arrows in a diagram", "3.8")
+    lonely = {"title": ["One Card"], "subtitle": "", "takeaway": "One card.", "examples": False,
+              "sections": [{"label": "", "tag": "", "cards": [{"type": "text", "title": "Hello", "text": "One short sentence."}]}]}
+    folder = run.folder("empty-page-tries-every-arrangement", lonely, NO_SOURCES)
+    code = draw.run(folder, say=lambda *a: None)
+    rep = draw.load_json(os.path.join(folder, "check-report.json"))
+    tried = [a["rules"] for a in rep["earlier_attempts"]]
+    run.note(code == 1 and rep["attempt"] == draw.MAX_ATTEMPTS and len(tried) == draw.MAX_ATTEMPTS - 1 and all(17 in r for r in tried), "snake",
+             "empty-page-tries-every-arrangement", f"a page that stays {rep['empty_share']:.0%} empty: exit code {code}, "
+             f"given up on attempt {rep['attempt']} of {rep['max_attempts']}, after {len(tried)} earlier attempts that failed rule 17", "3.8")
+
+    # ---- 3.9 no text under the minimum size, and a long entry wraps and never sets the size of the page
+    def tiny(s):
+        t = el(s, "c1.d1")
+        t["size"] = 10
+        draw.measure(t)
+    run.must_fail(20, "text-too-small", f"a description is drawn at 10 px, the minimum is {check.MIN_TEXT} px", run.drawn("r20-text-too-small", tiny), BOTH, fix="3.9")
+    rent = page(["Rent or Buy", "Your First Home"], "What each choice asks of you in the first five years.", [
+        {"type": "compare", "title": "What each side asks of you", "text": "Read both lists with your own five year plan in mind.",
+         "left": {"label": "Renting a flat", "items": ["You pay a deposit of one or two months of rent before you move in",
+                                                         "The landlord pays for the roof, the boiler and the plumbing repairs",
+                                                         "You need written permission before you paint a wall or keep a pet"]},
+         "right": {"label": "Buying a house", "items": ["You pay a deposit of 10% to 20% of the price before the loan starts",
+                                                          "You pay for every repair, from a dripping tap to a new roof",
+                                                          "You can knock down a wall, plant a tree or adopt a dog without asking"]}}])
+    folder = run.folder("long-compare-entries-wrap", rent, NO_SOURCES)
+    code = draw.run(folder, say=lambda *a: None)
+    rep = draw.load_json(os.path.join(folder, "check-report.json"))
+    every, by_id = texts_of(folder)
+    every = [t for t in every if t["card"]]      # the text of the cards. The title block and the section header grow less
+    inside = [(t["rect"][0] - by_id[t["container"]]["rect"][0], by_id[t["container"]]["rect"][2] - t["rect"][2]) for t in every if t["kind"] in ("panel-item", "panel-label")]
+    left, right = min(a for a, b in inside), min(b for a, b in inside)
+    run.note(code == 0 and min(t["size"] for t in every) >= 1.5 * check.MIN_TEXT and right >= left - 1.5, "wrap", "long-compare-entries-wrap",
+             f"six entries of 59 to 69 characters: exit code {code}, drawn {rep['zoom']} times larger, smallest text in the card {min(t['size'] for t in every):g} px, "
+             f"padding in a panel {left:.1f} px on the left and at least {right:.1f} px on the right", "3.9")
+    longs = page(["Filter Coffee", "Without Bitterness"], "One long step and one long box label.", [
+        {"type": "steps", "title": "Brew", "text": "Three steps in order.",
+         "steps": ["Grind the beans to the size of coarse sand just before brewing and heat the water to ninety-four degrees", "Wet the paper", "Pour"]},
+        flow("Stations", "Three stations in a row.", ["Grind the beans coarse as sand", "Bloom", "Pour"], [(1, 2), (2, 3)])])
+    folder = run.folder("long-step-and-label-wrap", longs, NO_SOURCES)
+    code = draw.run(folder, say=lambda *a: None)
+    rep = draw.load_json(os.path.join(folder, "check-report.json"))
+    every, by_id = texts_of(folder)
+    every = [t for t in every if t["card"]]
+    run.note(code == 0 and "c1.s1.2" in by_id and "c2.lb1.2" in by_id and min(t["size"] for t in every) >= 1.3 * check.MIN_TEXT, "wrap", "long-step-and-label-wrap",
+             f"a step of 103 characters and a box label of 30: exit code {code}, the step is on {sum(1 for i in by_id if i.startswith('c1.s1'))} lines, "
+             f"the label on {sum(1 for i in by_id if i.startswith('c2.lb1'))}, smallest text {min(t['size'] for t in every):g} px", "3.9")
+
+    # ---- 3.10 a faint band painted on a card
+    def band(folder):
+        g = draw.load_json(os.path.join(folder, "geometry.json"))
+        card = next(e for e in g["elements"] if e["id"] == "c2")["rect"]
+        path = os.path.join(folder, "infographic.png")
+        with Image.open(path) as im:
+            im = im.convert("RGB")
+        y = card[3] - 9
+        ImageDraw.Draw(im).line([(card[0] + 20, y), (card[2] - 20, y)], fill=tuple(max(0, v - 15) for v in draw.rgb(g["colors"]["card"])), width=6)
+        im.save(path)
+    run.must_fail(14, "faint-band", "a band 6 px high and 15 levels darker than the card is painted across a card", run.copy("r14-faint-band", green, band),
+                  {"pixels"}, fix="3.10", none_by=("geometry",), saying="pixels of the picture")
+
+    # ---- 3.11 Ctrl-C: the real signal, sent to draw.py while it works on the slowest page
+    lim = check.LIMITS
+    big = flow("Chain", "The largest chain.", [f"B{i}" for i in range(1, lim["boxes"] + 1)], [(i, i + 1) for i in range(1, lim["boxes"])] + [(lim["boxes"], 1)])
+    heavy = page(["The Largest", "Page"], "Sixteen cards.", [big] * lim["cards"])
+    heavy["sections"].append({"label": "MORE", "tag": "selftest", "cards": [big] * lim["cards"]})
+    folder = run.folder("ctrl-c", heavy, NO_SOURCES)
+    proc = subprocess.Popen([sys.executable, os.path.join(HERE, "draw.py"), folder], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    until = time.time() + 30
+    while time.time() < until and proc.poll() is None and not os.path.exists(os.path.join(folder, draw.WORK)):
+        time.sleep(0.02)
+    working = os.path.exists(os.path.join(folder, draw.WORK))
+    proc.send_signal(signal.SIGINT)
+    out = proc.communicate(timeout=60)[0]
+    run.note(working and proc.returncode == 130 and "Traceback" not in out and "interrupted" in out and not left_over(folder), "no-early", "ctrl-c-ends-cleanly",
+             f"SIGINT sent while the working picture existed: exit {proc.returncode}, {'no' if 'Traceback' not in out else 'A'} traceback, "
+             f"last line {out.strip().splitlines()[-1][:70]!r}, {len(left_over(folder))} files left beside the two inputs", "3.11")
+
+    # ---- 3.12 the read stamp of the second reader, and the one-link rule
+    sample = {"title": ["A"], "examples": False, "palette": "paper", "font": "inter", "b": "é"}
+    literal = "2d3ee957deceb8c7d0521a11491a0569ac44580bae19c1e238b615215dc61af1"      # sha256 of {"b":"é","examples":false,"title":["A"]}
+    run.note(check.content_digest(sample) == literal == digest(sample), "stamp", "read-stamp-is-the-shared-definition",
+             f"the digest of a fixed content object is {check.content_digest(sample)[:16]}..., the value the shared contract gives", "3.12")
+    rep = check.check_folder(green, settings=SETTINGS, write=False)
+    run.note(rep["result"] == "pass", "stamp", "stamped-folder-passes", f"a folder whose stamp is the digest of its content file: {rep['summary']}", "3.12")
+    run.rules.add(12)
+
+    def unstamp(folder):
+        src = draw.load_json(os.path.join(folder, "sources.json"))
+        src.pop("read")
+        dump(os.path.join(folder, "sources.json"), src)
+    run.must_fail(12, "no-read-stamp", "sources.json holds no read stamp", run.copy("r12-no-stamp", green, unstamp), {"content"},
+                  fix="3.12", saying="it needs a new read")
+    reworded = changed(lambda c: c["sections"][0]["cards"][1].update(text="Each call feeds the next in a set order."))
+    folder = run.folder("r12-text-changed", reworded, SOURCES)      # the rows and the stamp of the text the reader read
+    code = draw.run(folder, say=lambda *a: None)
+    rep = draw.load_json(os.path.join(folder, "check-report.json"))
+    only = sorted({f["rule"] for f in rep["findings"]})
+    run.note(code == 1 and only == [12] and any("changed after the second reader read it" in f["detail"] for f in rep["findings"]), "rule 12",
+             "text-changed-after-the-read", f"one word of a card text is changed and the picture drawn again, the card has no row for its text: "
+             f"exit code {code}, rules {only}", "3.12")
+    sep = chr(0x3B)
+    links = (("https://a.example/x,https://b.example/y", False), (f"https://a.example/x{sep}https://b.example/y", False),
+             ("https://a.example/x|https://b.example/y", False), ("https://a.example/xhttps://b.example/y", False),
+             ("https://a.example/x https://b.example/y", False), ("see https://a.example/x", False), ("ftp://a.example/x", False), ("https://", False),
+             ("HTTPS://Example.com/Page", True), ("https://a.example/go?to=https://b.example/y", True),
+             ("https://web.archive.org/web/2024/https://b.example/y", True), ("https://a.example/x,y(z)#part", True))
+    wrong = [url for url, want in links if check.one_link(url) != want]
+    run.note(not wrong, "rule 12", "one-link-rule", f"{sum(1 for _, w in links if not w)} urls that are not one link are refused (two links joined by a comma, "
+             f"a semicolon, a bar or nothing) and {sum(1 for _, w in links if w)} single links are accepted (a capital scheme, a link in a query, an archive link)"
+             + (f", WRONG for {wrong}" if wrong else ""), "3.12")
+
+    def url(value):
+        def go(folder):
+            src = draw.load_json(os.path.join(folder, "sources.json"))
+            src["rows"][0]["url"] = value
+            dump(os.path.join(folder, "sources.json"), src)
+        return go
+    for name, value in (("url-two-links-comma", "https://a.example/x,https://b.example/y"), ("url-two-links-no-space", "https://a.example/xhttps://b.example/y")):
+        run.must_fail(12, name, f"the url of one row is {value!r}", run.copy(f"r12-{name}", green, url(value)), {"content"}, fix="3.12", saying="exactly one")
+    rep = check.check_folder(run.copy("r12-capital-scheme", green, url("HTTPS://Example.com/Page")), settings=SETTINGS)
+    run.note(rep["result"] == "pass", "rule 12", "url-capital-scheme-passes", f"the url of one row is 'HTTPS://Example.com/Page': {rep['summary']}", "3.12")
+
 
 
 def main(argv=None):
@@ -809,10 +1127,10 @@ def main(argv=None):
     finally:
         if not args.keep:
             shutil.rmtree(root, ignore_errors=True)
-    for fix in range(1, 18):
+    for fix in list(range(1, 18)) + [f"3.{n}" for n in range(1, 13)]:
         names = run.fixes.get(fix, [])
         run.failed += 0 if names else 1
-        print(f"{'ok  ' if names else 'BAD '} fix {fix:<5} {', '.join(names) or 'NO CASE'}")
+        print(f"{'ok  ' if names else 'BAD '} fix {str(fix):<5} {', '.join(names) or 'NO CASE'}")
     missing = [r for r in check.RULES if r not in run.rules]
     if missing:
         run.failed += 1

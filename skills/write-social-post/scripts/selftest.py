@@ -7,6 +7,10 @@ Copies the green fixture (tests/green) into a temp directory, breaks one thing p
 check_post on it. A green copy must pass with zero findings. A red copy must fail exactly the rules
 named for it, and the text at fault must carry the expected words. Every rule from 1 to 12 needs a
 red copy. Prints one line per case and exits 1 when a case behaves another way.
+
+An edit stands for one pass of the writer followed by a new read, so the copy is stamped again with
+stamp_read after the edit. An edit wrapped in unread() is made after the read and gets no new stamp:
+those are the cases of a text that changed and kept its verdicts.
 """
 import json
 import shutil
@@ -20,10 +24,32 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True  # leave no __pycache__ in the skill folder
 import check_post  # noqa: E402
 import format_post  # noqa: E402
+import stamp_read  # noqa: E402
 
 SKILL = HERE.parent
 GREEN = SKILL / "tests" / "green"
 SEMICOLON, EM_DASH = chr(0x3B), chr(0x2014)
+STALE = "the text changed after the second reader read it, it needs a new read"
+PAGE_A, PAGE_B = "https://example.com/a", "https://example.com/b"
+# the shared contract's two digests on a text small enough to hash by hand: printf '...' | sha256sum
+KNOWN_CONTENT = {"title": ["T"], "palette": "signal", "font": "inter", "b": 1, "a": "é"}
+KNOWN_CONTENT_SHA256 = "69704e81a9b35e011fe298319d7b987d5d168d61b64692b755ae1d7a72c03fd0"  # {"a":"é","b":1,"title":["T"]}
+KNOWN_POSTS = (b"A\r\n\r\n", b" B \n")
+KNOWN_POSTS_SHA256 = "9367566f30fffcc22370ed0e54b9055e649728d68f48af13e7cbc7fd0c71d6b3"  # A\n---\nB
+# the second retest's urls: True is exactly one link
+LINKS = [
+    (PAGE_A + " " + PAGE_B, False), (PAGE_A + "," + PAGE_B, False), ("see https://example.com/page", False),
+    (PAGE_A + SEMICOLON + PAGE_B, False), (PAGE_A + "|" + PAGE_B, False), ("ftp://example.com/x", False),
+    ("https://", False), ("", False), (PAGE_A + " and " + PAGE_B, False), (PAGE_A + PAGE_B, False),
+    ("https://example.com/page (opened today)", False), ("javascript:alert(1)//https://example.com", False),
+    (PAGE_A + ",HTTP://example.com/b", False),
+    ("https://example.com/go?next=https://example.com/b", True), ("HTTPS://Example.com/Page", True),
+    ("https://en.wikipedia.org/wiki/Bicycle_(disambiguation)", True), ("https://example.com/page#section-2", True),
+    ("https://example.com/maps/@49.28,-123.12,12z", True),
+    ("https://web.archive.org/web/2026/https://example.com/page", True),
+    ("http://example.com:8080/a?b=c&d=e%20f", True), ("https://example.com/page" + SEMICOLON + "jsessionid=AB12?x=1", True),
+    ("  https://example.com/page\n", True),
+]
 
 
 # ---- edits on a copy of the fixture ---------------------------------------------------------------
@@ -73,6 +99,28 @@ def drop_row(folder, row_id):
 
 def add_row(folder, **fields):
     rows(folder, lambda items: items + [fields])
+
+
+def unread(edit):
+    """Mark an edit as made after the read: the copy keeps the stamp it had and gets no new one."""
+    def after_the_read(folder):
+        edit(folder)
+    after_the_read.unread = True
+    return after_the_read
+
+
+def read_stamp(folder, change):
+    """Change the `read` object of sources.json by hand. change gets the whole file as a dict."""
+    data = json.loads(read(folder, "sources.json"))
+    change(data)
+    write(folder, "sources.json", json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def top_level(folder, **fields):
+    """Set top-level keys of content.json, such as the palette and the font of the picture."""
+    content = json.loads(read(folder, "content.json"))
+    content.update(fields)
+    write(folder, "content.json", json.dumps(content, indent=2, ensure_ascii=False) + "\n")
 
 
 def card(folder, title, **fields):
@@ -167,8 +215,13 @@ def stale_text(folder):
 
 # (rules that must fail, base, what is broken, the edit, words the text at fault must carry)
 CASES = [
-    (set(), "green", "tests/green as it is", lambda f: None, ""),
+    (set(), "green", "tests/green as it is, with the read stamp it holds on disk", unread(lambda f: None), ""),
     (set(), "plain", "examples off, no example anywhere", lambda f: None, ""),
+    (set(), "green", "the palette and the font changed after the read", unread(lambda f: top_level(f, palette="ember", font="inter")), ""),
+    (set(), "green", "x.txt saved with CRLF line ends and a blank last line after the read", unread(lambda f: write(f, "x.txt", read(f, "x.txt").replace("\n", "\r\n") + "\r\n")), ""),
+    (set(), "green", "a url with the scheme in capitals", lambda f: row(f, "Routing", url="HTTPS://Example.com/Page"), ""),
+    (set(), "green", "a url with a second link in its query string", lambda f: row(f, "Routing", url="https://example.com/go?next=" + PAGE_B), ""),
+    (set(), "green", "an archive url with the archived link after /web/", lambda f: row(f, "Routing", url="https://web.archive.org/web/2026/https://example.com/page"), ""),
     (set(), "green", "no closing rule and no closing row", no_closing_rule, ""),
     (set(), "green", "infographic.png in the folder and an X post that says in one picture", with_picture, ""),
     (set(), "green", "an example row whose claim differs in letter case and a final full stop", lambda f: row(f, "Routing", claim="Refund requests and technical support go to different prompts."), ""),
@@ -213,6 +266,10 @@ CASES = [
     ({9}, "green", "the opening row has no quote", lambda f: row(f, "opening", quote=""), "no quote"),
     ({9}, "green", "the opening row vouches for another text", lambda f: row(f, "opening", claim="Why does an agent keep running?"), "vouches for"),
     ({9}, "green", "the X post opens with an unsourced line", lambda f: swap(f, "x.txt", "What stops an agent that runs in a loop?", "What stops an agent in a loop?"), "X post opens with"),
+    ({9}, "green", "one word changed in a line of the LinkedIn post after the read", unread(lambda f: source(f, "Decide, use a tool", "Choose, use a tool")), STALE + ": read.posts_sha256 of sources.json is not the digest of linkedin.src.md and x.txt"),
+    ({9}, "green", "one word changed in the X post after the read", unread(lambda f: swap(f, "x.txt", "in your product today?", "in your product now?")), STALE + ": read.posts_sha256"),
+    ({9}, "green", "a read stamp made before the posts were written", unread(lambda f: read_stamp(f, lambda d: d["read"].update(posts_sha256=""))), STALE + ": sources.json holds no read.posts_sha256"),
+    ({9}, "green", "the opening row's url holds two links with a comma between", lambda f: row(f, "opening", url=PAGE_A + "," + PAGE_B), "the opening: the url is not exactly one http or https link"),
     ({10}, "green", "an example with no sources row", lambda f: drop_row(f, "Routing"), "'Routing' has no sources row"),
     ({10}, "green", "an example row with no link", lambda f: row(f, "Routing", url=""), "no url"),
     ({10}, "green", "an example row whose url holds two links", lambda f: row(f, "Routing", url="https://www.anthropic.com/engineering/building-effective-agents https://arxiv.org/abs/2210.03629"), "not exactly one http or https link"),
@@ -220,10 +277,21 @@ CASES = [
     ({10}, "green", "a card text reworded after the read of its description row", reword_text, "the description of 'Handoff Swarm' changed after it was read and needs a new read"),
     ({10}, "plain", "examples off, a card text reworded after the read of its description row", reword_text, "the description of 'Handoff Swarm' changed after it was read"),
     ({10}, "green", "a description row for a card that is gone", lambda f: add_row(f, id="Router (description)", claim="c", url="https://example.com/", quote="q", verdict="correct"), "names no card"),
+    ({10}, "green", "one word changed in a card text that has no (description) row, after the read", unread(lambda f: card(f, "Reflection", text="Attempt, never on the feedback, retry with the notes.")), STALE + ": read.content_sha256 of sources.json is not the digest of content.json"),
+    ({10}, "plain", "examples off, one word changed in a card text that has no (description) row, after the read", unread(lambda f: card(f, "Reflection", text="Attempt, never on the feedback, retry with the notes.")), STALE + ": read.content_sha256"),
+    ({10}, "green", "the subtitle changed in content.json after the read", unread(lambda f: top_level(f, subtitle="5 loops and 5 graphs")), STALE + ": read.content_sha256"),
+    ({9, 10}, "green", "a read stamp with no digests in it", unread(lambda f: read_stamp(f, lambda d: d.update(read={}))), STALE + ": sources.json holds no read.content_sha256"),
+    ({10}, "green", "two links in one url with a comma between", lambda f: row(f, "Routing", url=PAGE_A + "," + PAGE_B), "not exactly one http or https link"),
+    ({10}, "green", "two links in one url with a semicolon between", lambda f: row(f, "Routing", url=PAGE_A + SEMICOLON + PAGE_B), "not exactly one http or https link"),
+    ({10}, "green", "two links in one url with a bar between", lambda f: row(f, "Routing", url=PAGE_A + "|" + PAGE_B), "not exactly one http or https link"),
+    ({10}, "green", "two links in one url with nothing between", lambda f: row(f, "Routing", url=PAGE_A + PAGE_B), "not exactly one http or https link"),
+    ({10}, "green", "a description row whose url holds two links", lambda f: row(f, "Handoff Swarm (description)", url=PAGE_A + "," + PAGE_B), "the description of 'Handoff Swarm': the url is not exactly one http or https link"),
     ({11}, "green", "a verdict of cannot tell on a spare row", lambda f: add_row(f, id="spare", claim="c", url="https://example.com/", quote="q", verdict="cannot tell"), "'spare': the reader's verdict is 'cannot tell'"),
     ({11}, "green", "a verdict that is no verdict", lambda f: add_row(f, id="spare", claim="c", url="https://example.com/", quote="q", verdict="pending"), "'spare'"),
     ({10, 11}, "green", "a verdict of wrong on an example", lambda f: row(f, "Tree Search", verdict="wrong"), "'Tree Search': the reader's verdict is 'wrong'"),
     ({9, 11}, "green", "a verdict of cannot tell on the opening", lambda f: row(f, "opening", verdict="cannot tell"), "'opening': the reader's verdict is 'cannot tell'"),
+    ({9, 10, 11}, "green", "no read stamp in sources.json", unread(lambda f: read_stamp(f, lambda d: d.pop("read"))), STALE + ": sources.json holds no `read` object"),
+    ({9, 10, 11}, "green", "a read stamp that is a string, not an object", unread(lambda f: read_stamp(f, lambda d: d.update(read="read on 12/22/2026"))), STALE + ": sources.json holds no `read` object"),
     ({12}, "green", "the X post says in one picture and the folder holds no infographic.png", lambda f: swap(f, "x.txt", "agents and workflows:", "agents and workflows in one picture:"), "x.txt points at a picture"),
     ({12}, "green", "the LinkedIn post names a picture and the folder holds no infographic.png", lambda f: source(f, "\nLOOPS →", "\nSee the picture below.\n\nLOOPS →"), "linkedin.txt points at a picture"),
 ]
@@ -234,6 +302,7 @@ def fresh(tmp, base, n):
     shutil.copytree(GREEN, folder)
     if base == "plain":
         examples_off(folder)
+        stamp_read.stamp(folder)
     return folder
 
 
@@ -242,6 +311,8 @@ def run_cases(tmp):
     for n, (want, base, label, edit, words) in enumerate(CASES):
         folder = fresh(tmp, base, n)
         edit(folder)
+        if not getattr(edit, "unread", False):
+            stamp_read.stamp(folder)
         report = check_post.check(folder)
         failed = {e["rule"] for e in report["rules"] if e["result"] == "fail"}
         faults = " | ".join(f for e in report["rules"] if e["rule"] == max(want, default=0) for f in e["at_fault"])
@@ -320,6 +391,70 @@ def run_cli(tmp):
     swap(made, "linkedin.src.md", "**ReAct**", "**ReAct")
     run = cli(HERE / "format_post.py", made)
     case("format_post.py on an unpaired ** mark", run.returncode == 1 and "no partner" in run.stderr, f"exit {run.returncode}, {run.stderr.strip()}")
+
+    # stamp_read.py: the read stamp of the shared contract
+    known = Path(tmp) / "known"
+    known.mkdir()
+    (known / "linkedin.src.md").write_bytes(KNOWN_POSTS[0])
+    (known / "x.txt").write_bytes(KNOWN_POSTS[1])
+    got = (stamp_read.content_sha256(KNOWN_CONTENT), stamp_read.posts_sha256(known))
+    case("the two digests equal the ones sha256sum gives for the contract's byte strings",
+         got == (KNOWN_CONTENT_SHA256, KNOWN_POSTS_SHA256), f"content {got[0][:12]}, posts {got[1][:12]}")
+
+    wrong = [url for url, want in LINKS if check_post.is_one_link(url) != want]
+    case(f"the one-link rule on {len(LINKS)} urls, 20 of them the second retest's", not wrong, f"{len(wrong)} judged wrongly {wrong}")
+
+    bare = fresh(tmp, "green", "cli-stamp")
+    read_stamp(bare, lambda d: (d.pop("read"), d.update(note="kept")))
+    before = json.loads(read(bare, "sources.json"))
+    run = cli(HERE / "stamp_read.py", bare)
+    after = json.loads(read(bare, "sources.json"))
+    kept = after.get("rows") == before["rows"] and after.get("note") == "kept"
+    same = after.get("read") == json.loads(read(GREEN, "sources.json"))["read"]
+    passes = cli(HERE / "check_post.py", bare).returncode == 0
+    case("stamp_read.py stamps an unstamped copy of the fixture", run.returncode == 0 and kept and same and passes,
+         f"exit {run.returncode}, rows and other keys kept: {kept}, the stamp of tests/green: {same}, check_post passes: {passes}")
+    text = read(bare, "sources.json")
+    run = cli(HERE / "stamp_read.py", bare)
+    case("stamp_read.py run twice writes the same file", run.returncode == 0 and read(bare, "sources.json") == text,
+         f"exit {run.returncode}, same file: {read(bare, 'sources.json') == text}")
+
+    picture_only = fresh(tmp, "green", "cli-stamp-no-posts")
+    for name in ("linkedin.src.md", "linkedin.txt", "x.txt"):
+        (picture_only / name).unlink()
+    run = cli(HERE / "stamp_read.py", picture_only)
+    stamped = json.loads(read(picture_only, "sources.json"))["read"]
+    case("stamp_read.py in a folder with no posts", run.returncode == 0 and stamped["posts_sha256"] == ""
+         and stamped["content_sha256"] == after["read"]["content_sha256"],
+         f"exit {run.returncode}, posts_sha256 {stamped['posts_sha256']!r}, content_sha256 as with posts")
+
+    half = fresh(tmp, "green", "cli-stamp-one-post")
+    (half / "x.txt").unlink()
+    text = read(half, "sources.json")
+    run = cli(HERE / "stamp_read.py", half)
+    case("stamp_read.py in a folder with one post of two", run.returncode == 2 and "x.txt not found" in run.stderr
+         and read(half, "sources.json") == text, f"exit {run.returncode}, sources.json untouched: {read(half, 'sources.json') == text}")
+
+    for name, label in (("sources.json", "with no sources.json"), ("content.json", "with no content.json")):
+        folder = fresh(tmp, "green", "cli-stamp-" + name)
+        (folder / name).unlink()
+        run = cli(HERE / "stamp_read.py", folder)
+        case(f"stamp_read.py {label}", run.returncode == 2 and f"{name} not found" in run.stderr and "Traceback" not in run.stderr,
+             f"exit {run.returncode}, the message names {name}: {f'{name} not found' in run.stderr}")
+
+    skill_text = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())
+    wanted = [STALE, "changed after it was read and needs a new read: the sources row vouches for",
+              'set it to the empty string `""`', "/scripts/stamp_read.py <output folder>",
+              "only when you gave every row a verdict in this read"]
+    absent = [w for w in wanted if w not in skill_text]
+    case("SKILL.md uses the checker's own words, says how to clear a verdict and when to stamp", not absent,
+         f"{len(wanted) - len(absent)} of {len(wanted)} phrases found{', missing: ' + repr(absent) if absent else ''}")
+
+    listed = fresh(tmp, "green", "cli-stamp-list")
+    write(listed, "content.json", "[1, 2]\n")
+    run = cli(HERE / "stamp_read.py", listed)
+    case("stamp_read.py on a content.json that holds a list", run.returncode == 2 and "must hold an object" in run.stderr,
+         f"exit {run.returncode}, {run.stderr.strip()[-40:]}")
     return results.count(False), len(results)
 
 

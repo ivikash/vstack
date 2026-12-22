@@ -99,6 +99,30 @@ has code that fails and a selftest case.
 | 12 | The company-term scan skipped the new script folders | The scan reads `skills/*/scripts/*.py` | `scripts/check.sh no-org` |
 | 13 | Two links in one `url` field passed the picture checker and failed the post checker | A sources `url` is exactly one link, in both checkers | checker rule 12, post checker rules 9 and 10 |
 
-Still open after this round: the owner's rulings on D11 (the example strip wraps to two lines) and D13 (a
+Row 8 above says more than the code does: the pixel method ties the delivered picture to the masks and
+fails any pixel that differs, so an edit to the picture fails, and the overlap tests themselves read the masks.
+
+## Fix round 3 after the second independent reads, 12/22/2026
+
+A second reviewer and a second tester ran on the fix round. The reviewer found 18 of 21 earlier items closed
+and one new must-fix. The tester ran 38 cases: no overlap passed the checker, four other defects passed as
+clean, one input crashed and three honest inputs were refused.
+
+| # | Class of mistake | Rule | Enforced by |
+|---|---|---|---|
+| 1 | The footer of the settings file was drawn with no check that the font can draw it | The footer is validated against the font's coverage like every other drawn string | `draw.py` validation, selftest with a footer in another script |
+| 2 | A card text reworded after the fact read kept its verdict when no row quoted it | `sources.json` carries a stamp of what the second reader read: a digest of the content file and one of the posts, written by `skills/write-social-post/scripts/stamp_read.py`. Any later change to the text fails until a new read | picture checker rule 12, post checker rules 9 to 11 |
+| 3 | Two links in one `url` field passed when no space separated them, and a link with a capital scheme was refused | One definition of "one link" in both checkers | picture checker rule 12, post checker `is_one_link` |
+| 4 | The empty-page rule refused a chain of 9 to 12 boxes alone on a page | A chain wider than its card wraps into rows, and the redraw loop tries its other arrangements first | `draw.py` layout, selftest chains of 9, 10 and 12 boxes |
+| 5 | Text of 13 px passed, and one long line set the size of the whole page | No drawn text is under 14 px at 1080 wide, and long entries wrap | checker rule 20, by geometry and by pixels |
+| 6 | A faint band painted on the picture passed | Inside flat fills the picture is compared with the expected fill colour | checker rule 14 |
+| 7 | Ctrl-C ended in a traceback | An interrupt ends cleanly with its own exit code and leaves no working picture | `draw.py`, selftest |
+| 8 | A fraction on the image read as a date without a year | `a/b` with a below b and b up to 10 is a fraction on the image | checker rule 18, stated in the skill text as a difference from the post rules |
+
+Known limits after round 3, stated in the skill text: one box feeding six or more boxes, and two return
+arrows of a wrapped chain that interleave, end as FAILED and never as a picture with crossing arrows. The
+pixel side of the text-size rule has 1.5 px of slack. Fonts cover Latin text only.
+
+Still open: the owner's rulings on D11 (the example strip wraps to two lines) and D13 (a
 question as line 1), a source for the subtitle of a picture, proof on a second host, and three points that
 stay instruction only (the reader is a second reader, the count of passes, a claim copied forward by hand).

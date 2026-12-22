@@ -21,5 +21,9 @@
       "quote": "Reviewing a piece of code for vulnerabilities, where several different prompts review and flag the code if they find a problem.",
       "verdict": "correct"
     }
-  ]
+  ],
+  "read": {
+    "content_sha256": "7a3fe09bfe06153f4c55278b18e47374dbf29996b47cf9b121526f950a1a9f2d",
+    "posts_sha256": ""
+  }
 }

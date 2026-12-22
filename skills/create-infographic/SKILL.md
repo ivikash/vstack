@@ -34,7 +34,10 @@ repository "workflow" means one recurring document described by one JSON file.
 | 7 | `content-format.md` | the content file reference, with one example per card type |
 | 8 | `fixtures/` | three finished folders that cover the other card types, palettes and font pairs |
 
-Pillow is the only dependency. The scripts need Pillow 8.2 or later, because they call
+Pillow is the only package to install. The check of the text on the image (rule 18) also needs two
+files of this repository, `scripts/style-check.py` and `skills/write-social-post/post-rules.json`, so
+the skill works from its place in the repository or through a link to it, and not as a copied
+folder. The scripts need Pillow 8.2 or later, because they call
 `rounded_rectangle`. The selftest was run on Pillow 8.2.0, 9.0.0 and 11.3.0. Both programs stop
 with one line when the installed Pillow is older.
 
@@ -100,6 +103,15 @@ repository's `scripts/style-check.py` with `skills/write-social-post/post-rules.
 string of `content.json`: the title, the subtitle, the takeaway, the section labels and tags, and
 every card's title, text, example, box labels, steps, labels and items. A banned word, a semicolon,
 an em-dash, a comparison with no number or a sentence over 20 words fails the picture with rule 18.
+The value of a stat card is read together with its label as one sentence, so `40%` beside
+`fewer incidents` is a comparison with its number.
+
+Each rule 18 line names the string, quotes the words at fault and says what to do, for example
+`section 1 card 1 text 'A very robust loop that repeats.': the word 'robust' is on the banned word
+list. Remove it, or say the fact it stands for`.
+
+One difference from the post rules: on the image `a/b` with a smaller than b and b up to 10 is read
+as a fraction, so `1/2 cup` passes. In a post it is a date without a year. `12/22` fails in both.
 The report names the field and quotes the words. Rewrite the string and draw again.
 
 Both files are found through the real path of `scripts/check.py`, so the skill works through a
@@ -124,6 +136,14 @@ A second supporting page gets its own row with its own `id`. Two links or any ot
 `url` fail rule 12. `sources.json` is shared with `write-social-post`, which adds rows with the ids
 `opening` and `closing`. Keep its rows when you rewrite the file.
 
+A verdict vouches for a text. `sources.json` therefore carries a stamp of what the second reader
+read: the object `read` with `content_sha256` and `posts_sha256`. The second reader writes it with
+`skills/write-social-post/scripts/stamp_read.py <folder>` as the last step of a read in which every
+verdict was set. The writer never runs it. With `examples` true the picture checker fails rule 12
+when the stamp is missing or is not the digest of `content.json` as it is now, with the words "the
+text changed after the second reader read it, it needs a new read". The palette and the font are
+not part of the digest, so changing the look needs no new read.
+
 ## What a run does
 
 `draw.py` works in this order.
@@ -138,7 +158,12 @@ A second supporting page gets its own row with its own `id`. Two links or any ot
    layout finding draws again with the next arrangement. There are five arrangements.
 4. A picture that passed is renamed to `infographic.png`. A picture that still has a finding is
    renamed to `infographic.FAILED.png`. No picture carries the name `infographic.png` before it has
-   passed. A run that crashes or is stopped leaves no `infographic.png` and no report.
+   passed. A run that crashes, is interrupted with Ctrl-C or passes the time limit leaves nothing
+   but `content.json` and `sources.json`: no picture, no working picture and no report.
+
+A folder with no `content.json` is refused before anything is removed. The footer of
+`settings.json` is validated with the content file: a footer the chosen font cannot draw ends the
+run with exit code 2 and a line that names `settings.json: footer` and the character.
 
 | # | Arrangement | Text size | Spacing | Back-edge channel |
 |---|---|---|---|---|
@@ -148,7 +173,9 @@ A second supporting page gets its own row with its own `id`. Two links or any ot
 | 4 | small | 90% | 70% | below |
 | 5 | floor | 85% | 60% | above |
 
-85% is the floor. The card number and the footer never shrink.
+85% is the floor of the larger text sizes. No text is ever drawn smaller than 14 px, in any
+arrangement. The flipped and the floor arrangement also wrap a chain of six or more boxes into one
+more row. A page that fails rule 17 goes through all five arrangements before the run gives up.
 
 When the content is small, the arrangement is drawn larger, up to 2 times, until the fullest column
 fills the page. A diagram that is too wide for that size is drawn at the largest size that fits its
@@ -163,6 +190,7 @@ Exit codes of `draw.py` and `check.py`:
 | 2 | 1 | the picture failed its check. `draw.py` leaves `infographic.FAILED.png`, and `check-report.json` names the rule, the card and the place |
 | 3 | 2 | `content.json` or `sources.json` cannot be read, has the wrong shape or cannot be drawn. Nothing was drawn |
 | 4 | 3 | the program stopped itself: the time limit passed, or an error inside the program. One line says which. Nothing is delivered |
+| 5 | 130 | the run was interrupted (Ctrl-C). One line says so, with no traceback. Nothing is delivered and no working picture is left |
 
 `draw.py` ends within 120 seconds and `check.py` within 30 seconds on any valid content file. The
 slowest valid page (two sections of 8 cards, each a flow diagram at the limits) took about 6 seconds
@@ -182,6 +210,13 @@ You give `nodes` and `edges`. The program does the rest.
 - Connectors are right-angled. Every arrow end has its own point on its box.
 - An edge that goes back runs in its own channel below or above the boxes.
 - A forward edge that skips a layer passes below the boxes of that layer.
+- A chain (every box feeds the next, with or without returns) that is wider than its card at the
+  size of the page wraps into two to four rows, like a snake: the first row runs left to right, the
+  second right to left. A return inside one row runs under that row. A return to an earlier row runs
+  through the left margin.
+- A box label that is too long for its box wraps onto two or three lines before the diagram is
+  drawn smaller. A long step, a long entry of a compare card and a long card title wrap as well,
+  so one long line never sets the size of the whole page.
 - No connector has a step shorter than 10 px between two bends. An end is moved along the side of
   its box until the connector is straight, or until the step is at least 10 px.
 
@@ -192,19 +227,27 @@ with rule 1 and you change the diagram.
 
 The limits the content file is held to are in [content-format.md](content-format.md): 8 cards in a
 section, 12 boxes and 14 arrows in a flow diagram, 8 steps, 6 items in a panel, 400 characters in a
-field. They come from what drew clean: a chain of 13 boxes, a chain of 12 boxes with three returns
-(14 arrows) and a fan of 5 branches pass on a one-column page. A fan of 6 does not.
+field. Each sentence below is drawn clean by a case of the selftest, named in brackets.
 
-The proof run (two columns, five flow cards each, examples on) came out clean on attempt 2 with:
+- A chain of 8, 9, 10 or 12 boxes with a return from the last box to the first, alone on a page
+  (`chain-8-with-a-return`, `chain-9-with-a-return`, `chain-10-with-a-return`,
+  `chain-12-with-a-return`).
+- A chain of 12 boxes with three returns, alone on a page (`chain-12-with-three-returns`), and a
+  chain of 12 boxes with none (`chain-12-plain`).
+- One box that feeds five boxes that feed one box, alone on a page (`fan-of-five`).
+- Two columns of five flow cards each, every card with an example: card titles of up to 20
+  characters, descriptions of up to 70, examples of up to 70, box labels of up to 9, and up to five
+  boxes and six arrows in a diagram (`ten-flow-cards-two-columns`).
+- A compare card with entries of up to 69 characters, a step of 103 characters and a box label of
+  30 characters (`long-compare-entries-wrap`, `long-step-and-label-wrap`).
 
-- card titles of up to 20 characters
-- descriptions of up to 70 characters, on one or two lines
-- examples of up to 70 characters. The strip holds one sentence. It is drawn on one line when it
-  fits and wraps to a second line when it does not
-- box labels of up to 9 characters, and up to five boxes and six arrows in a diagram
-
-Stay near these lengths on a two-column page. A one-column page has twice the width per card. A
-page needs enough content: one small card on a whole page fails rule 17.
+Not every diagram inside the limits can be drawn. A diagram that is not a chain is laid out in
+layers from left to right and is not wrapped. One box that feeds six or more boxes, and a diagram
+whose arrows must cross, fail rule 1. So do two returns of a wrapped chain that interleave, where
+each one lands inside the reach of the other (box 3 back to box 1 and box 8 back to box 2). In one
+row such a pair is drawn clean, one return above the boxes and one below
+(`interleaving-returns-in-one-row`). The report names the card and the place, and you simplify the
+diagram. A page needs enough content: one short text card alone on a page fails rule 17.
 
 ## Reading the check report
 
@@ -235,7 +278,8 @@ clock. They share no measuring code, and the selftest fails if they start to.
 The pixel method does not trust the masks alone. It rebuilds the picture from the masks and compares
 it with `infographic.png`, pixel by pixel. Paint that is in no mask fails rule 14, and paint that
 lies in a box or on a text also fails rule 2 or rule 3. So a picture edited after it was drawn fails
-even when `geometry.json` and `masks.png` are clean.
+even when `geometry.json` and `masks.png` are clean. A picture with any pixel that is not fully
+opaque fails rule 14 too.
 
 | # | Rule |
 |---|---|
@@ -250,21 +294,31 @@ even when `geometry.json` and `masks.png` are clean.
 | 9 | The palette is not one of the four, the font pair is not one of the three, or a font file is not the shipped one |
 | 10 | The image is not 1080 x 1350 |
 | 11 | A card type is not one of the five, or the example strips do not match the `examples` switch |
-| 12 | With `examples` true, an example has no row in `sources.json`, its verdict is not `correct`, or its `url` is not exactly one http or https link |
+| 12 | With `examples` true, an example has no row in `sources.json`, its verdict is not `correct`, its `url` is not exactly one http or https link, or the read stamp of `sources.json` is missing or is not the digest of `content.json` as it is now |
 | 13 | A file of the output folder is missing, unreadable or does not hold the expected object |
 | 14 | The picture, the masks, the geometry and the content file do not describe the same drawing |
 | 15 | A text block overlaps another text block or a box it does not belong to |
 | 16 | A connector has a step shorter than 10 px between two bends |
 | 17 | More than 50% of the page above the footer band is further than 60 px from any text, box or arrow |
 | 18 | A string on the image breaks a house rule |
-| 19 | The content file is over a limit, or holds a control character or a character the font cannot draw |
+| 19 | The content file is over a limit, or it or the footer of `settings.json` holds a control character or a character the font cannot draw |
+| 20 | A text is smaller than 14 px |
 
 Minimum clearances, in pixels of the finished picture: 4 between two arrows, 4 between an arrow and
 another box, 3 between an arrow and text, 4 between two boxes, 4 between two cards, 1 between text and
 the border of its box, 1 between two text blocks. The pixel method tests one pixel less, because a
 mask edge is rounded to whole pixels.
 
-The checker has these tolerances and no others. None of them lets a visible overlap pass.
+The minimum text size is 14 px. The geometry method reads the size of every text. The pixel method
+draws the same text at 14 px in the shipped font and fails a mask whose ink is narrower or lower.
+14 px is the floor the fix brief set, and the reference page of ten cards in two columns holds no
+larger example text: its example strips are drawn at exactly 14 px.
+
+A finding is measured against these tolerances. None of them lets a visible overlap pass. The
+measuring code also has fixed working sizes that are not tolerances of a rule: a box mask is shrunk
+by 3 px and a card mask by 4 px before "inside" is tested, a straight run of an arrow counts from
+12 columns, a step is looked for between 2 px and the minimum, and the empty share is counted on
+cells of 10 px. They are in `scripts/check.py`.
 
 | # | Tolerance | Value | What it allows |
 |---|---|---|---|
@@ -272,11 +326,14 @@ The checker has these tolerances and no others. None of them lets a visible over
 | 2 | `arrow_reaches_box_px` | 2 | rule 1, pixels: the mask of an arrow may end this far from the mask of its box |
 | 3 | `step_pixel_slack_px` | 1 | rule 16, pixels: a step is tested one pixel under the 10 px minimum |
 | 4 | `geometry_vs_mask_px` | 2 | rule 14: the place of an element in `geometry.json` against the place of its mask |
-| 5 | `picture_vs_masks_levels` | 16 | rule 14: the colour of a pixel of the picture against the picture rebuilt from the masks, per channel, of 255. Pixels where the edges of two elements meet are not compared |
+| 5 | `picture_vs_masks_levels` | 16 | rule 14: no pixel of the picture may differ from the picture rebuilt from the masks by more than this, per channel, of 255. Pixels where the edges of two elements meet are not compared |
 | 6 | `ink_colour_levels` | 24 | rule 8: the colour of text or an arrow in the picture against `geometry.json`, per channel |
 | 7 | `ground_colour_levels` | 6 | rule 8: the colour behind text in the picture against `geometry.json`, per channel |
 | 8 | `footer_shape_match` | 0.9 | rule 7: the share of the footer's pixels that must match the text of `settings.json` |
 | 9 | `gif_last_frame_levels` | 8 | rule 14: the mean colour difference between the last GIF frame and the picture, because a GIF holds 256 colours |
+| 10 | `picture_flat_levels` | 3 | rule 14: a pixel that differs by more than this counts towards an area. A faint band painted on a card is caught here |
+| 11 | `picture_flat_pixels` | 12 | rule 14: the largest area, in pixels, that may differ by more than `picture_flat_levels` |
+| 12 | `text_size_slack_px` | 1.5 | rule 20, pixels: the ink of a text may be this much narrower or lower than the same text drawn at 14 px |
 
 ## The output folder
 

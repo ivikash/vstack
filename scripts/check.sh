@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# vstack repository invariants. No model calls, runs in seconds. Exit 1 if any group fails.
+# vstack repository invariants. No model calls. Every group runs in seconds except `infographic`, which draws
+# its samples and takes about a minute. Exit 1 if any group fails.
 #
 #   identity    every commit author uses the public (non-company) e-mail, and so does git config
 #   no-org      no company-specific term, internal host, ticket id, chat id, account id or e-mail domain
@@ -26,9 +27,12 @@
 #               tools/agent-text/decisions.csv stays gone, and the extractor passes its selftest
 #   infographic skills/create-infographic/scripts/selftest.py: every rule of the picture checker (an arrow over an arrow, a box
 #               or text, text outside its box, boxes that touch, the footer band, the footer text, contrast, palette and
-#               font, size, card types, examples, sources, files) fails its deliberately broken sample, by geometry and by
-#               pixels, a tampered geometry file fails by pixels, a content file that cannot be drawn clean ends as FAILED
-#               after five attempts, and the stored fixtures pass. Skipped with a notice when Pillow is not installed
+#               font, size, card types, examples, sources and the stamp of what the second reader read, files, a picture
+#               that differs from its masks, text over text, a short connector step, a mostly empty page, a house-rule
+#               finding in the text on the image, a character the font cannot draw, text under the minimum size) fails its
+#               deliberately broken sample, by geometry and by pixels, a tampered geometry file and a picture edited after
+#               drawing fail by pixels, a content file that cannot be drawn clean ends as FAILED after five attempts, and
+#               the stored fixtures pass. Skipped with a notice when Pillow is not installed
 #   social-post skills/write-social-post/scripts/selftest.py: every rule of the post checker (the opening lines, the 140 and
 #               2,200 character limits, one block per card, bold on titles only, one X post, the style rules, a sourced
 #               opening, sourced examples, no verdict other than correct) fails its broken sample and the green fixtures pass

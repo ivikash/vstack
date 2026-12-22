@@ -52,8 +52,12 @@ limit is refused before anything is drawn.
 | 6 | Items in one panel of a compare card | 6 |
 | 7 | Characters in one text field | 400 |
 
-A file inside the limits can still fail its check: a long label can spill out of its box, and a page
-with one small card is mostly empty. The check report names the rule and the card.
+A file inside the limits can still fail its check: one box that feeds six boxes cannot be drawn
+without arrows that touch, and a page with one short text card is mostly empty. The check report
+names the rule and the card. `SKILL.md` lists under "What fits" what is known to draw clean.
+
+Long text wraps: a card title onto two lines, a step and an entry of a compare card onto three, a
+box label onto three. No text is drawn smaller than 14 px.
 
 ## Text fields
 
@@ -61,7 +65,8 @@ with one small card is mostly empty. The check report names the rule and the car
 - Only characters the chosen font pair can draw. No shipped font draws emoji, Chinese, Japanese or
   Arabic. Greek and Cyrillic need `inter`. Hindi needs `poppins`.
 - Every string follows the house rules of `skills/write-social-post/post-rules.json`: no banned word,
-  no semicolon, no em-dash, no comparison without a number, no sentence over 20 words.
+  no semicolon, no em-dash, no comparison without a number, no sentence over 20 words. The value of a
+  stat card and its label are read as one sentence. A fraction such as `1/2` is not read as a date.
 
 ## Card type `flow`
 
@@ -167,6 +172,11 @@ Two short lists side by side.
 object with a list named `rows`, and every row holds the five fields below as strings. A file of
 another shape ends the run with exit code 2.
 
+With `examples` true it also holds the object `read`, the stamp of what the second reader read:
+`content_sha256` and `posts_sha256`. It is written by
+`skills/write-social-post/scripts/stamp_read.py`, never by hand. `content_sha256` is the SHA-256 of
+the content file without its keys `palette` and `font`, written with sorted keys and no spaces.
+
 ```json
 {
   "rows": [
@@ -185,7 +195,7 @@ another shape ends the run with exit code 2.
 |---|---|---|
 | 1 | `id` | The card's `title` for an example. `write-social-post` uses the ids `opening` and `closing` for its own rows |
 | 2 | `claim` | The example as the card states it. A final full stop and letter case are ignored when the two are compared |
-| 3 | `url` | Exactly one http or https link to the page that was opened. A second page gets its own row |
+| 3 | `url` | Exactly one http or https link to the page that was opened, in any letter case. A second `http://` or `https://` in the field fails, unless it comes after a `?` or after `/web/` (a link in a query, an archive link). A second page gets its own row |
 | 4 | `quote` | The sentence on that page that supports the claim |
 | 5 | `verdict` | `correct`, `wrong` or `cannot tell`, set by a reader that did not write the content |
 

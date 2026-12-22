@@ -81,9 +81,30 @@ the sentence on that page.
 |---|---|---|---|
 | 1 | `id` | `opening`, `closing`, a card's `title` for its example, or `<card title> (description)` for a card text that rests on a second page | rules 9 and 10 |
 | 2 | `claim` | The text as the reader read it: the three opening lines, the closing rule, the card's `example`, or the card's `text`. Letter case and a final full stop may differ. A row whose claim is another text is stale and fails | rules 9 and 10 |
-| 3 | `url` | Exactly one http or https link, never two links and never a link with words around it | rules 9 and 10 |
+| 3 | `url` | Exactly one http or https link, never two links and never a link with words around it. See the one-link rule below | rules 9 and 10 |
 | 4 | `quote` | The supporting sentence, copied word for word. Two passages of one page are joined with ` [...] ` | rules 9 and 10 |
-| 5 | `verdict` | `correct`, set by the second reader. `wrong`, `cannot tell` or an empty value fails | rule 11 |
+| 5 | `verdict` | `correct`, set by the second reader. `wrong`, `cannot tell` or an empty value fails. A cleared verdict is the empty string `""`, never `null` | rule 11 |
+
+The one-link rule, the same in the picture checker: after stripping, the `url` matches `^https?://\S+$`
+with no regard to letter case, so `HTTPS://Example.com/Page` passes. It holds no second `http://` or
+`https://` after its first character, unless that second one comes after a `?` (a link in a query string)
+or follows `/web/` (an archive link). `https://a.example/x,https://b.example/y` fails, with a comma, a
+semicolon, a bar or nothing between.
+
+## The read stamp
+
+`sources.json` holds a second top-level key, `read`, beside `rows`. `scripts/stamp_read.py` writes it as
+the last step of a read in which the second reader gave every row a verdict. Nobody writes it by hand.
+
+| # | Field | What it is | Checked by |
+|---|---|---|---|
+| 1 | `read.content_sha256` | The SHA-256 hex digest of `content.json`: the parsed object without its top-level keys `palette` and `font`, written with sorted keys, no spaces and no escaped letters, as UTF-8 | rule 10, and rule 12 of the picture checker |
+| 2 | `read.posts_sha256` | The SHA-256 hex digest of `linkedin.src.md`, the line `---` and `x.txt`, each file with its line ends made `\n` and its outer white space removed. The empty string when the folder holds no posts | rule 9 |
+| 3 | `read` | The object itself. With no `read` object no verdict is tied to a text | rule 11 |
+
+A digest that is missing, or that is not the digest of the files as they read now, is one finding: `the
+text changed after the second reader read it, it needs a new read`. The palette and the font of the
+picture are outside the stamp, so a new look needs no new read.
 
 ## The X post
 

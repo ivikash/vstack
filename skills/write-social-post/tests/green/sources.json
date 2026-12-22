@@ -98,5 +98,9 @@
       "quote": "it's also common to include stopping conditions (such as a maximum number of iterations) to maintain control",
       "verdict": "correct"
     }
-  ]
+  ],
+  "read": {
+    "content_sha256": "efa32b8e07363a089ed2586a014e1b24f011ad84499889bad0c24b055c4db1d4",
+    "posts_sha256": "56522f1fabdb40f85ff1d08b4e3ff0de5fbebd1c4170523f5555b5cd7fba54b1"
+  }
 }

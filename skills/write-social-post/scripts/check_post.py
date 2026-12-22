@@ -7,6 +7,10 @@ Reads content.json and sources.json (the contract shared with create-infographic
 linkedin.txt and x.txt. Writes post-report.json into the same folder: one entry per rule with pass or
 fail, the measured value and the text at fault. Prints one line per rule.
 
+A verdict in sources.json vouches for a text. Rules 9 to 11 hold the folder to the read stamp that
+stamp_read.py wrote at the end of the second reader's read: rule 9 the digest of the two posts, rule 10 the
+digest of content.json, rule 11 that the stamp is there at all. A text changed after the read fails.
+
 Exit 0 when every rule passes, 1 on any finding, 2 when a file is missing or cannot be read.
 
 The twelve rules and the decisions behind them are listed in RULES at the foot of this file. The
@@ -25,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True  # leave no __pycache__ in the skill folder
 from format_post import bold, format_source, unbold  # noqa: E402
+from stamp_read import StampError, content_sha256, posts_sha256  # noqa: E402
 
 POST_RULES = HERE.parent / "post-rules.json"
 STYLE_CHECK = HERE.parent.parent.parent / "scripts" / "style-check.py"
@@ -52,6 +57,8 @@ PICTURE = re.compile(rf"\b(?:in|see)\s+(?:the|this|one)\s+{PICTURE_NOUN}\b"
                      rf"|\b(?:the|this)\s+{PICTURE_NOUN}\s+(?:shows|lists|maps|explains)\b"
                      rf"|\b{PICTURE_NOUN}\s+(?:below|above|attached)\b|\battached\s+{PICTURE_NOUN}\b", re.I)
 DESCRIPTION = " (description)"  # the id of a row for a card's text is the card's title plus this
+# the finding for a read stamp that is missing or is not the digest of the files as they are now
+STALE = "the text changed after the second reader read it, it needs a new read"
 
 # letter-like styled forms outside the Mathematical Alphanumeric Symbols block (first, last code point)
 STYLED_RANGES = (
@@ -160,8 +167,13 @@ def load(folder):
     source = read_text(folder, "linkedin.src.md")
     post = read_text(folder, "linkedin.txt").rstrip("\n")
     x_post = read_text(folder, "x.txt").rstrip("\n")
+    try:
+        now = {"content_sha256": content_sha256(content), "posts_sha256": posts_sha256(folder)}
+    except StampError as e:
+        raise InputError(str(e))
     ctx = {"folder": folder, "content": content, "cards": cards, "examples": content["examples"], "rows": rows,
-           "source": source, "post": post, "x": x_post, "lines": post.split("\n")}
+           "source": source, "post": post, "x": x_post, "lines": post.split("\n"),
+           "read": sources.get("read"), "now": now}
     ctx.update(parse_linkedin(ctx["lines"]))
     return ctx
 
@@ -197,13 +209,27 @@ def rows_for(ctx, row_id):
     return [r for r in ctx["rows"] if r.get("id") == row_id]
 
 
+def is_one_link(url):
+    """A sources url is exactly one link. After stripping it matches ^https?://\\S+$ without regard to
+    letter case, and it holds no second http:// or https:// after position 0, unless that second one comes
+    after a `?` (a link in a query string) or follows `/web/` (an archive link)."""
+    url = str(url).strip()
+    if not re.match(r"^https?://\S+$", url, re.I):
+        return False
+    for second in re.finditer(r"https?://", url, re.I):
+        before = url[:second.start()]
+        if second.start() > 0 and "?" not in before and "/web/" not in before:
+            return False
+    return True
+
+
 def row_faults(row, what):
     """What a sources row lacks: exactly one link, the supporting sentence, a verdict of correct."""
     faults = []
     url = str(row.get("url", "")).strip()
     if not url:
         faults.append(f"{what}: the sources row has no url")
-    elif not re.fullmatch(r"https?://\S+", url):
+    elif not is_one_link(url):
         faults.append(f"{what}: the url is not exactly one http or https link: {url!r}")
     if not str(row.get("quote", "")).strip():
         faults.append(f"{what}: the sources row has no quote")
@@ -212,13 +238,30 @@ def row_faults(row, what):
     return faults
 
 
+def stale_row(row, what, text):
+    """The one finding for a row whose claim is not the text as it reads now."""
+    return (f"{what} changed after it was read and needs a new read: the sources row vouches for "
+            f"{row.get('claim')!r}, it now reads {text!r}")
+
+
 def stale_faults(row, what, text):
     """A row vouches for the text the reader read. When the text now differs from the row's claim (letter
     case and a final full stop apart), the verdict belongs to another text and the row needs a new read."""
-    if same_text(row.get("claim", ""), text):
+    return [] if same_text(row.get("claim", ""), text) else [stale_row(row, what, text)]
+
+
+def stamp_faults(ctx, key, files):
+    """The read stamp of sources.json (written by stamp_read.py at the end of a read) against the files as
+    they are now. A missing digest and one that differs are the same finding: no reader read this text."""
+    read = ctx["read"] if isinstance(ctx["read"], dict) else {}
+    stamped = read.get(key)
+    if isinstance(stamped, str) and stamped == ctx["now"][key]:
         return []
-    return [f"{what} changed after it was read and needs a new read: the sources row vouches for "
-            f"{row.get('claim')!r}, it now reads {text!r}"]
+    if isinstance(stamped, str) and stamped.strip():
+        why = f"read.{key} of sources.json is not the digest of {files} as it reads now"
+    else:
+        why = f"sources.json holds no read.{key} for {files}"
+    return [f"{STALE}: {why}"]
 
 
 def line1_fault(line):
@@ -406,8 +449,10 @@ def rule_style(ctx):
 
 def rule_opening_sources(ctx):
     """9. A sources row `opening`, and a row `closing` when the post has a closing rule, each with a url,
-    a quote and a verdict of correct. The X post opens with the same two lines, so the row covers it (D24)."""
-    faults, measured = [], []
+    a quote and a verdict of correct. The X post opens with the same two lines, so the row covers it. The
+    read stamp of sources.json is the digest of the two posts as they read now (D24)."""
+    faults = stamp_faults(ctx, "posts_sha256", "linkedin.src.md and x.txt")
+    measured = [f"read stamp of the posts {'does not match' if faults else 'matches'}"]
     wanted = [("opening", " ".join(ctx["opening"]))]
     if ctx["closing_rule"]:
         wanted.append(("closing", ctx["closing_rule"]))
@@ -420,7 +465,7 @@ def rule_opening_sources(ctx):
         for row in rows:
             faults += row_faults(row, f"the {row_id}")
             if norm(str(row.get("claim", ""))) != norm(text):
-                faults.append(f"the {row_id} row vouches for {row.get('claim')!r}, the post says {text!r}")
+                faults.append(stale_row(row, f"the {row_id}", text))
         measured.append(f"{row_id} row {rows[0].get('verdict')!r}")
     if not ctx["closing_rule"]:
         measured.append("no closing rule in the post")
@@ -433,8 +478,11 @@ def rule_opening_sources(ctx):
 def rule_example_sources(ctx):
     """10. With examples on, every `Example:` line has a sources row whose verdict is correct and whose claim
     is the example as it reads now. A `<title> (description)` row is held to the card's text the same way,
-    with examples on or off. A row whose claim is another text was read before a rewording (D16, D25)."""
-    faults, good, described = [], 0, 0
+    with examples on or off. A row whose claim is another text was read before a rewording. The read stamp
+    of sources.json is the digest of content.json as it reads now, which covers every card text, with or
+    without a description row (D16, D25)."""
+    faults, good, described = stamp_faults(ctx, "content_sha256", "content.json"), 0, 0
+    stamp = f"read stamp of content.json {'does not match' if faults else 'matches'}"
     cards = {c["title"].strip(): c for c in ctx["cards"]}
     for row in ctx["rows"]:
         row_id = str(row.get("id", ""))
@@ -444,10 +492,11 @@ def rule_example_sources(ctx):
         title = row_id[:-len(DESCRIPTION)]
         if title not in cards:
             faults.append(f"the row {row_id!r} names no card of content.json, so its verdict vouches for nothing")
-        else:
-            faults += stale_faults(row, f"the description of {title!r}", cards[title].get("text", ""))
+            continue
+        faults += row_faults(row, f"the description of {title!r}")
+        faults += stale_faults(row, f"the description of {title!r}", cards[title].get("text", ""))
     if not ctx["examples"]:
-        return f"examples off, {described} description row(s)", faults
+        return f"examples off, {described} description row(s), {stamp}", faults
     in_post = {}
     for block in ctx["blocks"]:
         lines = [unbold(l).split("Example:", 1)[1] for l in block[1:] if EXAMPLE_LINE.match(unbold(l))]
@@ -466,11 +515,12 @@ def rule_example_sources(ctx):
             found = [f"the example of {title!r} has no sources row"]
         good += not found
         faults += found
-    return f"{len(titles)} example(s), {good} with a correct row, {described} description row(s)", faults
+    return f"{len(titles)} example(s), {good} with a correct row, {described} description row(s), {stamp}", faults
 
 
 def rule_verdicts(ctx):
-    """11. A verdict of wrong or cannot tell anywhere fails the run and names the item (D16, D25)."""
+    """11. A verdict of wrong or cannot tell anywhere fails the run and names the item. Verdicts with no
+    read stamp at all fail too: nothing says which text they were given to (D16, D25)."""
     faults = []
     for row in ctx["rows"]:
         verdict = row.get("verdict")
@@ -478,7 +528,11 @@ def rule_verdicts(ctx):
             faults.append(f"{row.get('id')!r}: the reader's verdict is {verdict!r}")
         elif verdict != "correct":
             faults.append(f"{row.get('id')!r}: the verdict is {verdict!r}, it must be one of {VERDICTS}")
-    return f"{len(ctx['rows'])} row(s), {len(faults)} not correct", faults
+    measured = f"{len(ctx['rows'])} row(s), {len(faults)} not correct"
+    if not isinstance(ctx["read"], dict):
+        faults.append(f"{STALE}: sources.json holds no `read` object, so no verdict is tied to a text. "
+                      "The second reader runs stamp_read.py as the last step of a read")
+    return f"{measured}, read stamp {'present' if isinstance(ctx['read'], dict) else 'absent'}", faults
 
 
 def rule_picture(ctx):

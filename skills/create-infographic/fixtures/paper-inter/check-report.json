@@ -5,10 +5,10 @@
  "attempt": 1,
  "max_attempts": 5,
  "variant": "roomy",
- "zoom": 1.562,
+ "zoom": 1.547,
  "earlier_attempts": [],
  "picture": "infographic.png",
- "empty_share": 0.171,
+ "empty_share": 0.166,
  "findings": [],
  "input_errors": [],
  "tests": {
@@ -31,7 +31,9 @@
   "rule 15 geometry": 149,
   "rule 15 pixels": 149,
   "rule 17 pixels": 1,
-  "rule 18 style": 24
+  "rule 18 style": 24,
+  "rule 20 geometry": 33,
+  "rule 20 pixels": 33
  },
  "clearances_px": {
   "arrow_arrow": 4,
@@ -49,6 +51,9 @@
   "step_pixel_slack_px": 1,
   "geometry_vs_mask_px": 2,
   "picture_vs_masks_levels": 16,
+  "picture_flat_levels": 3,
+  "picture_flat_pixels": 12,
+  "text_size_slack_px": 1.5,
   "ink_colour_levels": 24,
   "ground_colour_levels": 6,
   "footer_shape_match": 0.9,
@@ -66,5 +71,5 @@
   "empty_reach_px": 60,
   "empty_limit": 0.5
  },
- "checked_at": "2026-12-22T09:46:52Z"
+ "checked_at": "2026-12-22T11:07:26Z"
 }

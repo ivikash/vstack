@@ -21,8 +21,10 @@ Exit codes:
     1  the picture failed its check
     2  content.json or sources.json cannot be read or cannot be drawn
     3  the program stopped itself: the time limit, or an error inside the program
+    130  the run was interrupted (Ctrl-C). Nothing is delivered and no working picture is left
 
-Pillow is the only dependency.
+Pillow is the only package to install. The check of the text on the image (rule 18) also needs two
+files of this repository: scripts/style-check.py and skills/write-social-post/post-rules.json.
 """
 import argparse
 import hashlib
@@ -47,7 +49,7 @@ S = 3                      # drawn at 3x and reduced
 FOOTER_BAND = 60           # the bottom band that holds the footer text and nothing else
 MAX_ATTEMPTS = 5
 DRAW_SECONDS = 120         # draw.py ends within this time on any valid content file
-LAYOUT_RULES = (1, 2, 3, 4, 5, 6, 7, 15, 16)   # the rules another arrangement can fix
+LAYOUT_RULES = (1, 2, 3, 4, 5, 6, 7, 15, 16, 17)   # the rules another arrangement can fix
 ZOOM_MAX = 2.0             # a page with little content is drawn up to this much larger
 HEAD_ZOOM_MAX = 1.25       # the title block and the section headers grow less
 WORK = "infographic.attempt.png"
@@ -57,13 +59,14 @@ OUTPUTS = ("infographic.png", "infographic.FAILED.png", "infographic.gif", WORK,
 # One arrangement per attempt. "font" scales every text size except the two fixed ones (card number,
 # footer). 0.85 is the floor. "space" scales paddings and gaps down to fixed minimums. "back" is the
 # preferred side for the channel of an edge that goes back. "lanes" picks the order in which lane
-# orders are tried between two layers.
+# orders are tried between two layers. "rows" wraps a chain of six or more boxes into that many
+# more rows than its width needs. No text is ever drawn smaller than check.MIN_TEXT.
 VARIANTS = [
-    {"name": "roomy", "font": 1.0, "space": 1.0, "back": "below", "lanes": 0},
-    {"name": "tight", "font": 1.0, "space": 0.8, "back": "below", "lanes": 0},
-    {"name": "flipped", "font": 0.95, "space": 0.8, "back": "above", "lanes": 1},
-    {"name": "small", "font": 0.9, "space": 0.7, "back": "below", "lanes": 1},
-    {"name": "floor", "font": 0.85, "space": 0.6, "back": "above", "lanes": 0},
+    {"name": "roomy", "font": 1.0, "space": 1.0, "back": "below", "lanes": 0, "rows": 0},
+    {"name": "tight", "font": 1.0, "space": 0.8, "back": "below", "lanes": 0, "rows": 0},
+    {"name": "flipped", "font": 0.95, "space": 0.8, "back": "above", "lanes": 1, "rows": 1},
+    {"name": "small", "font": 0.9, "space": 0.7, "back": "below", "lanes": 1, "rows": 0},
+    {"name": "floor", "font": 0.85, "space": 0.6, "back": "above", "lanes": 0, "rows": 1},
 ]
 
 
@@ -152,14 +155,14 @@ class Page:
         self.pair = load_json(os.path.join(SKILL, "fonts", "fonts.json"))["pairs"][self.font_pair]
 
     def fs(self, px):
-        return round(px * self.v["font"] * self.zoom * S) / S
+        return max(float(check.MIN_TEXT), round(px * self.v["font"] * self.zoom * S) / S)
 
     def sp(self, px, floor=0.0):
         return max(px * self.v["space"], floor) * self.zoom
 
     def hs(self, px):
         """A text size of the title block or a section header."""
-        return round(px * self.v["font"] * self.head * S) / S
+        return max(float(check.MIN_TEXT), round(px * self.v["font"] * self.head * S) / S)
 
     def hp(self, px, floor=0.0):
         return max(px * self.v["space"], floor) * self.head
@@ -248,8 +251,54 @@ def _lane_conflicts(paths, m):
     return n
 
 
+def _narrow(p, label, nf, k):
+    """A label broken into at most k lines, as narrow as it goes. Returns the width of its widest line."""
+    words = label.split()
+    n = len(words)
+    k = max(1, min(k, n))
+    best = None
+    for cuts in itertools.combinations(range(1, n), k - 1):
+        w = max(p.width(" ".join(words[a:b]), "heading", nf) for a, b in zip((0,) + cuts, cuts + (n,)))
+        if best is None or w < best:
+            best = w
+    return best
+
+
+def _fill(p, label, nf, room):
+    """The lines of a label, each as long as `room` allows."""
+    lines, cur = [], ""
+    for word in label.split():
+        trial = (cur + " " + word).strip()
+        if cur and p.width(trial, "heading", nf) > room + 0.01:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return lines + [cur]
+
+
+def _node(p, cid, n, number, rect, lines, nf):
+    """The box of one node and the lines of its label."""
+    pal = p.pal
+    bid = f"{cid}.n{number}"
+    fill = pal["tints"][0] if n.get("emphasis") else pal["tints"][1]
+    els = [{"id": bid, "cls": "box", "kind": "node", "card": cid, "rect": list(rect), "radius": 6,
+            "fill": fill, "border": pal["ink"], "border_w": 2}]
+    lh = nf * 1.25
+    top = (rect[1] + rect[3]) / 2 - len(lines) * lh / 2
+    for j, line in enumerate(lines):
+        els.append(p.text(f"{cid}.lb{number}" + ("" if j == 0 else f".{j + 1}"), "node-label", line, (rect[0] + rect[2]) / 2,
+                          top + j * lh, lh, "heading", nf, pal["ink"], fill, bid, cid, "m"))
+    return els
+
+
 def flow(p, cid, card, width):
-    """Lay out one flow diagram in a block `width` wide. Returns (elements, height)."""
+    """Lay out one flow diagram in a block `width` wide. Returns (elements, height).
+
+    The diagram is drawn at the zoom of the page when it fits the width of the card. When it does
+    not, these are tried in this order before the diagram is drawn smaller: box labels on two
+    lines, a chain wrapped into two to four rows (a snake), box labels on three lines.
+    """
     pal = p.pal
     nodes = card["nodes"]
     ids = [n["id"] for n in nodes]
@@ -284,16 +333,17 @@ def flow(p, cid, card, width):
             layer[v] = max(layer[v], layer[u] + 1)
     L = max(layer.values()) + 1
     cols = [[i for i in ids if layer[i] == m] for m in range(L)]
+    chain = all(len(c) == 1 for c in cols) and all(layer[v] == layer[u] + 1 for k, u, v in fwd)
     chains = {}
     for k, u, v in fwd:   # a forward edge that skips a layer gets a pass-through slot in it
-        chain = [u]
+        hops = [u]
         for m in range(layer[u] + 1, layer[v]):
             d = ("pass", k, m)
             cols[m].append(d)
             layer[d] = m
-            chain.append(d)
-        chain.append(v)
-        chains[k] = chain
+            hops.append(d)
+        hops.append(v)
+        chains[k] = hops
 
     def real(n):
         return not isinstance(n, tuple)
@@ -306,16 +356,26 @@ def flow(p, cid, card, width):
 
     pref = p.v["back"]
     alt = "above" if pref == "below" else "below"
-    routes = {}
+    routes, reach_of = {}, {}
     for k, u, v in back:
         cost = {s: (not clear(u, s)) + (not clear(v, s)) for s in (pref, alt)}
         side = pref if cost[pref] <= cost[alt] else alt
+        lo, hi = sorted((layer[u], layer[v]))
+
+        def clash(s):
+            """Another back edge on side s that interleaves with this one: each lands inside the reach of the other."""
+            return any(routes[j][0] == s and (a < lo < b < hi or lo < a < hi < b) for j, (a, b) in reach_of.items())
+
+        other = alt if side == pref else pref
+        if cost[pref] == cost[alt] and clash(side) and not clash(other):
+            side = other      # two interleaving back edges cross on one side and do not on two
         routes[k] = (side, clear(u, side), clear(v, side))
+        reach_of[k] = (lo, hi)
 
     # 4. Every arrow end gets its own point (port) on its box.
     ports = {}
-    for k, chain in chains.items():
-        for a, b in zip(chain, chain[1:]):
+    for k, hops in chains.items():
+        for a, b in zip(hops, hops[1:]):
             if real(a):
                 ports.setdefault((a, "right"), []).append((k, "s", b))
             if real(b):
@@ -326,8 +386,7 @@ def flow(p, cid, card, width):
         ports.setdefault((u, face if direct_out else "right"), []).append((k, "s", v))
         ports.setdefault((v, face if direct_in else "left"), []).append((k, "t", u))
 
-    # 5. Sizes. A diagram is drawn at the zoom of the page, or at the largest smaller zoom at
-    #    which its boxes and lanes fit the width of the card.
+    # 5. Sizes. The zoom, the lines of a label and the rows of a chain are chosen together.
     out_n, in_n, hop_n = {}, {}, {}
     for k, u, v in back:
         side, direct_out, direct_in = routes[k]
@@ -335,23 +394,54 @@ def flow(p, cid, card, width):
             out_n[layer[u]] = out_n.get(layer[u], 0) + 1
         if not direct_in:
             in_n[layer[v]] = in_n.get(layer[v], 0) + 1
-    for chain in chains.values():
-        for a in chain[:-1]:
+    for hops in chains.values():
+        for a in hops[:-1]:
             hop_n[layer[a]] = hop_n.get(layer[a], 0) + 1
+    seen = {}
 
-    def across(z):
-        """Box width, the widest lane need, the two margins and the width all of it takes."""
-        nf = round(13.5 * p.v["font"] * z * S) / S
-        bw = max(max(p.width(n["label"], "heading", nf) for n in nodes) + 2 * max(13 * p.v["space"], 9) * z, 56.0 * z)
+    def box(z, k):
+        """The label size and the box width at zoom z with labels on at most k lines."""
+        nf = max(float(check.MIN_TEXT), round(14 * p.v["font"] * z * S) / S)
+        if (nf, k) not in seen:
+            seen[(nf, k)] = max(_narrow(p, n["label"], nf, k) for n in nodes)
+        return nf, seen[(nf, k)], max(seen[(nf, k)] + 2 * max(13 * p.v["space"], 9) * z, 56.0 * z)
+
+    def across(z, k):
+        """One row of layers: the widest lane need, the two margins and the width all of it takes."""
+        bw = box(z, k)[2]
         rm = 12 * z + 10.0 * z * (out_n[L - 1] - 1) + 4 if out_n.get(L - 1) else 0.0
         lm = 15 * z + 10.0 * z * (in_n[0] - 1) + 4 if in_n.get(0) else 0.0
         need = max([26 * z + 10.0 * z * max(0, hop_n.get(g, 0) + out_n.get(g, 0) + in_n.get(g + 1, 0) - 1) for g in range(L - 1)], default=0.0)
-        return nf, bw, need, lm, rm, L * bw + (L - 1) * need + lm + rm
+        return need, lm, rm, L * bw + (L - 1) * need + lm + rm
 
-    z = p.zoom
-    while z > 1.0 and across(z)[5] > width + 0.01:
+    order = [c[0] for c in cols]
+
+    def needs(z, k, rows):
+        if rows == 1:
+            return across(z, k)[3]
+        per = math.ceil(L / rows)
+        lanes = sum(1 for e in _snake_plan(order, back, per) if e["kind"] == "lane")
+        return (15 * z + (lanes - 1) * 10.0 * z + 4 if lanes else 0.0) + per * box(z, k)[2] + (per - 1) * 26 * z
+
+    most = min(4, L // 2) if chain else 1      # a row of a snake holds at least two boxes
+    options = [(1, 1), (2, 1)] + [(k, r) for r in range(2, most + 1) for k in (1, 2)] + [(3, r) for r in range(1, most + 1)]
+    z, pick = p.zoom, None
+    while True:
+        pick = next((o for o in options if needs(z, *o) <= width + 0.01), None)
+        if pick or z <= 1.0:
+            break
         z = max(1.0, z - 0.04)
-    nf, bw, need, lm, rm, total = across(z)
+    if pick is None:      # too wide even at its own size: the boxes shrink, the labels spill, the checker reports it
+        p.over = True
+        pick = min(options, key=lambda o: needs(z, *o))
+    k, rows = pick
+    if chain and L >= 6 and p.v["rows"]:      # this arrangement wraps a chain into one more row
+        rows = min(most, rows + p.v["rows"])
+    nf, wide, bw = box(z, k)
+    lines = {n["id"]: _fill(p, n["label"], nf, wide) for n in nodes}
+    if rows > 1:
+        return _snake(p, cid, card, width, z, nf, bw, lines, order, fwd, back, math.ceil(L / rows))
+    need, lm, rm, total = across(z, k)
     AW, HL, HH = round(8 * z) / S, round(27 * z) / S, round(14 * z) / S   # arrow line width, head length, head half width
     PP = 14.0 * z      # distance between two arrow ends on one side of a box
     LP = 10.0 * z      # distance between two vertical lanes between two layers
@@ -364,13 +454,12 @@ def flow(p, cid, card, width):
         if not real(n):
             return LP
         m = max(len(ports.get((n, "left"), [])), len(ports.get((n, "right"), [])))
-        return max(base, (m - 1) * PP + 16 * z)
+        return max(base, (m - 1) * PP + 16 * z, len(lines[n]) * nf * 1.25 + 10 * z)
 
     stack = [sum(nh(n) for n in c) + vg * (len(c) - 1) for c in cols]
     core = max(stack)
     gap = 0.0
-    if total > width + 0.01:      # too wide even at its own size: the boxes shrink, the labels spill, the checker reports it
-        p.over = True
+    if total > width + 0.01:
         bw = max((width - lm - rm - (L - 1) * need) / L, 20.0)
         gap = need
     elif L > 1:
@@ -474,8 +563,8 @@ def flow(p, cid, card, width):
         return True
 
     for _ in range(3):
-        for k, chain in chains.items():
-            for a, b in zip(chain, chain[1:]):
+        for k, hops in chains.items():
+            for a, b in zip(hops, hops[1:]):
                 ys = pt[(k, "s")][1] if real(a) else cy(a)
                 yt = pt[(k, "t")][1] if real(b) else cy(b)
                 d = yt - ys
@@ -491,8 +580,8 @@ def flow(p, cid, card, width):
     # 10. Forward connectors: straight when both ends are level, else one vertical lane between
     #     the two layers. Every lane order is tried and the first one with no conflict is kept.
     gaps = {}
-    for k, chain in chains.items():
-        for i, (a, b) in enumerate(zip(chain, chain[1:])):
+    for k, hops in chains.items():
+        for i, (a, b) in enumerate(zip(hops, hops[1:])):
             hop = {"k": k, "i": i, "xa": pos[a][2], "xb": pos[b][0],
                    "ys": pt[(k, "s")][1] if real(a) else cy(a), "yt": pt[(k, "t")][1] if real(b) else cy(b)}
             gaps.setdefault(layer[a], []).append(hop)
@@ -529,25 +618,18 @@ def flow(p, cid, card, width):
 
     # 11. Elements.
     els = []
-    tints = pal["tints"]
     num = {i: k + 1 for k, i in enumerate(ids)}
     for n in nodes:
-        r = pos[n["id"]]
-        bid = f"{cid}.n{num[n['id']]}"
-        fill = tints[0] if n.get("emphasis") else tints[1]
-        els.append({"id": bid, "cls": "box", "kind": "node", "card": cid, "rect": list(r), "radius": 6,
-                    "fill": fill, "border": pal["ink"], "border_w": 2})
-        els.append(p.text(f"{cid}.lb{num[n['id']]}", "node-label", n["label"], (r[0] + r[2]) / 2, r[1], r[3] - r[1],
-                          "heading", nf, pal["ink"], fill, bid, cid, "m"))
+        els += _node(p, cid, n, num[n["id"]], pos[n["id"]], lines[n["id"]], nf)
 
     def arrow(k, u, v, pts):
         return {"id": f"{cid}.e{k + 1}", "cls": "arrow", "card": cid, "src": f"{cid}.n{num[u]}", "dst": f"{cid}.n{num[v]}",
                 "points": tidy(pts), "width": AW, "head": [HL, HH], "fill": pal["accent"], "bg": pal["card"]}
 
     for k, u, v in fwd:
-        chain = chains[k]
+        hops = chains[k]
         pts = []
-        for i, b in enumerate(chain[1:]):
+        for i, b in enumerate(hops[1:]):
             pts.extend(hop_pts[(k, i)])
             if not real(b):
                 pts.append((pos[b][2], cy(b)))
@@ -563,6 +645,242 @@ def flow(p, cid, card, width):
     return els, height
 
 
+def _snake_plan(order, back, per):
+    """How each back edge of a chain is routed when the chain is wrapped into rows of `per` boxes.
+
+    An even row runs left to right and an odd row right to left. The gap below an even row holds
+    the turn to the next row at its right end, so that gap is free towards the left margin. A back
+    edge within one row runs under its row (`same`). A back edge between two rows runs through the
+    left margin (`lane`): a box in the first column uses its left side, any other box of an even
+    row its bottom, of an odd row its top. Two rows that share that gap need no lane (`direct`).
+    """
+    at = {n: i for i, n in enumerate(order)}
+
+    def row(n):
+        return at[n] // per
+
+    def col(n):
+        return at[n] % per if row(n) % 2 == 0 else per - 1 - at[n] % per
+
+    def gap(n):
+        return row(n) if row(n) % 2 == 0 else row(n) - 1
+
+    plan = []
+    for k, u, v in back:
+        e = {"k": k, "u": u, "v": v, "row": row, "col": col, "gap": gap}
+        if row(u) == row(v):
+            e["kind"] = "same"
+        else:
+            e["su"], e["sv"] = col(u) == 0, col(v) == 0
+            e["kind"] = "direct" if not e["su"] and not e["sv"] and gap(u) == gap(v) else "lane"
+        plan.append(e)
+    return plan
+
+
+def _snake(p, cid, card, width, z, nf, bw, lines, order, fwd, back, per):
+    """Lay out a chain wrapped into rows of `per` boxes. Returns (elements, height)."""
+    pal = p.pal
+    AW, HL, HH = round(8 * z) / S, round(27 * z) / S, round(14 * z) / S
+    PP, LP, CP = 14.0 * z, 10.0 * z, 11.0 * z
+    C0 = HL + 6 * z
+    L = len(order)
+    rows = math.ceil(L / per)
+    at = {n: i for i, n in enumerate(order)}
+    row = {n: at[n] // per for n in order}
+    col = {n: (at[n] % per if row[n] % 2 == 0 else per - 1 - at[n] % per) for n in order}
+    plan = _snake_plan(order, back, per)
+    lanes = [e for e in plan if e["kind"] == "lane"]
+
+    def gap_of(n):
+        return row[n] if row[n] % 2 == 0 else row[n] - 1
+
+    # ports: where every arrow end sits. A turn (the arrow from the last box of a row down to the
+    # first box of the next row) has no far end. Every other end knows where its track runs to.
+    ports = {}
+
+    def port(n, side, k, end, far):
+        ports.setdefault((n, side), []).append({"k": k, "end": end, "far": far})
+
+    lm = 15 * z + (len(lanes) - 1) * LP + 4 if lanes else 0.0
+    gap = min((width - lm - per * bw) / (per - 1), max(96 * p.v["space"] * z, 26 * z))
+    if gap < 26 * z - 0.01:
+        p.over = True
+        gap = 26 * z
+    x0 = lm + (width - lm - (per * bw + (per - 1) * gap)) / 2
+
+    def bx(n):
+        return q(x0 + col[n] * (bw + gap))
+
+    def mid(n):
+        return bx(n) + bw / 2
+
+    for i, n in enumerate(order[:-1]):
+        if row[order[i + 1]] != row[n]:
+            port(n, "bottom", ("turn", i), "s", None)
+            port(order[i + 1], "top", ("turn", i), "t", None)
+    for e in plan:
+        k, u, v = e["k"], e["u"], e["v"]
+        if e["kind"] == "same":
+            port(u, "bottom", k, "s", mid(v))
+            port(v, "bottom", k, "t", mid(u))
+        elif e["kind"] == "direct":
+            port(u, "top", k, "s", mid(v))
+            port(v, "bottom", k, "t", mid(u))
+        else:
+            for n, end, by_side in ((u, "s", e["su"]), (v, "t", e["sv"])):
+                if by_side:
+                    port(n, "left", k, end, None)
+                else:
+                    port(n, "bottom" if row[n] % 2 == 0 else "top", k, end, -1e9)
+    sides = max([len(v) for (n, side), v in ports.items() if side == "left"], default=1)
+    bh = q(max(max(30 * p.v["space"], 24) * z, max(len(lines[n]) for n in order) * nf * 1.25 + 10 * z, (sides - 1) * PP + 16 * z))
+
+    # the x of every end on a top or bottom side. A turn sits near the outer end of its box, the
+    # same on both boxes. The other ends follow inwards: the nearest far end first.
+    X = {}
+    for (n, side), lst in ports.items():
+        if side == "left":
+            continue
+        c = mid(n)
+        turn = [e for e in lst if e["far"] is None]
+        rest = [e for e in lst if e["far"] is not None]
+        seq = sorted((e for e in rest if e["far"] < c), key=lambda e: (c - e["far"], str(e["k"]))) \
+            + sorted((e for e in rest if e["far"] >= c), key=lambda e: (-(e["far"] - c), str(e["k"])))
+        if turn:
+            out = 1 if col[n] == per - 1 else -1
+            tx = c + out * (bw / 2 - 14 * z)
+            X[(turn[0]["k"], turn[0]["end"])] = q(tx)
+            pitch = min(PP, (bw - 28 * z) / max(1, len(seq)))
+            for i, e in enumerate(seq):
+                X[(e["k"], e["end"])] = q(tx - (len(seq) - i) * pitch if out > 0 else tx + (i + 1) * pitch)
+        else:
+            pitch = min(PP, (bw - 24 * z) / max(1, len(seq) - 1))
+            for i, e in enumerate(seq):
+                X[(e["k"], e["end"])] = q(c + (i - (len(seq) - 1) / 2) * pitch)
+
+    # tracks: the level runs in the gap below each row. A track with an end on the row above must
+    # run above every track that passes under that end, and the other way round for the row below.
+    tracks = {g: [] for g in range(rows)}
+    straight = set()
+    for e in plan:
+        k, u, v = e["k"], e["u"], e["v"]
+        if e["kind"] == "same":
+            xs = [X[(k, "s")], X[(k, "t")]]
+            tracks[row[u]].append({"k": k, "end": "both", "x0": min(xs), "x1": max(xs), "ups": xs, "downs": []})
+        elif e["kind"] == "direct":
+            xu, xv = X[(k, "s")], X[(k, "t")]
+            if abs(xu - xv) < 0.01:
+                straight.add(k)
+            else:
+                tracks[gap_of(u)].append({"k": k, "end": "both", "x0": min(xu, xv), "x1": max(xu, xv), "ups": [xv], "downs": [xu]})
+        else:
+            for n, end, by_side in ((u, "s", e["su"]), (v, "t", e["sv"])):
+                if not by_side:
+                    x = X[(k, end)]
+                    up = row[n] % 2 == 0
+                    tracks[gap_of(n)].append({"k": k, "end": end, "x0": -1e9, "x1": x, "ups": [x] if up else [], "downs": [] if up else [x]})
+
+    def under(t, x):
+        return t["x0"] + 0.01 < x < t["x1"] - 0.01
+
+    def above(a, b):
+        return any(under(b, x) for x in a["ups"]) or any(under(a, x) for x in b["downs"])
+
+    level = {}
+    for g, ts in tracks.items():
+        todo = sorted(ts, key=lambda t: (t["x1"] - max(t["x0"], -1e5), str(t["k"])))
+        n = 0
+        while todo:
+            free = [t for t in todo if not any(above(o, t) for o in todo if o is not t)]
+            t = (free or todo)[0]
+            level[(g, t["k"], t["end"])] = n
+            n += 1
+            todo.remove(t)
+    gh = []
+    for g in range(rows):
+        n = len(tracks[g])
+        if g < rows - 1:
+            gh.append(max(30 * z, 2 * C0 + (n - 1) * CP) if n else 30 * z)
+        else:
+            gh.append(C0 + (n - 1) * CP + AW if n else 0.0)
+    tops = [q(sum(bh + gh[r] for r in range(g))) for g in range(rows)]
+    height = q(rows * bh + sum(gh))
+
+    def track_y(g, k, end):
+        return q(tops[g] + bh + C0 + level[(g, k, end)] * CP)
+
+    def box_y(n, side):
+        return tops[row[n]] + (bh if side == "bottom" else 0)
+
+    def cy(n):
+        return q(tops[row[n]] + bh / 2)
+
+    # the y of every end on a left side: the ends whose lane goes up sit above the others
+    Y = {}
+    for (n, side), lst in ports.items():
+        if side == "left":
+            lst.sort(key=lambda e: (e["end"] != "s", str(e["k"])))
+            for i, e in enumerate(lst):
+                Y[(e["k"], e["end"])] = q(cy(n) + (i - (len(lst) - 1) / 2) * PP)
+
+    # lanes in the left margin: a lane that lies within the reach of another runs nearer the boxes
+    def reach(e):
+        ys = []
+        for n, end, by_side in ((e["u"], "s", e["su"]), (e["v"], "t", e["sv"])):
+            ys.append(Y[(e["k"], end)] if by_side else track_y(gap_of(n), e["k"], end))
+        return ys
+
+    lane_x = {}
+    for i, e in enumerate(sorted(lanes, key=lambda e: (abs(reach(e)[0] - reach(e)[1]), e["k"]))):
+        lane_x[e["k"]] = q(x0 - 15 * z - i * LP)
+
+    els = []
+    num = {n["id"]: i + 1 for i, n in enumerate(card["nodes"])}
+    for n in card["nodes"]:
+        x, y = bx(n["id"]), tops[row[n["id"]]]
+        els += _node(p, cid, n, num[n["id"]], [x, y, q(x + bw), q(y + bh)], lines[n["id"]], nf)
+
+    def arrow(k, u, v, pts):
+        return {"id": f"{cid}.e{k + 1}", "cls": "arrow", "card": cid, "src": f"{cid}.n{num[u]}", "dst": f"{cid}.n{num[v]}",
+                "points": tidy(pts), "width": AW, "head": [HL, HH], "fill": pal["accent"], "bg": pal["card"]}
+
+    for k, u, v in fwd:
+        if row[u] == row[v]:
+            if row[u] % 2 == 0:
+                pts = [(q(bx(u) + bw), cy(u)), (bx(v), cy(v))]
+            else:
+                pts = [(bx(u), cy(u)), (q(bx(v) + bw), cy(v))]
+        else:
+            tx = X[(("turn", at[u]), "s")]
+            pts = [(tx, q(box_y(u, "bottom"))), (tx, q(box_y(v, "top")))]
+        els.append(arrow(k, u, v, pts))
+    for e in plan:
+        k, u, v = e["k"], e["u"], e["v"]
+        if e["kind"] == "same":
+            y = track_y(row[u], k, "both")
+            pts = [(X[(k, "s")], q(box_y(u, "bottom"))), (X[(k, "s")], y), (X[(k, "t")], y), (X[(k, "t")], q(box_y(v, "bottom")))]
+        elif e["kind"] == "direct":
+            if k in straight:
+                pts = [(X[(k, "s")], q(box_y(u, "top"))), (X[(k, "t")], q(box_y(v, "bottom")))]
+            else:
+                y = track_y(gap_of(u), k, "both")
+                pts = [(X[(k, "s")], q(box_y(u, "top"))), (X[(k, "s")], y), (X[(k, "t")], y), (X[(k, "t")], q(box_y(v, "bottom")))]
+        else:
+            lx = lane_x[k]
+            if e["su"]:
+                pts = [(bx(u), Y[(k, "s")]), (lx, Y[(k, "s")])]
+            else:
+                y = track_y(gap_of(u), k, "s")
+                pts = [(X[(k, "s")], q(box_y(u, "bottom" if row[u] % 2 == 0 else "top"))), (X[(k, "s")], y), (lx, y)]
+            if e["sv"]:
+                pts += [(lx, Y[(k, "t")]), (bx(v), Y[(k, "t")])]
+            else:
+                y = track_y(gap_of(v), k, "t")
+                pts += [(lx, y), (X[(k, "t")], y), (X[(k, "t")], q(box_y(v, "bottom" if row[v] % 2 == 0 else "top")))]
+        els.append(arrow(k, u, v, pts))
+    return els, height
+
+
 # ---------------------------------------------------------------------------------------------
 # The other card bodies
 # ---------------------------------------------------------------------------------------------
@@ -570,21 +888,25 @@ def flow(p, cid, card, width):
 def steps(p, cid, card, width):
     pal = p.pal
     fs = p.fs(14)
+    lh = fs * 1.35
     bsz = 26.0 * p.zoom
-    rh = max(fs * 1.35, bsz)
+    first = max(bsz, lh)      # the height of the line that holds the badge
     gap = p.sp(7, 6)
     indent = bsz + 10 * p.zoom
     els, y = [], 0.0
     for i, s in enumerate(card["steps"], 1):
-        by = y + (rh - bsz) / 2
+        by = y + (first - bsz) / 2
         bid = f"{cid}.b{i}"
         els.append({"id": bid, "cls": "box", "kind": "badge", "card": cid, "rect": [0, by, bsz, by + bsz], "radius": bsz / 2,
                     "fill": pal["tints"][0], "border": pal["ink"], "border_w": 2})
-        els.append(p.text(f"{cid}.k{i}", "step-number", str(i), bsz / 2, by, bsz, "heading", p.fs(12.5), pal["ink"],
+        els.append(p.text(f"{cid}.k{i}", "step-number", str(i), bsz / 2, by, bsz, "heading", p.fs(14), pal["ink"],
                           pal["tints"][0], bid, cid, "m"))
-        els.append(p.text(f"{cid}.s{i}", "step", s, indent, y, rh, "body", fs, pal["ink"], pal["card"], cid, cid))
-        p.fit(p.width(s, "body", fs), width - indent)
-        y += rh + gap
+        lines = p.wrap(s, "body", fs, width - indent, max_lines=3)      # a long step wraps under its first line
+        for j, line in enumerate(lines):
+            els.append(p.text(f"{cid}.s{i}" + ("" if j == 0 else f".{j + 1}"), "step", line, indent, y + (first - lh) / 2 + j * lh, lh,
+                              "body", fs, pal["ink"], pal["card"], cid, cid))
+            p.fit(p.width(line, "body", fs), width - indent)
+        y += max(first, (first - lh) / 2 + len(lines) * lh) + gap
     return els, y - gap
 
 
@@ -610,28 +932,39 @@ def stat(p, cid, card, width):
 def compare(p, cid, card, width):
     pal = p.pal
     g = 12.0 * p.zoom
-    inset = 12.0 * p.zoom
+    inset = 12.0 * p.zoom      # the same padding on the left and on the right of every line
+    between = 3.0 * p.zoom     # between two items, so a wrapped item reads as one
     pw = (width - g) / 2
-    hs, bs = p.fs(13.5), p.fs(13)
+    room = pw - 2 * inset
+    hs, bs = p.fs(14), p.fs(14)
     hl, bl = hs * 1.5, bs * 1.38
     pad = p.sp(9, 7)
-    rows = max(len(card["left"]["items"]), len(card["right"]["items"]))
-    h = 2 * pad + hl + rows * bl
+    panels = []
+    for side in ("left", "right"):
+        label = p.wrap(card[side]["label"], "heading", hs, room, max_lines=2) if card[side]["label"].strip() else []
+        items = [p.wrap(s, "body", bs, room, max_lines=3) for s in card[side]["items"]]
+        panels.append((label, items, 2 * pad + max(1, len(label)) * hl + sum(len(i) for i in items) * bl + (len(items) - 1) * between))
+    h = max(pl[2] for pl in panels)
     els = []
-    for j, side in enumerate(("left", "right")):
+    for j, (label, items, _) in enumerate(panels):
         x = j * (pw + g)
         fill = pal["tints"][1 + j]
         bid = f"{cid}.p{j + 1}"
         els.append({"id": bid, "cls": "box", "kind": "panel", "card": cid, "rect": [x, 0, x + pw, h], "radius": 6,
                     "fill": fill, "border": pal["ink"], "border_w": 2})
-        if card[side]["label"].strip():
-            els.append(p.text(f"{bid}.h", "panel-label", card[side]["label"], x + inset, pad, hl, "heading", hs, pal["ink"], fill, bid, cid))
-            p.fit(p.width(card[side]["label"], "heading", hs), pw - 2 * inset)
-        y = pad + hl
-        for i, s in enumerate(card[side]["items"], 1):
-            els.append(p.text(f"{bid}.i{i}", "panel-item", s, x + inset, y, bl, "body", bs, pal["ink"], fill, bid, cid))
-            p.fit(p.width(s, "body", bs), pw - 2 * inset)
-            y += bl
+        y = pad
+        for n, line in enumerate(label):
+            els.append(p.text(f"{bid}.h" + ("" if n == 0 else f".{n + 1}"), "panel-label", line, x + inset, y + n * hl, hl, "heading", hs,
+                              pal["ink"], fill, bid, cid))
+            p.fit(p.width(line, "heading", hs), room)
+        y += max(1, len(label)) * hl
+        for i, lines in enumerate(items, 1):
+            for n, line in enumerate(lines):
+                els.append(p.text(f"{bid}.i{i}" + ("" if n == 0 else f".{n + 1}"), "panel-item", line, x + inset, y, bl, "body", bs,
+                                  pal["ink"], fill, bid, cid))
+                p.fit(p.width(line, "body", bs), room)
+                y += bl
+            y += between
     return els, h
 
 
@@ -652,10 +985,14 @@ def card_elements(p, cid, num, card, bw):
     ts = p.fs(21)
     th = ts * 1.3
     ns = q(20 * max(1.0, p.zoom))      # the card number never shrinks
-    els = [dict(p.text(f"{cid}.title", "card-title", card["title"], pad, y, th, "heading", ts, pal["ink"], pal["card"], cid, cid), zone="head"),
-           dict(p.text(f"{cid}.num", "card-number", f"{num:02d}", bw - pad, y, th, "heading", ns, pal["accent"], pal["card"], cid, cid, "r"), zone="head")]
-    p.fit(p.width(card["title"], "heading", ts) + p.width(f"{num:02d}", "heading", ns) + 12, inner)
-    y += th + g
+    room = inner - p.width(f"{num:02d}", "heading", ns) - 12 * p.zoom
+    els = [dict(p.text(f"{cid}.num", "card-number", f"{num:02d}", bw - pad, y, th, "heading", ns, pal["accent"], pal["card"], cid, cid, "r"), zone="head")]
+    titles = p.wrap(card["title"], "heading", ts, room, max_lines=2)
+    for j, line in enumerate(titles):
+        els.insert(j, dict(p.text(f"{cid}.title" + ("" if j == 0 else f".{j + 1}"), "card-title", line, pad, y + j * th, th, "heading", ts,
+                                  pal["ink"], pal["card"], cid, cid), zone="head"))
+        p.fit(p.width(line, "heading", ts), room)
+    y += len(titles) * th + g
     if card["type"] in BODIES:
         body, hb = BODIES[card["type"]](p, cid, card, inner)
         for e in body:
@@ -669,7 +1006,7 @@ def card_elements(p, cid, num, card, bw):
         y += dl
     if str(card.get("example") or "").strip():
         y += g
-        es = p.fs(13)
+        es = p.fs(14)
         el = es * 1.32
         spx, spy = 10.0 * p.zoom, p.sp(6, 4)
         sx0, sx1 = pad - 6, bw - pad + 6
@@ -725,8 +1062,8 @@ def _layout(p, content, settings):
             els.append(p.text(f"s{i}.label", "section-label", s["label"], x + 16, y, ph, "heading", p.hs(20), pal["ink"], tint, pid, None))
             used = p.width(s["label"], "heading", p.hs(20))
             if (s.get("tag") or "").strip():
-                els.append(p.text(f"s{i}.tag", "section-tag", s["tag"], x + bw - 16, y, ph, "heading", p.hs(13.5), pal["ink"], tint, pid, None, "r"))
-                used += p.width(s["tag"], "heading", p.hs(13.5)) + 16
+                els.append(p.text(f"s{i}.tag", "section-tag", s["tag"], x + bw - 16, y, ph, "heading", p.hs(14), pal["ink"], tint, pid, None, "r"))
+                used += p.width(s["tag"], "heading", p.hs(14)) + 16
             p.fit(used, bw - 32)
         y += ph + p.hp(12, 8)
     top = y
@@ -960,7 +1297,7 @@ def _atlas(masks, bg):
     index = []
     for i, (e, mx, my, layers) in enumerate(masks):
         entry = {"id": e["id"], "cls": e["cls"], "kind": e.get("kind", e["cls"]), "card": e["card"], "at": [mx, my], "layers": []}
-        for key in ("container", "src", "dst", "size"):
+        for key in ("container", "src", "dst", "size", "text", "font"):
             if key in e:
                 entry[key] = round(e[key], 2) if key == "size" else e[key]
         for j, (m, colour) in enumerate(layers):
@@ -1025,11 +1362,15 @@ def run(folder, gif=False, settings=None, say=print, seconds=None):
     if not os.path.isdir(folder):
         say(f"draw: {folder} is not a folder")
         return 2
+    if not os.path.isfile(os.path.join(folder, "content.json")):
+        say(f"draw: {folder} holds no content.json. Nothing was removed and nothing was drawn")
+        return 2
     for name in OUTPUTS:      # nothing of an earlier run survives, whatever happens next
         _remove(os.path.join(folder, name))
     content, errs = _read(folder, "content.json", check.validate_content, settings)
     if os.path.exists(os.path.join(folder, "sources.json")):
         errs += _read(folder, "sources.json", check.validate_sources)[1]
+    errs += [f"settings.json: {place}: {msg}" for _, place, msg in check.validate_settings(settings, content)]
     if errs:
         for e in errs:
             say(f"draw: {e}")
@@ -1066,11 +1407,9 @@ def run(folder, gif=False, settings=None, say=print, seconds=None):
             report["picture"] = "infographic.png"
         check.write_report(folder, report)
     except BaseException:
-        # A crash, an interrupt or the time limit: what was drawn keeps the FAILED name and no report is left.
-        if os.path.exists(work):
-            os.replace(work, failed)
-        _remove(work_gif)
-        _remove(os.path.join(folder, "check-report.json"))
+        # A crash, an interrupt or the time limit: no working picture, no drawing file and no report is left.
+        for name in (WORK, WORK[:-4] + ".gif", "masks.png", "geometry.json", "check-report.json"):
+            _remove(os.path.join(folder, name))
         raise
     finally:
         if own_clock:
@@ -1097,6 +1436,9 @@ def main(argv=None):
         folder = os.path.dirname(os.path.abspath(folder))
     try:
         return run(folder, gif=args.gif)
+    except KeyboardInterrupt:
+        print("draw: interrupted. Nothing was delivered and no working picture is left")
+        return 130
     except Exception as err:
         print(check.stopped("draw", err))
         return 3
