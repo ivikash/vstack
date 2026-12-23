@@ -148,3 +148,9 @@ Open after three rounds, none of them a picture with overlapping lines:
 Still open: the owner's rulings on D11 (the example strip wraps to two lines) and D13 (a
 question as line 1), a source for the subtitle of a picture, proof on a second host, and three points that
 stay instruction only (the reader is a second reader, the count of passes, a claim copied forward by hand).
+
+## Owner ruling on the second infographic, 12/23/2026
+
+| # | Decision | Why | Enforcer | Status |
+|---|---|---|---|---|
+| D27 | The content file takes an optional `numbers` field. `false` leaves the card numbers 01, 02 and so on off the picture. The default stays `true`, so every earlier folder draws as before | the owner read a page of Why, What, How and practice cards and ruled the numbers add nothing there | `draw.py` draws no number, `check.py` rule 14 expects none and rule 13 refuses a value that is not true or false, selftest cases `numbers-false-draws-no-card-number` and `numbers-not-boolean` | built |

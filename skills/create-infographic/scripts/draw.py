@@ -152,6 +152,7 @@ class Page:
         self.palette = palette_name(content, settings)
         self.pal = load_json(os.path.join(SKILL, "palettes.json"))[self.palette]
         self.font_pair = font_name(content, settings)
+        self.numbers = content.get("numbers", True) is not False     # the card numbers 01, 02, ... are drawn unless the file says false
         self.pair = load_json(os.path.join(SKILL, "fonts", "fonts.json"))["pairs"][self.font_pair]
 
     def fs(self, px):
@@ -985,8 +986,10 @@ def card_elements(p, cid, num, card, bw):
     ts = p.fs(21)
     th = ts * 1.3
     ns = q(20 * max(1.0, p.zoom))      # the card number never shrinks
-    room = inner - p.width(f"{num:02d}", "heading", ns) - 12 * p.zoom
-    els = [dict(p.text(f"{cid}.num", "card-number", f"{num:02d}", bw - pad, y, th, "heading", ns, pal["accent"], pal["card"], cid, cid, "r"), zone="head")]
+    room = inner - (p.width(f"{num:02d}", "heading", ns) + 12 * p.zoom if p.numbers else 0)
+    els = []
+    if p.numbers:
+        els.append(dict(p.text(f"{cid}.num", "card-number", f"{num:02d}", bw - pad, y, th, "heading", ns, pal["accent"], pal["card"], cid, cid, "r"), zone="head"))
     titles = p.wrap(card["title"], "heading", ts, room, max_lines=2)
     for j, line in enumerate(titles):
         els.insert(j, dict(p.text(f"{cid}.title" + ("" if j == 0 else f".{j + 1}"), "card-title", line, pad, y + j * th, th, "heading", ts,

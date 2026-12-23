@@ -19,6 +19,7 @@ code 2 and one line per fault that names the place, for example
 | 5 | `palette` | optional string | `signal`, `paper`, `midnight` or `ember`. Default from `settings.json` |
 | 6 | `font` | optional string | `poppins`, `inter` or `plus-jakarta-sans`. Default from `settings.json` |
 | 7 | `sections` | list of one or two sections | Two sections are drawn as two columns |
+| 8 | `numbers` | optional boolean | `false` leaves the card numbers 01, 02 and so on off the picture. Default `true` |
 
 A section:
 

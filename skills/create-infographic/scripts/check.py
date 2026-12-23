@@ -291,6 +291,8 @@ def validate_content(content, settings):
     text("takeaway", None, content.get("takeaway"), empty_ok=True)
     if not isinstance(content.get("examples"), bool):
         bad("shape", "examples", f"must be true or false, it is {_kind(content.get('examples'))}")
+    if "numbers" in content and not isinstance(content["numbers"], bool):
+        bad("shape", "numbers", f"must be true or false, it is {_kind(content['numbers'])}")
     pair = pair_name = None
     for key, known, namer in (("palette", palettes, _palette_name), ("font", pairs, _font_name)):
         v = content.get(key)
@@ -1529,7 +1531,7 @@ def integrity_rule(rep, folder, content, G, bg, masks, png, names, gif):
             n += 1
             cid = f"c{n}"
             words(cid, "card-title", [card.get("title", "")], True)
-            words(cid, "card-number", [f"{n:02d}"])
+            words(cid, "card-number", [f"{n:02d}"] if content.get("numbers", True) is not False else [])
             words(cid, "description", [card.get("text", "")], True)
             words(cid, "example", [card.get("example") or ""], True)
             words(cid, "example-label", ["Example:"] if card.get("example") else [])

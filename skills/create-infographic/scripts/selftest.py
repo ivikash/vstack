@@ -529,6 +529,16 @@ def cases(run):
              f"a page with one flow card: exit code {code}, drawn {report['zoom']} times larger, {report['empty_share']:.0%} empty, "
              f"limit {check.EMPTY_LIMIT:.0%} (the broken sample is {rep['empty_share']:.0%} empty)", 8)
 
+    # ---- numbers: false leaves the card numbers off the picture and off the check
+    plain = dict(TEXTY, numbers=False)
+    folder = run.folder("numbers-off", plain, NO_SOURCES)
+    code = draw.run(folder, say=lambda *a: None)
+    scene = draw.build(plain, SETTINGS, 1)
+    run.note(code == 0 and not any(e.get("kind") == "card-number" for e in scene["elements"]), "numbers", "numbers-false-draws-no-card-number",
+             f"a page with numbers false: exit code {code}, card numbers drawn {sum(e.get('kind') == 'card-number' for e in scene['elements'])}, expected 0", 8)
+    run.must_fail(13, "numbers-not-boolean", "the content file sets numbers to the string no",
+                  run.copy("r13-numbers", green, edit("content.json", lambda c: c.update(numbers="no"))), {"files"})
+
     # ---- layout: text uses the width of its card, the example strip sits at the card bottom
     scene = draw.build(TEXTY, SETTINGS, 1)
     worst = 1.0
