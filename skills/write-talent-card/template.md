@@ -1,11 +1,12 @@
 # Template: Talent Card
 
 This card fills a pre-existing per-person talent-review doc that already contains a
-numbered skeleton. You write only the two narrative sections; the rest of the
-skeleton (Background, rating tables, Code Contributions, Appendix) is supplied by the
+numbered skeleton. You write the two narrative sections and, when the caller supplies the
+review prompts of the cycle, the optional last section at the end of this file. The rest of
+the skeleton (Background, rating tables, Code Contributions, Appendix) is supplied by the
 caller and left intact. Do NOT invent or restate the Background / rating tables; if the
 caller gives you the existing doc, keep its sections 1, 4, and 5 verbatim and fill in
-sections 2 and 3.
+sections 2 and 3, then the optional last section when the caller asks for it.
 
 The document title follows `levels.title_format` from the glossary (default `{LEVEL} - {NAME}`,
 for example `Senior Engineer - Jane Doe`).
@@ -67,9 +68,11 @@ made and why (the order above still holds).
   "On <date>, [<Name> received a shout-out from <author or role>](<link>) for <what the
   page says it was for>."
 - `### Key Deliverables` with three to six groups. Each group opens with one bold line,
-  **<Deliverable>, <Owner / Lead / Contributor> (<period>)**, with a status after the
-  bracket when the work is not delivered. Under it, one to four bullets, each one link:
-  `[<identifier or artifact type>: <what it is>](<link>)`. Keep each bullet to one line.
+  **<Deliverable>, <Owner / Lead / Contributor> (<period>)**. When the work is not
+  delivered, its status stands after the closing bold marker in plain words, never inside
+  the bold: `**<Deliverable>, <role> (<period>)** not delivered`. Under it, one to four
+  bullets, each one link: `[<identifier or artifact type>: <what it is>](<link>)`. Keep
+  each bullet to one line.
 
 ## 4. Code Contributions
 Supplied by the caller (code activity + code-review stat links). Keep verbatim.

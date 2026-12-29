@@ -319,7 +319,7 @@ fetching out of the writers, the sink is the only publisher).
 | Skill | Use when | Reads |
 |---|---|---|
 | `write-exec-update` | a status update for executives: overall line, one block per workstream (RED/YELLOW/GREEN, Green-by when RED), milestones, risks, action items, Known Gaps | `format.md` |
-| `write-talent-card` | a per-person talent-review card: rating rationale and key deliverables sections | `template.md` |
+| `write-talent-card` | a per-person talent-review card: the rating rationale and key deliverables sections, and an optional last section with the answers to the review prompts of the cycle | `template.md` |
 | `write-work-summary` | a structured work summary: timeline, task, challenges, action, result, artifacts | `template.md` |
 | `write-promo-doc` | a narrative promotion document against a level rubric, with a real Reasons Not To Promote section | `template.md`, `rubric-TEMPLATE.md` |
 | `validate-writing` | the gate: `gate` mode is pass or fail with each failure quoted, `evaluate` mode is a scored report | `checklist.md` |

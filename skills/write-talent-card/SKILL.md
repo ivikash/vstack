@@ -1,6 +1,6 @@
 ---
 name: write-talent-card
-description: Write a talent-review card for a team member from supplied evidence and the performance rating, filling the two narrative sections (Rating Rationale / Key Talking Points and Key Deliverables & Achievements) of a standard per-person review doc. Use when a manager wants a per-person calibration card that matches the house format. Does NOT fetch data; the caller provides the evidence and the rating.
+description: Write a talent-review card for a team member from supplied evidence and the performance rating, filling the two narrative sections (Rating Rationale / Key Talking Points and Key Deliverables & Achievements) of a standard per-person review doc and, when the caller supplies the review prompts of the cycle, one optional last section with the answers to those prompts. Use when a manager wants a per-person calibration card that matches the house format. Does NOT fetch data. The caller provides the evidence and the rating.
 disable-model-invocation: false
 ---
 
@@ -140,10 +140,11 @@ never as a dated list of artifacts.
     Words in quotation marks are the author's exact words. Recognition you cannot
     corroborate does NOT go here and is NEVER asserted as fact.
   - `### Key Deliverables` holds three to six groups. Each group is one bold line, the
-    deliverable, the role (Owner / Lead / Contributor) and its period in brackets, with a
-    status after the bracket when the work is not delivered. Under it, one to four terse
-    bullets, each one link whose label is the identifier or the artifact type, a colon, and
-    what it is. Do NOT write this section as prose.
+    deliverable, the role (Owner / Lead / Contributor) and its period in brackets. The bold
+    closes at the bracket of the period. When the work is not delivered, its status stands
+    after the closing bold marker in plain words, never inside the bold. Under it, one to
+    four terse bullets, each one link whose label is the identifier or the artifact type, a
+    colon, and what it is. Do NOT write this section as prose.
 
 - **Optional last section, the review responses = PLAIN TEXT, one answer per prompt.**
   Some organisations ask the manager to answer a fixed set of written prompts about the

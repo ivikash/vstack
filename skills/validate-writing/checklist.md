@@ -61,9 +61,13 @@ Severity key: **blocker** = unfit to share, **major** = weakens the doc, **minor
     adds an orienting preamble sentence, a sub-heading or a bullet, or if a
     `**Manager Support:**` label is printed. Section 3 is BULLETED: Feedback Providers,
     optional Shoutouts, then Key Deliverables as three to six groups, each one bold line
-    (deliverable, role, period) over one to four one-link bullets. Sections 1, 4, and 5 are
-    caller-supplied, and the writer fills 2 and 3. Growth Areas and the support paragraph live
-    inside section 2, not as separate numbered sections.
+    (deliverable, role, period) over one to four one-link bullets. The status of a group
+    whose work is not delivered stands after the closing bold marker of that line: fail,
+    quoting the line, when a status stands inside the bold. Sections 1, 4, and 5 are
+    caller-supplied, and the writer fills 2 and 3. A card may hold one optional last section
+    after section 5, with the answers to the review prompts of the cycle: when it does, the
+    writer fills that section too and the review-responses row below reads it. Growth Areas
+    and the support paragraph live inside section 2, not as separate numbered sections.
   - talent-card, **narrative-voice** (major): section 2 reads as a told cycle, never as a
     dated list. Fail, quoting the sentence, when: a work paragraph names no period in words
     (a half, a quarter, a month with its year), a paragraph ties no principle to an action
