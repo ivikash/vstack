@@ -9,7 +9,7 @@ longest offender at the top, because that is the mark reviewers leave most. Warn
 Every regex below is derived from the exact strings pinned in
 skills/write-promo-doc/template.md (the "Shapes the lint keys on" block). Change the template
 first, then this file, never the other way round. Headings match case-insensitively and an H2
-may carry a `N. ` prefix.
+may carry a `N. ` prefix. A line that is only an HTML comment is read as a blank line.
 
     # <Name> - <free text>
     ## Promotion information            table, first column #
@@ -77,9 +77,9 @@ Rules of the narrative shape. F fails, W warns:
                            why-now-length and why-now-no-markers
     why-now-opener      F  the first Why now sentence carries a month count, and neither a review
                            count nor a trait word
-    why-now-rollup      F  the roll-up sentence, with at least two counts outside brackets, is one
-                           of the two sentences after the opener in the first paragraph. A roll-up
-                           only at the end fails
+    why-now-rollup      F  the roll-up sentence, with at least two counts outside brackets (digits
+                           or number words up to twelve), is one of the two sentences after the
+                           opener in the first paragraph. A roll-up only at the end fails
     no-provider-talk    F  a narrative sentence that reports feedback as feedback (PROVIDER_TALK)
     no-provider-names   F  a name from the first name column of the Feedback summary table in Why
                            now, a story paragraph or Best reasons not to promote, outside a quote
@@ -247,6 +247,8 @@ DIVE_DEEP = re.compile(r"\b(div(?:e|es|ed|ing)|dove) deep(?:ly)?\b", re.I)
 QUOTED_SPAN = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d")
 QUOTE_MARK = re.compile(r"[\"\u201c\u201d]")
 ATTRIBUTION = re.compile(r"^[A-Z][^,]*,\s*\S")
+HTML_COMMENT = re.compile(r"^\s*<!--.*-->\s*$")                    # a whole-line comment, as an export of a live document carries, is not prose
+NUMBER_WORD = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
 OPENING_PHRASE = r"(?:In|On|At|After|Before|By|During|Within|For|From|Since|Once|[A-Z][a-z]+ (?:minutes?|hours?|days?|weeks?|months?) later|\d+ (?:minutes?|hours?|days?|weeks?|months?) later)\b(?:\s+[^\s,]+){0,6}?,?"
 PRONOUN_FORMS = {"she": ("she", "her", "hers"), "he": ("he", "him", "his"), "they": ("they", "them", "their", "theirs")}
 
@@ -596,9 +598,9 @@ def strip_brackets(text):
 
 
 def rollup_counts(sentence):
-    """why-now-rollup: the counts of a sentence, a whole number followed by a word, outside round
-    brackets. A percentage, a decimal, a date, a year and a hyphenated figure (`2,000-host`) are
-    not counts."""
+    """why-now-rollup: the counts of a sentence, a whole number (digits, or a number word from one
+    to twelve) followed by a word, outside round brackets. A percentage, a decimal, a date, a year,
+    a hyphenated figure (`2,000-host`) and `one of` are not counts."""
     t = strip_brackets(body_text(link_text(sentence)))
     t = MONTH_YEAR.sub(" ", US_DATE.sub(" ", t))
     n = 0
@@ -606,7 +608,7 @@ def rollup_counts(sentence):
         if re.fullmatch(r"(19|20)\d{2}", m.group(1)) or re.match(r"(percent|times|x)\b", t[m.end():], re.I):
             continue
         n += 1
-    return n
+    return n + len(re.findall(r"\b" + NUMBER_WORD + r"\s+(?!of\b)[A-Za-z]", t, re.I))
 
 
 def percent_has_pair(sentence):
@@ -1107,7 +1109,11 @@ def lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check
     a project story unless its title matches the list pattern. An untitled block is read sentence
     by sentence only. Returns (projects named inside a marked sentence, distinct project keys,
     number of titled stories)."""
-    list_rx = re.compile(os.environ.get("PROMO_LINT_LIST_STORIES", "").strip() or LIST_STORIES, re.I)
+    try:
+        list_rx = re.compile(os.environ.get("PROMO_LINT_LIST_STORIES", "").strip() or LIST_STORIES, re.I)
+    except re.error as e:      # a broken pattern is a failure line, never a crash the caller could read as a pass
+        fail("story-parts", "document", f"PROMO_LINT_LIST_STORIES is not a regular expression ({e}), the default list pattern is used")
+        list_rx = re.compile(LIST_STORIES, re.I)
     hosts, exempt = unverified_hosts(), exempt_links()
     told, review_sites, marked_projects, by_dim = {}, {}, {}, {}
     keys = sorted({project_key(t) for _, _, t, _ in blocks if t})
@@ -1275,7 +1281,7 @@ def lint_rntp(body, fail, narrative):
 
 
 def lint(text, impact=None, dates=None, final=False):
-    lines = text.splitlines()
+    lines = ["" if HTML_COMMENT.match(l) else l for l in text.splitlines()]
     heads = headings(lines)
     length_fails, fails, warnings, counts = [], [], [], []
     shape = "template"
@@ -1476,7 +1482,7 @@ def lint(text, impact=None, dates=None, final=False):
             fail("why-now-shape", sec, f"{len(paras)} paragraphs, need 1 to {WHY_NOW_PARAGRAPHS}")
         ref = reference_pattern(name, pronoun)
         for p in paras[1:]:
-            lead = sentences(p.replace("**", ""))[0]
+            lead = (sentences(p.replace("**", "")) or [""])[0]
             if not ref.search(link_text(lead)):
                 fail("why-now-shape", sec, f"a paragraph after the first does not name the candidate in its first sentence, lead with her verb: `{excerpt(lead)}`")
         raw = [s for p in paras for s in sentences(p)]

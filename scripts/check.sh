@@ -141,6 +141,8 @@ cp evals/fixtures/promo-doc-good.readiness.md "$rd/doc.readiness.md"
 #   long.md    one Why now sentence repeated past 500 words fails why-now-shape, one story paragraph repeated past
 #              700 words fails story-length, and the document past 3,900 words warns doc-length
 #   marker.md  one story sentence ending (TO BE CONFIRMED) passes as a draft and fails markers-final with --final
+# and two variants that stay green: words.md writes the roll-up counts as number words, comments.md carries an
+# HTML comment line before every heading and every bold line, as an export of a live document does
 python3 - "$rd" <<'PY'
 import sys, pathlib
 src = pathlib.Path("evals/fixtures/promo-doc-good.md").read_text()
@@ -156,8 +158,12 @@ assert sent in src and para in src, "green fixture sentence to repeat not found"
 fact = "The console team reused her field list for its next two formats."
 assert fact in src, "green fixture sentence to mark not found"
 (out / "marker.md").write_text(src.replace(fact, "The console team reused her field list for its next 2 formats. (TO BE CONFIRMED)"))
+words = roll.replace("2 goals", "two goals").replace("3 launches", "three launches").replace("12 of the team's 19", "twelve of the team's nineteen").replace("its 7 on-call", "its seven on-call")
+assert words != roll, "roll-up sentence has no digits to spell out"
+(out / "words.md").write_text(src.replace(roll, words))
+(out / "comments.md").write_text("\n".join(("<!-- id=0000, type=block -->\n\n" + l) if l.startswith(("#", "**")) else l for l in src.split("\n")))
 PY
-for f in rollup long marker; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
+for f in rollup long marker words comments; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
 { python3 scripts/promo-lint.py "$rd/rollup.md" >"$rd/out4" 2>&1 || true; }; grep -q '^why-now-rollup' "$rd/out4" || { say promo-lint "FAIL: a roll-up sentence at the end of Why now does not fail why-now-rollup"; fail=1; }
 { python3 scripts/promo-lint.py "$rd/long.md" >"$rd/out5" 2>&1 || true; }
 grep -q '^why-now-shape .*words' "$rd/out5" || { say promo-lint "FAIL: a Why now over 500 words does not fail why-now-shape"; fail=1; }
@@ -165,6 +171,10 @@ grep -q '^story-length ' "$rd/out5" || { say promo-lint "FAIL: a story over 700 
 grep -q '^warning doc-length ' "$rd/out5" || { say promo-lint "FAIL: a document over 3,900 words does not warn doc-length"; fail=1; }
 python3 scripts/promo-lint.py "$rd/marker.md" >"$rd/out6" 2>&1 || { say promo-lint "FAIL: a draft with one (TO BE CONFIRMED) story sentence fails without --final"; sed 's/^/    /' "$rd/out6"; fail=1; }
 { python3 scripts/promo-lint.py --final "$rd/marker.md" >"$rd/out7" 2>&1 || true; }; grep -q '^markers-final ' "$rd/out7" || { say promo-lint "FAIL: a marker outside Feedback does not fail markers-final with --final"; fail=1; }
+for f in words comments; do
+  out=$(python3 scripts/promo-lint.py --final "$rd/$f.md" 2>&1) || { say promo-lint "FAIL: the green variant $f.md fails"; echo "$out" | sed 's/^/    /'; fail=1; }
+  echo "$out" | grep -q '^warning ' && { say promo-lint "FAIL: the green variant $f.md carries a warning"; echo "$out" | grep '^warning ' | sed 's/^/    /'; fail=1; }
+done
 rm -rf "$rd"
 # the red fixture must fail (exit 1) and name every rule by its id, the green must pass.
 # both run with their stage documents: --impact-data turns on marker-propagation, --dates
