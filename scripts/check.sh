@@ -10,7 +10,9 @@
 #   glossary    every glossary key a skill references is defined in leadership-writing/glossary.md
 #   triggers    every skill description wins its own prompts and loses the others (evals/triggers.json)
 #   rules       every row in docs/RULES.md names an enforcer that exists
-#   promo-lint  scripts/promo-lint.py fails the red promo-doc fixture and passes the green one
+#   promo-lint  scripts/promo-lint.py fails the red promo-doc fixture with every rule of the narrative shape named by its id,
+#               passes the green one with and without its stage files and with --final, and fails the stored green
+#               fixture of the earlier shape
 #   engine      scripts/engine-selftest.py: record replaces by run id, gather steps render, ${instance} expands, kirocrew dry runs never schedule,
 #               the act stage renders every action of the workflow and `check` refuses `act` without `actions` or `actions` without `act`
 #               every `${...}` reference of a workflow expands to any depth, a declared value of the run is named in the prompt,
@@ -134,20 +136,41 @@ rd=$(mktemp -d); cp evals/fixtures/promo-doc-good.md "$rd/doc.md"; sed 's/^Readi
 grep -q 'warning readiness-first' "$rd/out" || { say promo-lint "FAIL: the declared draft mode prints no readiness warning"; fail=1; }
 cp evals/fixtures/promo-doc-good.readiness.md "$rd/doc.readiness.md"
 { python3 scripts/promo-lint.py "$rd/doc.md" >"$rd/out3" 2>&1 || true; }; grep -q '^readiness-banner' "$rd/out3" || { say promo-lint "FAIL: a Not ready banner over a Ready verdict does not fail readiness-banner"; fail=1; }
-# why-now-rollup: the green fixture's closing Why now sentence replaced by one in words fails, the fixture itself passes
+# three variants of the green fixture, each broken in one place (narrative shape of 12/29/2026):
+#   rollup.md  the roll-up sentence moved from behind the opener to the end of Why now fails why-now-rollup
+#   long.md    one Why now sentence repeated past 500 words fails why-now-shape, one story paragraph repeated past
+#              700 words fails story-length, and the document past 3,900 words warns doc-length
+#   marker.md  one story sentence ending (TO BE CONFIRMED) passes as a draft and fails markers-final with --final
 python3 - "$rd" <<'PY'
-import re, sys, pathlib
+import sys, pathlib
 src = pathlib.Path("evals/fixtures/promo-doc-good.md").read_text()
-out = re.sub(r"Across 6 projects she shipped in 2 teams' codebases and 4 services in 26 months\.", "Across these projects she showed she can ship in other teams' codebases.", src)
-assert out != src, "fixture closing sentence not found"
-pathlib.Path(sys.argv[1], "rollup.md").write_text(out)
+out = pathlib.Path(sys.argv[1])
+roll = " She contributed to 2 goals of the organisation, shipped 3 launches and closed 12 of the team's 19 noisy alarms while carrying one of its 7 on-call slots."
+end = "used to ship a change in 11, 9 and 14 days.\n\n### Evidence"
+assert roll in src and end in src, "green fixture roll-up sentence or Why now ending not found"
+(out / "rollup.md").write_text(src.replace(roll, "").replace(end, end.replace(".\n\n###", "." + roll + "\n\n###")))
+sent = " On Tidewater Schema she replaced three hand-written schema mappings with [one derivation](https://example.com/docs/tidewater-derivation) and deleted 2,300 lines of mappings across 180 pipelines."
+para = "She pulled the 90-day page history and classified all 19 alarms by whether a customer could tell the difference."
+assert sent in src and para in src, "green fixture sentence to repeat not found"
+(out / "long.md").write_text(src.replace(sent, sent * 30).replace(para, (para + " ") * 200))
+fact = "The console team reused her field list for its next two formats."
+assert fact in src, "green fixture sentence to mark not found"
+(out / "marker.md").write_text(src.replace(fact, "The console team reused her field list for its next 2 formats. (TO BE CONFIRMED)"))
 PY
-{ python3 scripts/promo-lint.py "$rd/rollup.md" >"$rd/out4" 2>&1 || true; }; grep -q '^why-now-rollup' "$rd/out4" || { say promo-lint "FAIL: a Why now closing sentence with no counts does not fail why-now-rollup"; fail=1; }
+for f in rollup long marker; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
+{ python3 scripts/promo-lint.py "$rd/rollup.md" >"$rd/out4" 2>&1 || true; }; grep -q '^why-now-rollup' "$rd/out4" || { say promo-lint "FAIL: a roll-up sentence at the end of Why now does not fail why-now-rollup"; fail=1; }
+{ python3 scripts/promo-lint.py "$rd/long.md" >"$rd/out5" 2>&1 || true; }
+grep -q '^why-now-shape .*words' "$rd/out5" || { say promo-lint "FAIL: a Why now over 500 words does not fail why-now-shape"; fail=1; }
+grep -q '^story-length ' "$rd/out5" || { say promo-lint "FAIL: a story over 700 words does not fail story-length"; fail=1; }
+grep -q '^warning doc-length ' "$rd/out5" || { say promo-lint "FAIL: a document over 3,900 words does not warn doc-length"; fail=1; }
+python3 scripts/promo-lint.py "$rd/marker.md" >"$rd/out6" 2>&1 || { say promo-lint "FAIL: a draft with one (TO BE CONFIRMED) story sentence fails without --final"; sed 's/^/    /' "$rd/out6"; fail=1; }
+{ python3 scripts/promo-lint.py --final "$rd/marker.md" >"$rd/out7" 2>&1 || true; }; grep -q '^markers-final ' "$rd/out7" || { say promo-lint "FAIL: a marker outside Feedback does not fail markers-final with --final"; fail=1; }
 rm -rf "$rd"
-# the red fixture must fail (exit 1, every lint-side class named in evals/results), the green must pass
-# both run with their stage documents (round 4c): --impact-data turns on marker-propagation, --dates
+# the red fixture must fail (exit 1) and name every rule by its id, the green must pass.
+# both run with their stage documents: --impact-data turns on marker-propagation, --dates
 # gives ordering-stamped the artifact dates. The red stage files must add failures (the three
-# rules that read them), the green ones must add none, and the green must also pass without them.
+# rules that read them), the green ones must add none, and the green must also pass without them
+# and with --final.
 stage() { echo "--impact-data evals/fixtures/promo-doc-$1.impact-data.md --dates evals/fixtures/promo-doc-$1.dates.csv"; }
 if python3 scripts/promo-lint.py $(stage bad) evals/fixtures/promo-doc-bad.md >/tmp/promo-lint-bad.$$ 2>&1; then
   say promo-lint "FAIL: evals/fixtures/promo-doc-bad.md passed the lint, the red sample no longer trips it"; fail=1
@@ -156,23 +179,68 @@ nbad=$(grep -c '^[a-z-]* ' /tmp/promo-lint-bad.$$ || true)
 nfail=$(sed -n 's/^promo-lint: \([0-9]*\) failure.*/\1/p' /tmp/promo-lint-bad.$$)
 nbare=$({ python3 scripts/promo-lint.py evals/fixtures/promo-doc-bad.md 2>&1 || true; } | sed -n 's/^promo-lint: \([0-9]*\) failure.*/\1/p')
 [ "${nfail:-0}" -gt "${nbare:-0}" ] || { say promo-lint "FAIL: the red stage files (impact-data, dates) add no failure, marker-propagation or ordering-stamped stopped reading them"; fail=1; }
-grep -q '^marker-propagation ' /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: marker-propagation did not fire on the red fixture with its impact-data file"; fail=1; }
-grep -q '^ordering-stamped ' /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: ordering-stamped did not fire on the red fixture with its dates file"; fail=1; }
-grep -q '^dates-printed-match-csv ' /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: dates-printed-match-csv did not fire on the red fixture with its dates file"; fail=1; }
-grep -q '^warning dates-csv-coverage ' /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: dates-csv-coverage did not warn on the red fixture's dated link with no csv row"; fail=1; }
-grep -q '^warning headline-no-identifier ' /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: headline-no-identifier did not warn on the red fixture's Headline with a review id"; fail=1; }
-for args in "$(stage good)" ""; do
+# every failing rule of the narrative shape and of the stage files, by id
+for r in required-section story-shape story-title story-once story-parts no-see-pointer quote-form no-trait-words \
+         why-now-shape why-now-opener why-now-rollup no-provider-talk no-provider-names no-process-leak date-format \
+         rntp-area-shape empty-heading marker-propagation ordering-stamped dates-printed-match-csv; do
+  grep -q "^$r " /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: $r did not fire on the red fixture"; fail=1; }
+done
+# every warning rule, by id
+for r in pointer-sentence candidate-subject-share date-density percent-has-pair no-activity-counts story-length \
+         section-length principles-line dates-csv-coverage; do
+  grep -q "^warning $r " /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: $r did not warn on the red fixture"; fail=1; }
+done
+# the cases inside one rule that a single id would hide
+while IFS='|' read -r rule needle what; do
+  grep "^$rule " /tmp/promo-lint-bad.$$ | grep -qF -- "$needle" || { say promo-lint "FAIL: $rule did not fire on $what in the red fixture"; fail=1; }
+done <<'CASES'
+required-section|Promotion information|a promotion information section with no table
+required-section|Work history|a missing Work history
+story-title|(primary)|a title with (primary)
+story-title|**Headline**|a Headline line
+story-title|Q4 2025|a quarter lead
+story-title|**Situation**|a printed Situation label
+story-title|Breakwater Credentials: Problem Complexity|a heading in the Project: Criterion form
+story-parts|goal|a story with no goal sentence
+story-parts|As a result|a story with no result paragraph
+quote-form|TO BE COLLECTED|a quote placeholder
+quote-form|name and role|a quote with no attribution line
+why-now-shape|bullet|a bullet in Why now
+why-now-shape|sub-heading|a sub-heading in Why now
+why-now-shape|paragraphs|a Why now of six paragraphs
+why-now-shape|candidate|a later Why now paragraph that does not name the candidate
+why-now-shape|marker|a marker in Why now
+no-process-leak|the evidence in this document|the phrase about the evidence in this document
+date-format|11/2025|a month and year written with a slash
+no-see-pointer|(see Breakwater|a (see ...) pointer
+no-see-pointer|(as told under|an (as told ...) pointer
+rntp-area-shape|areas|a section with fewer than two areas
+rntp-area-shape|I want|an area with no I want sentence
+CASES
+# markers-final fires only with --final, and a retired rule id never prints again
+if grep -q '^markers-final ' /tmp/promo-lint-bad.$$; then say promo-lint "FAIL: markers-final fired without --final"; fail=1; fi
+{ python3 scripts/promo-lint.py --final $(stage bad) evals/fixtures/promo-doc-bad.md 2>&1 || true; } | grep -q '^markers-final ' || { say promo-lint "FAIL: markers-final did not fire on the red fixture with --final"; fail=1; }
+for r in headline-first story-lead story-paragraphs quote-per-story why-now-one-paragraph rntp-leadins rntp-intro-counts headline-no-identifier reuse-named journey-countable; do
+  if grep -qE "^(warning )?$r " /tmp/promo-lint-bad.$$; then say promo-lint "FAIL: the retired rule $r still prints"; fail=1; fi
+done
+for args in "$(stage good)" "" "--final" "--final $(stage good)"; do
   if ! out=$(python3 scripts/promo-lint.py $args evals/fixtures/promo-doc-good.md 2>&1); then
     say promo-lint "FAIL: evals/fixtures/promo-doc-good.md (args: ${args:-none})"; echo "$out" | sed 's/^/    /'; fail=1
   fi
   echo "$out" | grep -q '^warning ' && { say promo-lint "FAIL: evals/fixtures/promo-doc-good.md carries a warning (args: ${args:-none})"; echo "$out" | grep '^warning ' | sed 's/^/    /'; fail=1; }
 done
 rm -f /tmp/promo-lint-bad.$$
-# the flattened red fixture (pre-template shape) must be measured per story through the fallback
+# the green fixture of the shape enforced until 12/29/2026 (Headline, quarter lead, four paragraphs,
+# one-paragraph Why now, five lead-ins per reason), stored as a red sample, must now fail on the shape
+old=$(python3 scripts/promo-lint.py evals/fixtures/promo-doc-bad.old-shape.md 2>&1) && { say promo-lint "FAIL: evals/fixtures/promo-doc-bad.old-shape.md passed the lint, the earlier shape is accepted again"; fail=1; }
+for r in required-section story-title why-now-rollup rntp-area-shape; do
+  echo "$old" | grep -q "^$r " || { say promo-lint "FAIL: $r did not fire on the old-shape fixture"; fail=1; }
+done
+# the flattened red fixture (no Evidence heading) must be measured per story through the fallback
 flat=$(python3 scripts/promo-lint.py evals/fixtures/promo-doc-bad.flat.md 2>&1 || true)
 echo "$flat" | head -1 | grep -q '^shape: fallback$' \
   || { say promo-lint "FAIL: evals/fixtures/promo-doc-bad.flat.md did not print 'shape: fallback' first"; fail=1; }
-echo "$flat" | grep -q '^story-length ' \
+echo "$flat" | grep -qE '^(warning )?story-length ' \
   || { say promo-lint "FAIL: the fallback did not measure the long story in promo-doc-bad.flat.md"; fail=1; }
 # the copy check (round 3b) reports the known 8-word run the red fixture shares with the fictional
 # feedback file, and nothing for the green fixture, whose provider words sit only in quote lines and
@@ -185,7 +253,7 @@ nruns=$(grep -c 'word run:' /tmp/promo-copy-bad.$$ || true); rm -f /tmp/promo-co
 if ! out=$(python3 scripts/promo-copycheck.py evals/fixtures/promo-doc-good.md "$fb" 2>&1); then
   say promo-lint "FAIL: promo-copycheck.py found a run in promo-doc-good.md"; echo "$out" | sed 's/^/    /'; fail=1
 fi
-[ $fail -eq 0 ] && say promo-lint "ok (red fixture fails with $nbad lines and $nfail failures, $nbare failures without its stage files, green fixture 0 failures and 0 warnings with and without, flattened red fixture linted through the fallback, copy check $nruns run(s) on red and 0 on green)"
+[ $fail -eq 0 ] && say promo-lint "ok (red fixture fails with $nbad lines and $nfail failures, $nbare failures without its stage files, every rule of the narrative shape fires by id, green fixture 0 failures and 0 warnings with and without its stage files and with --final, old-shape fixture fails, flattened red fixture linted through the fallback, copy check $nruns run(s) on red and 0 on green)"
 
 # engine ---------------------------------------------------------------------------------------
 if out=$(python3 scripts/engine-selftest.py 2>&1); then say engine "ok ($(echo "$out" | wc -l | tr -d ' ') behaviours)"; else say engine "FAIL:"; echo "$out" | sed 's/^/    /'; fail=1; fi

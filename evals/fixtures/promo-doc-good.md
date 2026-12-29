@@ -1,14 +1,18 @@
-# Dana Whitfield - Promotion Document
+# Dana Whitfield - Engineer II to Senior Engineer
 
-Fictional candidate, team, projects, numbers, links and reviewers. This file is the green sample for `scripts/promo-lint.py` and the promo-doc rules in `skills/validate-writing/checklist.md`. Nothing in it describes a real person or organisation. Its companion files sit beside it: `promo-doc-good.readiness.md`, `promo-doc-good.impact-data.md` (read with `--impact-data`) and `promo-doc-good.dates.csv` (read with `--dates`).
+Fictional candidate, team, projects, numbers, links and reviewers. This file is the green sample for `scripts/promo-lint.py` and the promo-doc rules in `skills/validate-writing/checklist.md`. Nothing in it describes a real person or organisation. Its companion files sit beside it: `promo-doc-good.readiness.md`, `promo-doc-good.ownership.md`, `promo-doc-good.impact-data.md` (read with `--impact-data`) and `promo-doc-good.dates.csv` (read with `--dates`). It carries no marker outside Feedback, so it also passes with `--final`.
 
-- Employee Name: Dana Whitfield
-- Manager Name: Noor Haddad
-- Current Title: Engineer II
-- Proposed Title: Senior Engineer
-- Time in Current Level: 26 months
+## Promotion information
 
-## Scope of Role
+| # | Field | Value |
+|---|---|---|
+| 1 | Employee name | Dana Whitfield |
+| 2 | Manager name | Noor Haddad |
+| 3 | Current title | Engineer II |
+| 4 | Proposed title | Senior Engineer |
+| 5 | Time in current level | 26 months |
+
+## Scope of role
 
 Harbor Telemetry owns the ingest path that turns raw device logs into queryable tables for 1,400 internal customers. The team runs 6 services across 9 regions, receives 2.1 billion events a day, and carries a one-week on-call rotation shared by 7 builders.
 
@@ -16,130 +20,138 @@ An Engineer II on this team owns a component inside one service, ships changes a
 
 A Senior Engineer on this team owns a service end to end, sets the design for problems that cross two or more services, is the reviewer other builders ask before a risky change ships, and brings the next problem to the team before anyone assigns it.
 
-## Why now?
+## Promotion assessment
 
-Dana has 26 months in level as an Engineer II after 14 months as an Engineer I on the same team. In that time she has delivered across three initiatives, **Breakwater Credentials**, **Lighthouse Parser** and **Tidewater Schema**, while carrying the team's on-call. On **Breakwater Credentials**, she traced a failure nobody owned across two teams' code, disproved the retry fix with a reproduction, and shipped a shared cache that cut credential-fetch failures by **99.7% (from 4,200 a day to 11 a day)**, which the Identity team adopted for its own 2,000-host fleet in March 2026. On **Lighthouse Parser**, she turned one customer's one-line complaint into a 14-field format definition two teams signed, wrote both the ingest and the console halves so neither team waited on the other, and launched in all 9 regions 3 weeks ahead of the committed date, parsing **40 million events a day for 310 customers** by 10/31/2026. On **Tidewater Schema**, she found the same field data held in three hand-written shapes, replaced all three with one derivation, and cut the schema sources **from 3 to 1** across 180 pipelines, deleting 2,300 lines of mappings. On operations she classified all 19 of the team's noisy alarms by whether a customer could tell the difference and closed 12 of them in one quarter, cutting pages by 60% (from 45 to 18 a week), and she carries one of the team's 7 on-call slots. She wrote the onboarding script the 3 builders who joined in 2026 used to ship their first change in 11, 9 and 14 days instead of the 6-week average before it. Across 6 projects she shipped in 2 teams' codebases and 4 services in 26 months.
+### Introduction
 
-## Evidence
+**Why now?**
 
-### Lighthouse Parser: Ambiguity
+Dana has 26 months in level as an Engineer II after 14 months as an Engineer I on the same team. She contributed to 2 goals of the organisation, shipped 3 launches and closed 12 of the team's 19 noisy alarms while carrying one of its 7 on-call slots.
 
-**Headline** Shipped to 9 regions 3 weeks ahead of the committed date, 40 million events a day for 310 customers.
+On Breakwater Credentials she traced a failure nobody owned across two teams' code and disproved the retry fix with a reproduction. She shipped a [shared credential cache](https://example.com/docs/breakwater-design) that cut credential-fetch failures by 99.7% (4,200 a day to 11 a day), and the Identity team adopted it for its own 2,000-host fleet. On Lighthouse Parser she turned one customer's one-line request into a 14-field [format definition](https://example.com/docs/lighthouse-format) that two teams signed. She wrote the ingest half and the console half herself and launched in all 9 regions 3 weeks ahead of the committed date. On Tidewater Schema she replaced three hand-written schema mappings with [one derivation](https://example.com/docs/tidewater-derivation) and deleted 2,300 lines of mappings across 180 pipelines.
 
-**Q4 2025, Lighthouse Parser:** a customer running factory machines asked Harbor Telemetry to accept a vendor log format the team had never seen. The ticket said "support our logs" and nothing else: no sample files, no field list, no agreed owner. From the customer's view the product was broken for their whole fleet, and the quarterly roadmap had promised format coverage for that industry. What was undefined was the format itself, and which of two teams (ingest or console) would own the user-facing change. Dana asked the customer for samples the same week rather than wait for a specification nobody was writing.
+Beyond these programs, Dana classified the team's 19 noisy alarms and closed 12 of them in one quarter, which cut pages by 60% (45 a week to 18 a week). She wrote the [onboarding guide](https://example.com/docs/onboarding-guide) that 3 new builders used to ship a change in 11, 9 and 14 days.
 
-Dana owned the definition and the ingest side, asked for by the product manager in [ticket 2210](https://example.com/tickets/2210), and took the console side as well when nobody on the console team had picked it up, agreeing the shared field list with that team's two reviewers.
+### Evidence
 
-Dana obtained 3 sample files from the customer and wrote a one-page definition of the format with 14 fields, then ruled out the existing regex path after measuring it at 9 times the latency budget on a 1 MB file. She evaluated a vendor library and rejected it because its licence barred redistribution, then wrote a streaming parser in [review 4821](https://example.com/reviews/4821). She reached out to the console team, agreed on a shared field list in [the format definition](https://example.com/docs/lighthouse-format), and wrote the 2 console changes in [review 4836](https://example.com/reviews/4836) so the launch would not wait on another team's queue. A strong Engineer II would have built the parser to a given definition, not written the definition and got two teams to sign it.
+#### [Ambiguity]
 
-Lighthouse Parser launched in all 9 regions on 02/12/2026, 3 weeks ahead of the committed date. By 10/31/2026 it parsed 40 million events a day for 310 customers. The console team reused the field list for its next two formats.
+#### Delivers working features from requests that arrive without a specification.
 
-> "Dana turned a one-line complaint into a definition two teams signed, and then built both halves so nobody waited. That is what I expect from a senior engineer.", Rhea Castellan, Principal Engineer
+**Lighthouse Parser (a vendor log format)**
 
-### Breakwater Credentials: Problem Complexity
+A customer running factory machines asked Harbor Telemetry to accept a vendor log format the team had never seen. The ticket said "support our logs" and held no sample files, no field list and no agreed owner. In October 2025 Dana took the request, with the goal of a parser that turns the vendor format into queryable fields in all 9 regions.
 
-**Headline** Credential-fetch failures down 99.7% (from 4,200 a day to 11 a day) under regional load.
+She obtained 3 sample files from the customer and wrote a one-page [format definition](https://example.com/docs/lighthouse-format) with 14 fields. When the existing regex path measured 9 times over the latency budget on a 1 MB file, she ruled it out. She evaluated a vendor library and rejected it because its licence barred redistribution. She wrote a streaming parser in [review 4821](https://example.com/reviews/4821). When nobody on the console team had picked up the user-facing change, she agreed the field list with that team's two reviewers and wrote the 2 console changes in [review 4836](https://example.com/reviews/4836).
 
-**Q4 2025, Breakwater Credentials:** on 10/20/2025 a regional event pushed the 8,000-host processing fleet to refresh credentials at once. 4,200 fetches a day failed, and 300 customers saw delayed data. Nobody owned the token path as a whole: it crossed code owned by Harbor Telemetry and by the Identity team, each team's dashboard showed its own half as healthy, and no runbook described how a token travelled between them. The expected fix, more retries, had already been tried once and made the spike worse. Dana pulled both teams' dashboards side by side before anyone had agreed whose problem it was.
+As a result, Lighthouse Parser launched in all 9 regions in February 2026, 3 weeks ahead of the committed date. It parsed 40 million events a day for 310 customers by October 2026. The console team reused her field list for its next two formats.
 
-Dana was asked by the on-call lead to own the root cause and the fix across both code bases, in [ticket 2381](https://example.com/tickets/2381), and shipped the Identity team's half with that team's senior owner as reviewer, who then ran the rollout on their fleet.
+> "Dana turned a one-line complaint into a definition two teams signed, and then built both halves so nobody waited. That is what I expect from a senior engineer."
+>
+> Rhea Castellan, Principal Engineer
 
-Dana reproduced the spike in a test region with 400 hosts and showed that retries amplified it by 3 times. She read the Identity team's client and found that every host fetched independently, then ruled out a per-host backoff because it only delayed the storm. She proposed a shared cache with jittered refresh in [the credential cache design](https://example.com/docs/breakwater-design), reviewed it with the Identity team's senior owner, and shipped it in [review 4902](https://example.com/reviews/4902) and [review 4917](https://example.com/reviews/4917). Six builders from the two teams were on the incident call, two of them senior engineers, and Dana was the one who disproved the retry fix with the reproduction and changed the other team's client.
+**Core values demonstrated:** Ownership and Delivery, Simplicity
 
-Failures fell by 99.7% (from 4,200 a day to 11 a day) by 12/05/2025, and the next regional event on 02/03/2026 passed with no customer-visible delay. The Identity team adopted the cache for its own 2,000-host fleet in March 2026.
+#### [Problem Complexity]
 
-> "The retry fix was the obvious one and Dana proved it was wrong with a number before anyone argued.", Owen Faraday, Senior Engineer
+#### Solves problems whose cause is not obvious and that carry visible risk.
 
-### Tidewater Schema: Problem Complexity
+**Breakwater Credentials (shared credential cache)**
 
-**Headline** Schema sources cut from 3 to 1, 2,300 lines of hand-written mappings deleted across 180 pipelines.
+In a regional event in October 2025 the 8,000-host processing fleet refreshed its credentials at once. On that day 4,200 fetches failed, and 300 customers saw delayed data. Nobody owned the token path as a whole, because it crossed code owned by Harbor Telemetry and by the Identity team, and each team's dashboard showed its own half as healthy. More retries had already been tried and had made the spike worse. The on-call lead asked Dana to own the cause across both code bases. Her goal was a fix that holds under the next regional event.
 
-**Q2 2026, Tidewater Schema:** by June 2026 downstream tables needed typed schemas from pattern-based parsers. No single source held the schema: three builders had each written a mapping by hand, the three disagreed in 27 places, and nobody owned the problem as a whole. The cause was not obvious because the same field data lived in the pattern library, the parser output and the table definitions, each owned by a different builder. Dana diffed the three mappings before proposing anything.
+She reproduced the spike in a test region with 400 hosts and showed that retries amplified it by 3 times. Diving deep, she read the Identity team's client and found that every host fetched independently. When a per-host backoff only delayed the storm in her test, she ruled it out. She proposed a shared cache with jittered refresh in the [credential cache design](https://example.com/docs/breakwater-design), which the Identity team's senior owner reviewed. She shipped it in [review 4902](https://example.com/reviews/4902) and [review 4917](https://example.com/reviews/4917).
 
-Dana owned the single derivation, asked for by the manager after the third mismatch incident in [ticket 2455](https://example.com/tickets/2455), and migrated the 180 pipelines with the two builders whose mappings she replaced reviewing each batch.
+As a result, credential-fetch failures fell by 99.7% (4,200 a day to 11 a day) within seven weeks. The next regional event, in February 2026, passed with no customer-visible delay. The Identity team adopted the cache for its own 2,000-host fleet.
 
-Dana traced all three forms to the pattern library and wrote an algorithm that derives the typed schema from the pattern alone, documented in [the schema derivation note](https://example.com/docs/tidewater-derivation). She rejected keeping the hand-written mappings behind a flag because the flag would have kept all three sources alive, and walked the two other builders through the derivation before deleting their mappings. She shipped it in [review 5010](https://example.com/reviews/5010) and migrated the 180 pipelines in 4 batches. A strong Engineer II would have fixed the 27 mismatches one by one, not removed two of the three sources.
+> "The retry fix was the obvious one and Dana proved it was wrong with a number before anyone argued."
+>
+> Owen Faraday, Senior Engineer
 
-Dana deleted 2,300 lines of mappings by 09/18/2026, and all 180 pipelines now infer their schema with the 27 mismatches gone. The downstream analytics team now runs its new tables from the derived schema instead of a correction layer.
+**Tidewater Schema (one schema source)**
 
-> "One source of truth where there were three. Dana saw the shape of the problem before writing a line.", Felix Marchetti, Senior Engineer
+Downstream tables needed typed schemas from pattern-based parsers. No single source held the schema: three builders had each written a mapping by hand, and the three disagreed in 27 places. In June 2026, when the third mismatch incident had closed, Dana took the problem, with the goal of one schema source for all 180 pipelines.
 
-### Quayside Tagging: Execution
+Diving deep, she traced all three mappings to the pattern library. She wrote an algorithm that derives the typed schema from the pattern alone and documented it in the [schema derivation note](https://example.com/docs/tidewater-derivation). When keeping the hand-written mappings behind a flag would have kept all three sources alive, she rejected it. She walked the two other builders through the derivation, shipped it in [review 5010](https://example.com/reviews/5010) and migrated the 180 pipelines in 4 batches.
 
-**Headline** Tagging shipped for all 4 resource types 2 days ahead of the campaign date, deletion errors down from 90 a week to 0.
+As a result, the schema sources fell from 3 to 1 and 2,300 lines of mappings were deleted. All 180 pipelines infer their schema from the pattern, and the 27 mismatches are gone. The downstream analytics team runs its new tables from the derived schema.
 
-**Q2 2026, Quayside Tagging:** a platform campaign required every resource type to support tagging by 06/30/2026, and Harbor Telemetry's 4 types did not. The first attempt by another builder produced 90 deletion errors a week for customers because a tag write raced the delete path, no test covered the delete path, and the campaign owner was asking the team weekly for a date. Dana asked for the rolled-back change and the error logs on the day the handover happened.
+> "One source of truth where there were three. Dana saw the shape of the problem before writing a line."
+>
+> Felix Marchetti, Senior Engineer
 
-Dana took over the campaign for the team's 4 types in [ticket 2502](https://example.com/tickets/2502) after the first attempt was rolled back, working from the requirement the platform team had written and with the first builder reviewing the fix.
+**Core values demonstrated:** Ownership and Delivery, Simplicity
 
-Dana ruled out the first hypothesis, a permissions gap, by reproducing the error with full permissions. She found the race in the delete handler, fixed it in [review 5088](https://example.com/reviews/5088), and then shipped tagging for the 4 types in [review 5101](https://example.com/reviews/5101), testing each partition before the campaign date. A strong Engineer II would have retried the permissions fix, not reproduced the race first.
+#### [Execution]
 
-All 4 types supported tagging on 06/28/2026, 2 days before the deadline, and deletion errors dropped from 90 a week to 0 and stayed there through October 2026. The platform team's campaign guide now points other teams at Dana's race fix as the pattern to copy.
+#### Delivers through the full lifecycle of design, code, test, deployment and maintenance.
 
-> (TO BE COLLECTED: quote from the campaign owner)
+**Quayside Tagging (tags on 4 resource types)**
 
-### Pier Alarm Cleanup: Impact
+A platform campaign required every resource type to support tagging by the end of June 2026, and Harbor Telemetry's 4 types did not. Another builder's attempt produced 90 deletion errors a week for customers, and no test covered the delete path. When that change was rolled back, Dana took over the campaign for the team's 4 types. Her goal was tagging on all 4 types ahead of the campaign date with no deletion errors.
 
-**Headline** Pages down 60% (from 45 to 18 a week), 12 of 19 noisy alarms closed in one quarter.
+When the errors looked like a permissions gap, she reproduced them with full permissions and ruled that out. Diving deep, she found a race in the delete handler, where a tag write could land while a delete was in flight. She fixed the race in [review 5088](https://example.com/reviews/5088), with the builder of the rolled-back change as reviewer. She shipped tagging for the 4 types in [review 5101](https://example.com/reviews/5101) and tested each partition.
 
-**Q1 2026, Pier Alarm Cleanup:** the on-call rotation received 45 pages a week, and 19 alarms fired without a customer-facing cause. No alarm had an owner or a documented first check, builders had started to ignore pages, and a real incident on 01/14/2026 went unnoticed for 40 minutes. Dana pulled the 90-day page history the week after that incident.
+As a result, all 4 types supported tagging 2 days ahead of the campaign date. Deletion errors fell from 90 a week to 0. The platform team's campaign guide points other teams at her race fix.
 
-Dana volunteered to own the cleanup and the manager agreed in the team's quarterly plan ([the alarm review](https://example.com/docs/pier-alarm-review)), with the on-call lead agreeing the delete list before any alarm went.
+#### Takes an active part in the team's review process and gives feedback that changes the work.
 
-Dana classified all 19 alarms by whether a customer could tell the difference, and ruled out muting them wholesale because 2 of the 19 had paged on real incidents in the 90-day history. She agreed the delete list with Owen Faraday, the on-call lead, before the first change, then deleted 7, retuned 5 with data from the 90 days, and rewrote the on-call guide so each remaining alarm names its first check, in [review 5130](https://example.com/reviews/5130). A strong Engineer II would have retuned the alarms assigned to them, not decided which 7 the team could live without.
+Dana reviews the changes to the ingest path and asks for review on her own designs ahead of the code. Examples:
 
-Pages fell by 60% (from 45 a week to 18 a week) by 03/31/2026, and no incident has gone unnoticed in the 7 months since. (TO BE CONFIRMED) Harbor Telemetry's 7 on-call builders now run the first-check guide on every page.
+- She identified that a builder's [retry change](https://example.com/reviews/5140) dropped the backoff cap. The author restored it in the next revision.
+- She flagged that a senior engineer's [alarm change](https://example.com/reviews/5162) paged on a metric no customer could see. The author moved the metric to a dashboard.
 
-> "Our on-call stopped dreading the phone. Dana did the boring work nobody else would.", Noor Haddad, Engineering Manager
+**Core values demonstrated:** Ownership and Delivery
 
-### Onboarding Guide `Harbor::Setup`: Scope and Influence
+#### [Impact]
 
-**Headline** 3 new builders shipped their first change within 2 weeks instead of 6.
+#### Improves the quality and the upkeep of the software the team runs.
 
-**Q1 2026, Onboarding Guide `Harbor::Setup`:** a new builder on Harbor Telemetry took 6 weeks on average to ship a first change, because the setup steps lived in 4 people's heads and no document held them. Nobody had asked for a guide. Dana started writing one while onboarding the next builder.
+**Pier Alarm Cleanup (fewer pages)**
 
-Dana wrote the guide without being asked and the manager made it the team standard in [the onboarding guide](https://example.com/docs/onboarding-guide), with the two builders she onboarded checking each step as they ran it.
+The on-call rotation received 45 pages a week, and 19 alarms fired without a customer-facing cause. No alarm had an owner or a documented check, and builders had started to ignore pages. In January 2026 a real incident went unnoticed for 40 minutes. Dana volunteered for the cleanup, and her manager put it in the quarterly plan. Her goal was that every page left names a customer-facing cause.
 
-Dana recorded every step while onboarding a new builder in January 2026, turned the 31 steps into a checked script in [review 5155](https://example.com/reviews/5155), and reviewed the 3 new builders' first changes. A strong Engineer II would have written notes for themselves, not a script the team and two other teams run.
+She pulled the 90-day page history and classified all 19 alarms by whether a customer could tell the difference. When 2 of the 19 turned out to have paged on real incidents, she ruled out muting them wholesale. She agreed the delete list with the on-call lead. She deleted 7 alarms, retuned 5 with the 90 days of data, and rewrote the on-call guide in [review 5130](https://example.com/reviews/5130), so each alarm left names the check to run.
 
-The 3 builders who joined in 2026 shipped their first change in 11, 9 and 14 days. Two other teams copied the guide format in Q3 2026.
+As a result, pages fell by 60% (45 a week to 18 a week) in one quarter. Harbor Telemetry's 7 on-call builders run the guide on every page.
 
-> (TO BE COLLECTED: quote from a builder onboarded in 2026)
+> "Our on-call stopped dreading the phone. Dana did the boring work nobody else would."
+>
+> Tomas Okafor, Senior Engineer on the rotation
+
+**Core values demonstrated:** Ownership and Delivery
+
+#### [Scope and Influence]
+
+#### Works independently on software the team owns and helps new builders start.
+
+**On-call and onboarding**
+
+Dana carries one of the team's 7 on-call slots. She wrote the [onboarding guide](https://example.com/docs/onboarding-guide) while onboarding a new builder in January 2026 and turned its 31 steps into a checked script in [review 5155](https://example.com/reviews/5155).
+
+The 3 builders who joined in 2026 shipped a change in 11, 9 and 14 days, where the average had been 6 weeks. Two other teams copied the guide format.
+
+**Core values demonstrated:** Ownership and Delivery
 
 ## Best reasons not to promote
 
-Two themes came up, and both providers raised one each: one provider sees Dana waiting for someone to name the next improvement, one sees her documents running long. The manager's own view matches both.
+**Proposing the next improvement before being asked [Ownership and Delivery]:** Dana's strongest pattern is finishing a problem once it is named, as Breakwater Credentials and Quayside Tagging show. She has not yet shown the same on work nobody has named. In May 2026 a senior engineer had to point out that the team's repeated manifest tests could be automated, and she built the automation well once it was named. At the next level, I want her to bring one proposal a quarter that nobody asked for.
 
-### Proposing the next improvement before being asked
+**Writing shorter decision documents [Simplicity]:** Dana's design documents are complete, as the credential cache design and the schema derivation note show. They are not yet written for a reader with five minutes. Her derivation note ran to 11 pages, and a reviewer asked for a 3-page version so the review could proceed. I want her to lead with the decision and the one number that supports it.
 
-**Pattern** Dana executes fully once a problem is named, as Breakwater Credentials and Quayside Tagging show.
+## Work history
 
-**Gap** What Dana does not yet do is propose the next improvement first: on 05/06/2026 Owen Faraday had to point out that the team's repeated manifest tests could be automated before Dana took it on, and Dana then built it well.
+| # | Team | Position | Start date | End date |
+|---|---|---|---|---|
+| 1 | Harbor Telemetry | Engineer II | 09/02/2024 | present |
+| 2 | Harbor Telemetry | Engineer I | 07/03/2023 | 09/02/2024 |
 
-**Also seen by** Rhea Castellan saw the same pattern in the Q2 2026 design review.
+## Feedback summary
 
-**Does not block** This does not block Senior Engineer because the Pier Alarm Cleanup was Dana's own proposal and the role guideline asks for owning problems, which Dana does.
-
-**Next** As a Senior Engineer I want Dana to bring one unprompted proposal per quarter. Plan: a monthly review of the team's toil list that Dana owns from November 2026.
-
-### Writing shorter decision documents
-
-**Pattern** Dana's design documents are complete, as the credential cache design and the schema derivation note show.
-
-**Gap** What Dana does not yet do is write for a reader with five minutes: on 08/12/2026 Felix Marchetti asked for the 11-page derivation note to be cut to 3 pages before the review could proceed.
-
-**Also seen by** Noor Haddad raised the same point in the July 2026 one-on-one.
-
-**Does not block** This does not block Senior Engineer because both documents reached the right decision and the reviewers' changes were to length, not substance.
-
-**Next** As a Senior Engineer I want Dana to lead with the decision and the one number that supports it. Plan: a senior engineer reviews Dana's next two documents for length before they go out.
-
-## Feedback Summary
-
-| Provider | Relationship | Support Promotion |
-|---|---|---|
-| Felix Marchetti | Senior Engineer, reviewer on the Tidewater Schema design | Yes |
-| Owen Faraday | Senior Engineer, on-call lead and peer on Breakwater Credentials | Yes |
+| # | Provider | Title | Relationship | Promotion support |
+|---|---|---|---|---|
+| 1 | Felix Marchetti | Senior Engineer | Reviewer on the Tidewater Schema design | Yes |
+| 2 | Owen Faraday | Senior Engineer | On-call lead and peer on Breakwater Credentials | Yes |
 
 Both providers gave their feedback in writing. Their words are reproduced in Feedback without editing.
 
@@ -152,5 +164,16 @@ Relationship: reviewed the schema derivation note and two other designs by Dana 
 ### Owen Faraday, Senior Engineer
 
 Relationship: on-call lead during the 10/20/2025 regional event and peer on Breakwater Credentials. Best reasons to promote: Dana disproved the retry fix with a number before anyone argued and changed another team's client to fix ours. [Ownership and Delivery] Best reasons not to promote: Dana waits for someone to point at the next improvement. The repeated manifest tests were automated well, but only after I named them on 05/06/2026.
+
+## Cheat sheet
+
+| # | Category | Project title | Description | Why is this Senior Engineer scope and not Engineer II | What was the ambiguity | What was the complexity | Great points | Growth areas |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Ambiguity | Lighthouse Parser (a vendor log format) | A parser for a vendor log format, launched in all 9 regions. | She started from a one-line request, wrote the format definition and got two teams to sign it. | No sample files, no field list and no agreed owner. | The existing regex path measured 9 times over the latency budget. | Launched 3 weeks ahead of the committed date. It parsed 40 million events a day for 310 customers. | None specific to this project. |
+| 2 | Problem Complexity | Breakwater Credentials (shared credential cache) | A shared credential cache for the 8,000-host processing fleet. | She owned the cause across two teams' code and changed the other team's client. | Nobody owned the token path as a whole. | Retries amplified the spike by 3 times. A per-host backoff only delayed it. | Failures fell by 99.7% (4,200 a day to 11 a day). The Identity team adopted the cache. | The Identity team's senior owner reviewed the design. |
+| 3 | Problem Complexity | Tidewater Schema (one schema source) | One derivation replaces three hand-written schema mappings. | She removed two of three sources instead of patching 27 mismatches. | No single source held the schema. | The three mappings disagreed in 27 places across 180 pipelines. | Schema sources fell from 3 to 1 and 2,300 lines of mappings were deleted. | Her derivation note ran to 11 pages. |
+| 4 | Execution | Quayside Tagging (tags on 4 resource types) | Tagging on the team's 4 resource types for a platform campaign. | She took over a rolled-back change and found the race the earlier attempt missed. | The errors looked like a permissions gap. | A tag write could land while a delete was in flight. | All 4 types supported tagging 2 days ahead of the campaign date. Deletion errors fell from 90 a week to 0. | None specific to this project. |
+| 5 | Impact | Pier Alarm Cleanup (fewer pages) | A cleanup of the team's 19 noisy alarms. | She decided which 7 alarms the team could live without and agreed the list with the on-call lead. | No alarm had an owner or a documented check. | 2 of the 19 alarms had paged on real incidents. | Pages fell by 60% (45 a week to 18 a week) in one quarter. | She has not yet proposed work nobody has named. |
+| 6 | Scope and Influence | On-call and onboarding | One of 7 on-call slots and the onboarding guide. | Two other teams copied the guide format. | Not applicable. | 31 setup steps turned into a checked script. | The 3 builders who joined in 2026 shipped a change in 11, 9 and 14 days. | None specific to this project. |
 
 Sources used: sample evidence. Sources unavailable: none

@@ -8,148 +8,169 @@ longest offender at the top, because that is the mark reviewers leave most. Warn
 
 Every regex below is derived from the exact strings pinned in
 skills/write-promo-doc/template.md (the "Shapes the lint keys on" block). Change the template
-first, then this file, never the other way round.
+first, then this file, never the other way round. Headings match case-insensitively and an H2
+may carry a `N. ` prefix.
 
-    # <Name> - Promotion Document
-    ## Scope of Role
-    ## Why now?                             under 550 words, one paragraph, months first
-    ## Evidence
-    ### <Project>: <Criterion>              one story, criterion from the rubric
-    **Headline** <outcome, number, baseline>   bold lead-in, first line under the H3
-    **Qn YYYY, <Project>:** <situation>     the first paragraph opens with the quarter lead (D62)
-    <four prose paragraphs>                 situation, task, action, result in that order, no labels
-                                            (D28: STAR is the writer's skeleton, never words the
-                                            reader sees). No Ownership sentence (D59)
-    > "...", <Name>, <role>                 one blockquote line, or
-    > (TO BE COLLECTED: quote from <role>)   or the square form `> [TO BE COLLECTED: quote from <role>]`
+    # <Name> - <free text>
+    ## Promotion information            table, first column #
+    ## Scope of role                    the team and the level pair, nothing about the candidate
+    ## Promotion assessment
+    ### Introduction
+    **Why now?**                        bold-only line
+    ### Evidence                        `### Examples` is accepted
+    #### [<Dimension>]                  one per dimension of the rubric
+    #### <criterion sentence>           one or more per dimension, verbatim from the rubric
+    **<Project title>**                 bold-only line, the plain project name, optional gloss in round brackets
+    <context paragraph(s)>              ends in a goal sentence
+    <action paragraph(s)>
+    <result paragraph>                  opens "As a result"
+    > "<quote>"                         optional block quote, verbatim, then a line with the writer's name and role
+    **<principles.name> demonstrated:** X, Y     one line closes each dimension
+    ### Summary                         optional, fails when present and empty
     ## Best reasons not to promote
-    ### <plain words>
-    **Pattern** ... **Gap** ... **Also seen by** ... **Does not block** ... **Next** ...
-    ## Feedback Summary
-    Sources used: ... Sources unavailable: ...      last line of the document, no semicolon
+    ## Work history
+    ## Feedback summary
+    ## Cheat sheet                      optional, outside every word count
+    Sources used: ... Sources unavailable: ...   last line of a workflow draft
 
-Skips: `no-semicolons` and `no-em-dash` do not fire under `## Feedback`, whose provider text is
-verbatim by rule (finding R2). `bare-identifier` and `no-process-leak` skip a leading YAML
-frontmatter block between two `---` lines (finding R3), and `no-process-leak` skips the Sources
-line. Every other rule still reads those lines.
+This is the narrative shape of 12/29/2026 (docs/decisions/2026-12-29-promo-doc-narrative-shape.md,
+ADR 0035). It replaced the shape of 11/24/2026 (a `**Headline**` line, a `**Qn YYYY, Project:**`
+lead, four paragraphs per story, a one-paragraph Why now, five lead-ins per reason). There is one
+shape and no switch between the two.
 
-Round 3b rules (the review's "What the gate missed" list, decisions D31 to D40):
-    no-process-leak     a body sentence that talks about the writing, not the candidate
-    journey-countable   an action paragraph with no journey verb and no other person named
-    rntp-contradiction  a reason states as fact what a story marks (TO BE CONFIRMED/COLLECTED),
-                        approximation by project name plus an initiative phrase
-    one-cr-once         one code review id in at most one story's action paragraph
+Rules of the narrative shape. F fails, W warns:
+    required-section    F  the headings above, the title, the bold-only `**Why now?**` line and a
+                           Promotion information table whose first column is `#`
+    story-shape         F  Evidence holds no `#### [<Dimension>]` heading, or a dimension holds no
+                           `#### <criterion sentence>` heading
+    story-title         F  a story is a bold-only line under a criterion heading. Fails `(primary)`
+                           in a title, a `<Project>: <Criterion>` heading under Evidence, a
+                           `**Headline**` line, a `**Qn YYYY, ...:**` lead and a printed
+                           `**Situation**`, `**Task**`, `**Action**` or `**Result**` label
+    story-once          F  two story titles that name the same project, the text before the first
+                           `:` or `(`. It took over one-story-once
+    story-parts         F  a project story has three or more paragraphs, a goal sentence before the
+                           result (GOAL) and a paragraph that opens `As a result`. A list story is
+                           exempt: its title matches PROMO_LINT_LIST_STORIES (default LIST_STORIES)
+                           or the block under a criterion has no bold title
+    no-see-pointer      F  a bracketed pointer `(see ...)`, `(as told ...)`, `(told under ...)`,
+                           `(described above|below)` on any line outside Feedback
+    pointer-sentence    W  a narrative sentence that sends the reader elsewhere (POINTER_SENTENCE)
+    quote-form          F  a quote under a story is a block quote: the words in quotation marks,
+                           then the writer's name and role on the lines that follow, name first. A
+                           `(TO BE COLLECTED: quote ...)` placeholder fails. No quote passes
+    candidate-subject-share  W  share of action sentences (the paragraphs after the goal sentence
+                           and before the result) that are candidate-led, target
+                           CANDIDATE_SUBJECT_SHARE. Candidate-led: opens on the name or pronoun plus
+                           a verb, on `When <clause>, <she|he|they|Name>`, on `Diving deep, <pronoun>`
+                           or on a short opening phrase of time or place followed by the pronoun.
+                           The name matches from its first three letters, so a short form counts
+    no-trait-words      F  no word from the no-superlatives banlist or trait words and no claim
+                           phrase in Why now or a story paragraph. Exempt: `diving deep`, `dive
+                           deep`, `dove deep`, the principles line, criterion headings, quote
+                           blocks, the Feedback sections and the form `A strong <level> would have`.
+                           W: a trait word inside quotation marks in a sentence, kept only when the
+                           words are another person's, verbatim
+    why-now-shape       F  one to five prose paragraphs, at most CAP_WHY_NOW words, no bullet, no
+                           sub-heading, no marker, and every paragraph after the first names the
+                           candidate in its first sentence. Links are allowed. It took over
+                           why-now-length and why-now-no-markers
+    why-now-opener      F  the first Why now sentence carries a month count, and neither a review
+                           count nor a trait word
+    why-now-rollup      F  the roll-up sentence, with at least two counts outside brackets, is one
+                           of the two sentences after the opener in the first paragraph. A roll-up
+                           only at the end fails
+    no-provider-talk    F  a narrative sentence that reports feedback as feedback (PROVIDER_TALK)
+    no-provider-names   F  a name from the first name column of the Feedback summary table in Why
+                           now, a story paragraph or Best reasons not to promote, outside a quote
+                           block
+    no-process-leak     F  a body line that talks about the writing, not the candidate (PROCESS_LEAK)
+    markers-final       F  with `--final`: any `(TO BE CONFIRMED)` or `(TO BE COLLECTED` outside
+                           Feedback. Without it the marker rules below stand
+    date-format         F  no YYYY-MM-DD outside a URL, a link target or the frontmatter, and no
+                           `M/YYYY` or `MM/YYYY` in prose. A month name with its year passes
+    date-density        W  more than DATES_PER_STORY absolute dates (MM/DD/YYYY, month and year) in
+                           one story
+    percent-has-pair    W  a sentence with a percentage and no round bracket after it holding
+                           ` to `, ` of ` or ` against `
+    no-activity-counts  W  in a project story: `<number> (CRs|code reviews|commits|comments|
+                           packages|revisions)`. A list story and Why now are exempt
+    rntp-area-shape     F  Best reasons not to promote holds two to four areas and no heading.
+                           Each area is a paragraph that opens AREA_LEAD and holds a sentence with
+                           `I want (her|him|them) to`. At most CAP_RNTP words and no marker
+    story-length        W, F  a story over CAP_STORY_WARN words warns and over CAP_STORY fails,
+                           quote excluded
+    section-length      W  the stories of one dimension together over CAP_SECTION words
+    doc-length          W  Scope of role, Why now, Evidence and Best reasons not to promote
+                           together over CAP_DOC words, quotes and tables excluded
+    empty-heading       F  a heading with nothing under it before the next heading of the same or a
+                           higher level, except a dimension heading followed by a criterion heading
+    principles-line     W  a dimension that holds a story does not end on one
+                           `**<principles.name> demonstrated:**` line
+
+Rules kept from the earlier rounds, each on the new anchors:
+    no-semicolons, no-em-dash   every line outside the Feedback sections and outside a block quote,
+                        whose words are verbatim
+    plain-headings      a heading with a word from the jargon denylist
+    bare-identifier     a bare URL, or a review, ticket or document id that is named and not linked
+    markers-consistent  only `(TO BE COLLECTED)`, `(TO BE COLLECTED: <artifact>)` and
+                        `(TO BE CONFIRMED)`. The marker is the last token of its sentence and the
+                        clause after the colon names an artifact, never an explanation
     marker-direction    an unfetchable document link sits in a (TO BE CONFIRMED) sentence, and a
                         (TO BE CONFIRMED) with no artifact in its sentence is a warning
-    plain-headings      a heading with a word from the jargon denylist
-Round 3 close rule (D41):
-    role-words-held     warning: a story paragraph gives another person a role (senior builder, product
-                        manager, principal engineer, bar raiser) and carries no link and no marker, so
-                        nothing in the paragraph holds the role. A warning, because a link elsewhere in the
-                        story may hold it, the checklist rule of the same name decides
-Round 4 rules (the owner's reading of the first end-to-end document, decisions D49 to D55):
-    scope-no-candidate  `## Scope of Role` is about the team and the proposed level. It fails on the
-                        candidate's name (from the title and the Employee Name line) or alias (env var
-                        PROMO_LINT_CANDIDATE_ALIAS), on joined, hired, a hire or start date, and on a
-                        prior-team sentence
-    tenure-months       tenure is printed in months, never days: the `Time in Current Level` header
-                        line and any Why now sentence that gives a day count against a level or role
-    relative-first      a Headline or Why now sentence that carries both a relative figure (percent,
-                        x-factor, N times, N-fold) and the absolute pair (from X to Y, X to Y) puts the
-                        relative first and the absolutes after it in round brackets
-    date-format         body dates are MM/DD/YYYY, any YYYY-MM-DD outside a URL, a link target or the
-                        frontmatter fails
-    why-now-no-markers  Why now carries neither (TO BE COLLECTED ...) nor (TO BE CONFIRMED), a figure
-                        the evidence does not hold is told in its story with the marker
-Round 4 shape rules (the owner's example document, decisions D56 to D70):
-    why-now-one-paragraph  Why now is one prose paragraph: no bullet, no sub-heading, no link, no
-                        bracketed criterion after a bold span, no bold span over six words (a bold
-                        sentence is a list the VP skims), and every bold project name sits in a
-                        sentence that carries a number and its baseline. Replaces why-now-wins
-    why-now-opener      the first Why now sentence carries a month count, and neither a review count
-                        nor a trait word
-    why-now-rollup      the last Why now sentence carries at least two numbers (the roll-up in counts),
-                        a closing sentence in words fails (agent-text audit 12/06/2026, was a gate-only rule)
-    story-lead          a story's first paragraph opens with a bold `**Qn YYYY, <Project>:**` lead
-                        naming the story's own project. The quarter label is not a date, date-format
-                        allows it (D52)
-    no-trait-words      no word from the house no-superlatives banlist or trait words and no claim
-                        phrase in Why now or a story paragraph. The list is TRAIT_BANLIST, TRAIT_WORDS
-                        and TRAIT_CLAIM_PHRASES in this file (PROMO_LINT_HOUSE_RULES names a file to
-                        read the `- **no-superlatives**` line from instead). Quote lines, the Feedback
-                        section and the D24 altitude form `A strong <level> would have` are exempt
-    scope-current-level `## Scope of Role` has three paragraphs, the middle one names the current
-                        title and the last the proposed title (header lines)
-    markers-consistent  skips the `## Feedback` section, whose providers tag principles in square
-                        brackets in verbatim text (D70)
-    warnings: candidate-subject-share (share of action-paragraph sentences opening on the
-                        candidate's first name or pronoun plus a verb under CANDIDATE_SUBJECT_SHARE,
-                        the pronoun from PROMO_LINT_CANDIDATE_PRONOUN or the commonest of she, he,
-                        they in the stories), obstacle-first (situation paragraph has no absence
-                        construction before the candidate's first sentence), figure-has-verb (a result
-                        sentence with a number and no verb), reuse-named (the result paragraph's last
-                        sentence names no user and is not the no-reuse sentence), rntp-intro-counts
-                        (no intro paragraph counting providers before the first reason)
-Retired this round: why-now-wins (D56) and ownership-line (D59, the printed sentence was a label
-the reader sees, the ownership audit verdicts stay the gate).
-Round 4c rules (the first end-to-end review's "What the gate cannot see yet", D72 to D80):
-    marker-propagation  reads `--impact-data <path>` (the instance passes promo/<alias>/impact-data.md):
-                        a figure in a Why now or story sentence that matches a table row whose LAST
-                        cell carries (TO BE CONFIRMED) or (TO BE COLLECTED sits in a sentence ending
-                        on the same marker. Without the argument one line says the rule is skipped
-    ordering-stamped    an action sentence with first, before, then, after or earlier that links two
+    marker-propagation  with `--impact-data <path>`: a figure in a Why now or story sentence that
+                        matches a table row whose LAST cell carries a marker sits in a sentence
+                        ending on the same marker. Without the argument one line says it is skipped
+    scope-no-candidate  `## Scope of role` fails on the candidate's name (from the title and the
+                        Employee name row) or alias (PROMO_LINT_CANDIDATE_ALIAS), on joined, hired,
+                        a hire or start date, and on a prior-team sentence
+    scope-current-level `## Scope of role` has three paragraphs, the middle one names the current
+                        title and the last the proposed title (Promotion information rows)
+    tenure-months       tenure is printed in months, never days: the `Time in current level` row
+                        and any Why now sentence that gives a day count against a level or role
+    relative-first      a Why now sentence that carries both a relative figure and the absolute
+                        pair puts the relative first and the absolutes after it in round brackets
+    why-now-sentence-shape  no Why now sentence over 60 words, an `On **Project**,` sentence names
+                        the candidate within 12 words, and (warning) a sentence under 10 words
+                        carries a figure of its own
+    rollup-counts-held  warning: a `N projects|initiatives|stories` count in the roll-up sentence
+                        disagrees with the story titles
+    no-star-labels      a printed `Ownership:` sentence in a story
+    credit-not-subtraction  a story sentence matching SUBTRACTION_CREDIT (the regex is published in
+                        template.md for the contract twin)
+    one-cr-once         one code review id in the action paragraphs of at most one story
+    story-links         a titled story with no link
+    ordering-stamped    a story sentence with first, before, then, after or earlier that links two
                         or more artifacts whose dates run against the words (MM/DD/YYYY in the
-                        sentence, or `--dates <csv>` of url,date) fails. One linked artifact next to
-                        an unlinked artifact noun or a date: warning. Checklist ordering-words-stamped
-                        stays the blocker for stamps the lint cannot read
-    credit-not-subtraction  a story sentence matching SUBTRACTION_CREDIT (the house rule credit-inline's
-                        forbidden form, the regex is published in template.md for the contract twin)
-    no-process-leak     phrase list extended: author field, acknowledgement names, on record is, as
-                        hers/his/theirs is, evidence row, stage document
-    markers-consistent  form half: a (TO BE COLLECTED ...) marker is the last token of its sentence and
-                        the clause after the colon names an artifact, never an explanation (D46)
-    why-now-sentence-shape  no Why now sentence over 60 words, and an `On **Project**,` sentence names
-                        the candidate (PROMO_LINT_CANDIDATE_PRONOUN or first name) within 12 words
-    rollup-counts-held  warning: a `N projects|initiatives|stories` count in the closing Why now
-                        sentence disagrees with the story headings. The checklist row reads the
-                        impact-data rows for the other counts
-    story-lead          widened: the project group runs to the first `:**`, so a `::` identifier or a
-                        code span with a colon in the heading is not cut at its first colon
-    sentences()         a closing `)` ends a sentence too, so `x. (TO BE CONFIRMED) Next ...` splits
-Round 4e rules (the round 4b review's section H, decisions D81 to D85):
-    ordering-stamped    reads every paragraph between the Headline and the quote (situation, task,
-                        action, result), not only the action paragraph, same severities (D81)
-    dates-printed-match-csv  with `--dates`: a MM/DD/YYYY date printed within 40 characters of a
-                        linked artifact equals that artifact's csv date (the shipped date), else it
-                        fails naming both. The nearest link owns the date. Without the argument the
-                        rule is skipped (D82)
-    credit-not-subtraction  SUBTRACTION_CREDIT gains the paraphrase form `onto|into|on top of a ...
-                        core|design|schema (that|which) a|another|the teammate|builder|team` (D83)
-    why-now-sentence-shape  floor, warning: a Why now sentence under 10 words whose only figures are
-                        cross-references (`<figure> above|below|earlier`) or that has none (D85)
-Round 4 close-out rules (the round 4c review's section H, decisions D86 to D88):
-    dates-csv-coverage  warning, with `--dates`: a MM/DD/YYYY printed within 40 characters of a
-                        linked artifact that has no csv row prints `add a row for <url> or move the
-                        date`. The nearest link owns the date, so a neighbouring link's date does not
-                        fire on a link with no row (D86)
-    headline-no-identifier  warning: a code review, ticket or MCM identifier (or a link to one) in a
-                        story Headline, `move the identifier to the action paragraph and keep the
-                        date`. The owner decides per draft (D87)
-    reuse-named         silent when the result paragraph's last sentence carries a HELD impact-data
-                        figure (needs `--impact-data`): a figure of an unmarked row, or a figure of a
-                        marked row that the marker's sentence does not name. The checklist vp-read
-                        note (D79) decides the ending of a top-ranked story (D67 amended, D88)
+                        sentence, or `--dates <csv>` of url,date) fails. One linked artifact next
+                        to an unlinked artifact noun or a date: warning
+    dates-printed-match-csv  with `--dates`: a MM/DD/YYYY printed within 40 characters of a linked
+                        artifact equals that artifact's csv date (the shipped date). The nearest
+                        link owns the date
+    dates-csv-coverage  warning, with `--dates`: such a date beside a link with no csv row
+    rntp-contradiction  a growth area states as fact what a story marks, approximation by project
+                        name plus an initiative phrase
+    rntp-dated-example  a `**Gap**` line with no date
+    readiness-first, readiness-banner   the readiness table beside the draft, see below
+    warnings: obstacle-first (the first paragraph of a project story names no absence before the
+                        candidate's first sentence), figure-has-verb (a result sentence with a
+                        number and no verb), role-words-held (a story paragraph gives another
+                        person a role and carries no link and no marker)
+
+Retired on 12/29/2026 with the earlier shape: headline-first, headline-number, headline-baseline,
+headline-no-identifier, story-lead, story-paragraphs, quote-per-story, why-now-one-paragraph,
+rntp-leadins, rntp-intro-counts, reuse-named, journey-countable. Their judgement, where the owner
+still holds it, is a row of skills/validate-writing/checklist.md section H.
+
 Hosts the writer cannot fetch are `UNVERIFIED_HOSTS` plus the comma-separated env var
 PROMO_LINT_UNVERIFIED_HOSTS. Links the caller has verified by hand are exempt through the env var
 PROMO_LINT_LINK_EXEMPT (comma-separated URL substrings) or an adjacent `(SUPPORTED)` tag. The
 instance workflow sets both for `vstack check-run`, so no internal host name lives in this file.
 
-Fallback (finding R1): a draft without `## Evidence` is still measured per story. The lint finds
-the shallowest heading level whose titles are bracketed (`#### [<Criterion>]`), treats each such
-heading as a criterion section, and splits its body at whole-line bold titles. It prints
-`shape: fallback` as its first line, then the same per-story rules over those blocks. The bold
-title takes the Headline slot, so `headline-first` names it. A document in the template shape
-never enters the fallback, so its output is unchanged.
+Fallback: a draft with no `### Evidence` or `### Examples` heading is still measured per story.
+The lint reads the `[<Dimension>]` headings wherever they sit and prints `shape: fallback` as its
+first line, then the same per-story rules. A document in the template shape never enters the
+fallback, so its output is unchanged.
 
 The readiness table (owner decision D25) is a stage document beside the draft, `<stem>.readiness.md`
 for a fixture or `gap-analysis.md` in a run directory, ending `Readiness: Ready | Ready with gaps |
@@ -159,45 +180,77 @@ submission**` in the body (the owner asked for a draft over a Not ready verdict)
 verdict passes with a warning, the document must also carry a `## Readiness` section, and a banner
 over a Ready verdict fails (`readiness-banner`): banner and verdict always agree.
 
-Only countable rules live here. Judgement rules (wrong criterion, STAR order of the four
-paragraphs, journey, altitude, ownership verdict, contradiction, provider gaps, jargon) are in
+Only countable rules live here. Judgement rules (wrong criterion, the order of the three parts,
+the problem before the project, ownership verdict, contradiction, provider gaps, jargon) are in
 skills/validate-writing/checklist.md section H with their quoted-failure forms.
 """
+import os
 import re
 import sys
 
-CAP_STORY = 500          # failure: one story, quote excluded
-CAP_SECTION = 600        # warning: all stories under one criterion together (owner ruling 2026-11-23)
-MAX_STORIES = 2          # warning: full stories under one criterion, the rest are one sentence each
-CAP_WHY_NOW = 550        # failure
-FULL_TELLING = 80        # one-story-once: a project told in more than 80 words under a heading is a full telling
+CAP_STORY_WARN = 500     # story-length warning: one story, quote excluded
+CAP_STORY = 700          # story-length failure
+CAP_SECTION = 600        # section-length warning: all stories under one dimension together
+CAP_WHY_NOW = 500        # why-now-shape failure
+CAP_DOC = 3900           # doc-length warning: Scope of role, Why now, Evidence, Best reasons not to promote
+CAP_RNTP = 350           # rntp-area-shape failure
+WHY_NOW_PARAGRAPHS = 5   # why-now-shape: one to five prose paragraphs
+ROLLUP_WINDOW = 2        # why-now-rollup: the roll-up is one of the two sentences after the opener
+DATES_PER_STORY = 3      # date-density warning above this many absolute dates in one story
+RNTP_AREAS = (2, 4)      # rntp-area-shape: two to four areas
 
-REQUIRED = [
-    (r"^# .+ - Promotion Document\s*$", "# <Name> - Promotion Document"),
-    (r"^## Scope of Role\s*$", "## Scope of Role"),
-    (r"^## Why now\?\s*$", "## Why now?"),
-    (r"^## Evidence\s*$", "## Evidence"),
-    (r"^## Best reasons not to promote\s*$", "## Best reasons not to promote"),
-    (r"^## Feedback Summary\s*$", "## Feedback Summary"),
+REQUIRED_HEADINGS = [    # (level, accepted titles lower-cased, the form printed in the failure)
+    (2, ("promotion information",), "## Promotion information"),
+    (2, ("scope of role",), "## Scope of role"),
+    (2, ("promotion assessment",), "## Promotion assessment"),
+    (3, ("introduction",), "### Introduction"),
+    (3, ("evidence", "examples"), "### Evidence"),
+    (2, ("best reasons not to promote",), "## Best reasons not to promote"),
+    (2, ("work history",), "## Work history"),
+    (2, ("feedback summary",), "## Feedback summary"),
 ]
-STORY_PARAGRAPHS = 4     # situation, task, action, result, unlabelled (D28)
-RNTP = ["Pattern", "Gap", "Also seen by", "Does not block", "Next"]
+EVIDENCE_TITLES = ("evidence", "examples")
 
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
-LEADIN = re.compile(r"^\*\*([A-Za-z ]+)\*\*")
-BOLD = re.compile(r"\*\*([^*]+)\*\*")
 LINK = re.compile(r"\[[^\]]+\]\([^)]+\)")
 BARE_URL = re.compile(r"(?<!\()https?://\S+")
 BARE_ID = re.compile(r"(?<!\[)\b(CR|review|ticket|doc)[- ]?\d{2,}\b", re.I)
-QUOTE_LINE = re.compile(r'^> (".+", [A-Z][^,]+, [^,]+|\(TO BE COLLECTED: quote from [^()]+\)|\[TO BE COLLECTED: quote from [^\[\]()]+\])\s*$')
 DATE = re.compile(r"\b(\d{1,2}/\d{1,2}(/\d{2,4})?|\d{4}-\d{2}-\d{2}|(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}|Q[1-4] ?\d{2,4})\b")
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'./%:-]*")
-COMPARATOR = re.compile(r"\b(from \S+( \S+){0,3} to \S+|\d[\d,.]*( [a-z/]+){0,3} to \d|down from|up from|vs\.?|versus|against|ahead of|early|earlier|instead of|fewer|more than|less than|before|cut from|to 0)\b", re.I)
+
+# the narrative shape of 12/29/2026
+TITLE = re.compile(r"^# (?:\[[^\]]*\]\s*)?(.+?) - \S.*$")          # `# <Name> - <free text>`, a leading `[...]` tag is not the name
+WHY_NOW_LINE = re.compile(r"^\*\*Why now\?\*\*\s*$", re.I)
+BRACKETED = re.compile(r"^\[(.+)\]\s*$")                           # `#### [<Dimension>]`
+BOLD_TITLE = re.compile(r"^\*\*([^*]+)\*\*\s*$")                   # a bold-only line: a story title
+PRINCIPLES_LINE = re.compile(r"^\*\*[^*]* demonstrated:\*\*\s*\S")  # `**<principles.name> demonstrated:** X, Y`
+PROJECT_CRITERION = re.compile(r"^(.+): ([A-Z][a-z]+(?: (?:and|&|[A-Z][a-z]+)){0,3})$")   # the retired `<Project>: <Criterion>` heading
+HEADLINE_LINE = re.compile(r"^\*\*Headline\*\*")
+STORY_LEAD = re.compile(r"^\*\*Q[1-4] \d{4}, (.+?):\*\*")          # the retired quarter lead
+STAR_LABEL = re.compile(r"^\*\*(Situation|Task|Action|Result)\*\*")
+PRIMARY = re.compile(r"\(\s*primary\s*\)", re.I)
+LIST_STORIES = r"on-call|code review|review record|operations"     # default of PROMO_LINT_LIST_STORIES
+GOAL = re.compile(r"\bwith the goal (of|that)\b|\bgoal was\b|\b(Her|His|Their|The) goal\b")
+AS_A_RESULT = re.compile(r"^As a result\b")
+SEE_POINTER = re.compile(r"\((see|as told|told under|described (above|below))\b[^)]*\)", re.I)
+POINTER_SENTENCE = re.compile(r"\btold under\b|\bdescribed (above|below)\b|\bsee the [^.]{0,60}\bsection\b|\bas above\b|\bpoints? back\b", re.I)
+PROVIDER_TALK = re.compile(r"\brecords? in (their|his|her) feedback\b|\bthe same feedback records\b|\bfeedback providers?\b|\bin (her|his|their) promotion feedback\b", re.I)
+MONTH_NAME = r"(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)"
+MONTH_YEAR = re.compile(r"\b" + MONTH_NAME + r"\.? (?:19|20)\d{2}\b")
+SLASH_MONTH_YEAR = re.compile(r"(?<![\d/])(?:0?[1-9]|1[0-2])/(?:19|20)\d{2}\b(?!/)")   # `11/2025`, never part of MM/DD/YYYY
+PERCENT = re.compile(r"\d\s?%")
+PAIR_WORD = re.compile(r" (to|of|against) ")
+ACTIVITY_COUNT = re.compile(r"\b\d[\d,]*\+? (CRs|code reviews|commits|comments|packages|revisions)\b")
+AREA_LEAD = re.compile(r"^\*\*[A-Z][a-z]+ing\b[^*\[\]]*\[[^\]\[*]+\]:\*\*")
+I_WANT = re.compile(r"\bI want (her|him|them) to\b")
+DIVE_DEEP = re.compile(r"\b(div(?:e|es|ed|ing)|dove) deep(?:ly)?\b", re.I)
+QUOTED_SPAN = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d")
+QUOTE_MARK = re.compile(r"[\"\u201c\u201d]")
+ATTRIBUTION = re.compile(r"^[A-Z][^,]*,\s*\S")
+OPENING_PHRASE = r"(?:In|On|At|After|Before|By|During|Within|For|From|Since|Once|[A-Z][a-z]+ (?:minutes?|hours?|days?|weeks?|months?) later|\d+ (?:minutes?|hours?|days?|weeks?|months?) later)\b(?:\s+[^\s,]+){0,6}?,?"
+PRONOUN_FORMS = {"she": ("she", "her", "hers"), "he": ("he", "him", "his"), "they": ("they", "them", "their", "theirs")}
 
 # round 4 (D49 to D55)
-TITLE = re.compile(r"^# (.+?) - Promotion Document\s*$")
-EMPLOYEE_LINE = re.compile(r"^-?\s*Employee Name:\s*(.+?)\s*$")
-TENURE_LINE = re.compile(r"^-?\s*Time in Current Level:\s*(.+?)\s*$")
 HISTORY_WORD = re.compile(r"\b(joined|hired|hire date|start date|started on|onboarded|was promoted|promoted to)\b", re.I)
 PRIOR_TEAM = re.compile(r"\b(prior|previous|former|earlier|last) (team|role|org|group)\b|\bfrom the [A-Z][\w-]*( [A-Z][\w-]*)* team\b|\bcame from\b|\bmoved (over )?from\b|\btransferred (from|in)\b|\bbefore (joining|moving|coming)\b|\bhad been an?\b", re.I)
 DAYS = re.compile(r"\b\d[\d,]* days\b", re.I)
@@ -208,31 +261,29 @@ ABSOLUTE_PAIR = re.compile(r"\b\d[\d,.]*( [a-zA-Z/]+){0,3} to \d[\d,.]*\b")
 ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 
 MARKER_COLLECTED = re.compile(r"\(TO BE COLLECTED(: [^()]+)?\)")
-# the square quote-line form an instance may require instead of the round one (a provider quote that does not exist yet,
-# on its own `> ` line): accepted beside the round form, never inside prose
+# the square quote-line form an instance once required (a provider quote that does not exist yet, on its own `> ` line):
+# markers-consistent still reads it as a marker, quote-form fails it like every other quote placeholder
 MARKER_COLLECTED_QUOTE = re.compile(r"\[TO BE COLLECTED: quote from [^\[\]()]+\]")
 MARKER_CONFIRMED = re.compile(r"\(TO BE CONFIRMED\)")
 MARKER_ANY = re.compile(r"(?i)[\[(]?\s*(to be collected|to be confirmed|tbd|tbc|todo|unverified|to capture)\b[^)\]\n]*[\])]?")
+MARKER_FINAL = re.compile(r"\(TO BE CONFIRMED\)|[(\[]TO BE COLLECTED")
 
 # round 3b (D31 to D40)
 SOURCES_LINE = re.compile(r"^Sources( used)?:", re.I)
-PROCESS_LEAK = re.compile(r"earlier draft|evidence pull|reviewer of the|readiness row|in the order [a-z]+, then|told once below|working copy|author field|acknowledgement names|on record is|as (hers|his|theirs) is|evidence row|stage document", re.I)
-JOURNEY_VERB = re.compile(r"ruled out|instead of|rather than|tried|rejected|aligned|asked|brought .* to|\(TO BE COLLECTED: what (she|he|they) tried", re.I)
-JOURNEY_NOUN = re.compile(r"\b(builder|reviewer|team|customer|owner|manager|partner)s?\b", re.I)
+PROCESS_LEAK = re.compile(r"earlier draft|evidence pull|reviewer of the|readiness row|in the order [a-z]+, then|told once below|working copy|author field|acknowledgement names|on record is|as (hers|his|theirs) is|evidence row|stage document|the evidence in this document|in this document are|codes in this document", re.I)
 INITIATIVE = re.compile(r"without a ticket|on her own|on his own|unprompted|initiative", re.I)
 REVIEW_ID = re.compile(r"\bCR-(\d+)\b|\bPR #(\d+)|/pull/(\d+)\b|/reviews?/(\d+)\b", re.I)
 JARGON = re.compile(r"\b(leverage|play|strategic|proactive|cultivat\w*|drive alignment|synerg\w*|holistic|paradigm)\b", re.I)
 ROLE_WORD = re.compile(r"\b(senior builder|product manager|principal engineer|bar[- ]raiser)\b", re.I)   # D41
 UNVERIFIED_HOSTS = ["docs.google.com"]
 SUPPORTED_TAG = re.compile(r"\(SUPPORTED\)")
-SENTENCE_SPLIT = re.compile(r"(?<=[.!?)])\s+(?=[A-Z\"\u201c])")   # a closing marker `)` ends a sentence too (round 4c)
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"\u201c])")
+MARKER_SPLIT = re.compile(r"(?<=\))\s+(?=[A-Z\"\u201c])")       # a closing marker `)` ends a sentence too (round 4c), a gloss in brackets does not
 
 # round 4 shape (D56 to D70)
-CANDIDATE_SUBJECT_SHARE = 0.6   # candidate-subject-share warns under this share of action sentences (settled on the fixtures, D64)
+CANDIDATE_SUBJECT_SHARE = 0.7   # candidate-subject-share warns under this share of action sentences
 MONTHS = re.compile(r"\b\d+ months?\b", re.I)
 REVIEW_COUNT = re.compile(r"\b(authored|reviewed|wrote|landed|merged) \d[\d,]*( code)? reviews?\b|\b\d[\d,]* (code )?reviews?\b", re.I)
-STORY_LEAD = re.compile(r"^\*\*Q[1-4] \d{4}, (.+?):\*\*")      # non-greedy to the first `:**`, so a `::` identifier or a code span with a colon stays whole (round 4c)
-BRACKETED_CRITERION = re.compile(r"\*\*\s*\(([A-Za-z][A-Za-z ]+)\)")
 
 # round 4c (the first end-to-end review's "What the gate cannot see yet", decisions D72 to D80)
 SUBTRACTION_CREDIT = re.compile(r"with the \w+ (core|design|schema|component) (from|by|authored by) (a|another|a second|the) builder|under (a|another|the) [^.]* design|\b(onto|into|on top of) (a|an|another|the) (\w+ ){0,3}(core|design|schema) ((that|which) )?(a|another|the) (teammate|builder|team)\b", re.I)   # credit-not-subtraction, D74, the onto/into/on top of paraphrase D83. The instance copies this string as its contract twin
@@ -251,12 +302,7 @@ BULLET = re.compile(r"^\s*([-*+]|\d+[.)])\s+")
 ALTITUDE_FORM = re.compile(r"^A strong [A-Z][\w ]* would have\b")           # D24 counterfactual, exempt from no-trait-words
 ABSENCE = re.compile(r"\b(no|never|nobody|no one|nothing|none|not exist(ed)?|could not|couldn't|had no|without|undefined|unowned|missing|lacked|exposed no|did not|had not|unmapped)\b", re.I)
 ACTION_VERB = re.compile(r"\b(cut|fell|dropped|rose|reached|shipped|launched|deleted|migrated|closed|reduced|raised|grew|took|went|parsed|passed|adopted|run|runs|ran|infer|inferred|supported|stayed|copied|moved|built|wrote|fixed|removed|finished|landed|returned|served|handled|added|saved|replaced|held|uses|used|extends|extended|merged|delivered|freed|stopped|opened|came|left|put|kept|read|sent|made|got|gone|are|is|were|was)\b|\b[a-z]{3,}ed\b", re.I)
-REUSE = re.compile(r"\b(now (uses?|runs?|run every|extends?|plans? from|reads?|ships?|follows?)|adopted|reused|copied|extend(s|ed)?|baseline|reference|plans? from|run(s)? every|standard|took over|picked up|carries|uses it|use it|rely on|relies on|built on|now points?|pattern to copy|copied)\b", re.I)
-NO_REUSE = "No reuse by others is on record."
 PRONOUNS = ("she", "he", "they")
-
-# round 4 close-out (the round 4c review's section H, decisions D86 to D89)
-HEADLINE_IDENTIFIER = re.compile(r"\b(CR|MCM|PR|review|ticket|issue)[- #]?\d{2,}\b|\]\(https?://[^)]*/(reviews?|tickets?|mcms?|issues?|pull)/\d+", re.I)   # headline-no-identifier, D87
 
 
 # no-trait-words data. Until 12/06/2026 the list lived in skills/leadership-writing/house-rules.md and
@@ -315,23 +361,73 @@ def trait_pattern(words, phrases):
     return re.compile("|".join(alts), re.I)
 
 
-def first_name(lines):
-    for l in lines:
-        m = TITLE.match(l)
-        if m:
-            return m.group(1).strip().split()[0]
+
+def norm_heading(level, title):
+    """A heading title lower-cased for matching. An H2 may carry a `N. ` prefix (`## 2. Scope of role`)."""
+    t = title.strip()
+    if level == 2:
+        t = re.sub(r"^\d+\.\s+", "", t)
+    return t.lower()
+
+
+def headings(lines):
+    """(line index, level, title) for every heading of the document."""
+    return [(i, len(m.group(1)), m.group(2)) for i, l in enumerate(lines) for m in [HEADING.match(l)] if m]
+
+
+def section_range(lines, heads, titles, level=None):
+    """(first body line, end) of the first heading whose normalised title is in `titles` (and whose
+    level is `level` when given), the body running to the next heading of the same or a higher
+    level. None when the heading is missing."""
+    for k, (i, lv, title) in enumerate(heads):
+        if norm_heading(lv, title) in titles and (level is None or lv == level):
+            end = next((j for j, lv2, _ in heads[k + 1:] if lv2 <= lv), len(lines))
+            return i + 1, end
     return None
 
 
 def header_field(lines, label):
-    pat = re.compile(r"^-?\s*" + re.escape(label) + r":\s*(.+?)\s*$")
-    return next((pat.match(l).group(1) for l in lines if pat.match(l)), None)
+    """The value of a promotion information field: a table row `| n | <Label> | <value> |` or the
+    earlier line form `- <Label>: <value>`. `label` is a regex source, matched case-insensitively."""
+    line = re.compile(r"^-?\s*(?:" + label + r"):\s*(.+?)\s*$", re.I)
+    row = re.compile(r"^\|\s*(?:\d+\s*\|)?\s*(?:" + label + r")\s*\|\s*(.+?)\s*\|\s*$", re.I)
+    for l in lines:
+        m = line.match(l) or row.match(l)
+        if m:
+            return m.group(1)
+    return None
+
+
+EMPLOYEE_NAME = r"employee name"
+CURRENT_TITLE = r"current (?:job )?title"
+PROPOSED_TITLE = r"proposed (?:job )?title"
+TENURE = r"time in current level"
+
+
+def first_name(lines):
+    """The candidate's first name, from the Employee name field or the title."""
+    full = header_field(lines, EMPLOYEE_NAME)
+    if not full:
+        full = next((TITLE.match(l).group(1) for l in lines if TITLE.match(l)), None)
+    words_ = re.findall(r"[A-Za-z][A-Za-z'-]*", full or "")
+    return words_[0] if words_ else None
+
+
+def name_pattern(first):
+    """A regex source for the candidate's first name that also matches its short forms: the first
+    three letters, then any leading part of the rest (`Dan`, `Dana`). A document may use the short
+    form in prose and the full form in its title."""
+    if not first:
+        return None
+    head, tail, opt = first[:3], first[3:], ""
+    for ch in reversed(tail):
+        opt = "(?:" + re.escape(ch) + opt + ")?"
+    return re.escape(head) + opt
 
 
 def candidate_pronoun(story_paragraphs):
-    """PROMO_LINT_CANDIDATE_PRONOUN (the instance sets it from the candidate-facts block, D64), else
+    """PROMO_LINT_CANDIDATE_PRONOUN (the instance sets it from the candidate-facts block), else
     the commonest of she, he, they across the story paragraphs."""
-    import os
     env = os.environ.get("PROMO_LINT_CANDIDATE_PRONOUN", "").strip().lower()
     if env:
         return env
@@ -341,12 +437,196 @@ def candidate_pronoun(story_paragraphs):
     return best if counts[best] else "she"
 
 
+def subject_pattern(name, pronoun):
+    """Regex source matching the candidate as a subject: the first name (or a short form) or the pronoun."""
+    alts = [pronoun]
+    if name_pattern(name):
+        alts.insert(0, name_pattern(name))
+    return "(?:" + "|".join(alts) + ")"
+
+
+def reference_pattern(name, pronoun):
+    """Regex matching any reference to the candidate: the name, the pronoun or its other forms (her, his, their)."""
+    alts = list(PRONOUN_FORMS.get(pronoun, (pronoun,)))
+    if name_pattern(name):
+        alts.insert(0, name_pattern(name))
+    return re.compile(r"\b(?:" + "|".join(alts) + r")\b", re.I)
+
+
+def link_text(s):
+    """A sentence with every link replaced by its text, so `[shipped it](url)` reads `shipped it`."""
+    return re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)
+
+
 def opens_on_candidate(sentence, name, pronoun):
     """True when the sentence opens with the candidate's first name or pronoun and a word follows
     (the verb). `Dana's` and `Dana,` do not count, the actor must be the subject."""
-    subj = [re.escape(name)] if name else []
-    subj.append(pronoun)
-    return re.match(r"^(?:" + "|".join(subj) + r")\s+[a-z]", sentence, re.I) is not None
+    return re.match(r"^" + subject_pattern(name, pronoun) + r"\s+[a-z\[]", sentence, re.I) is not None
+
+
+def candidate_led(sentence, name, pronoun):
+    """candidate-subject-share: an action sentence is candidate-led when it opens on the name or
+    pronoun plus a verb (`She then ...` included), on `When <clause>, <she|he|they|Name>`, on
+    `Diving deep, <pronoun>`, or on a short opening phrase of time or place followed by the
+    pronoun (`In the third meeting she`, `Four days later she`)."""
+    t = link_text(sentence)
+    subj = subject_pattern(name, pronoun)
+    if opens_on_candidate(t, name, pronoun):
+        return True
+    if re.match(r"^When\b.{0,240}?,\s+" + subj + r"\b", t, re.I):
+        return True
+    if re.match(r"^Diving deep\b.{0,120}?,\s+" + subj + r"\b", t, re.I):
+        return True
+    return re.match(r"^" + OPENING_PHRASE + r"\s+" + subj + r"\s+[a-z]", t) is not None
+
+
+def sentences(paragraph):
+    """Sentences of a prose paragraph. A marker after the full stop stays with the sentence it
+    closes, and a marker's closing bracket ends a sentence when a capital follows it. A gloss in
+    brackets (`the store (XYZ) Then ...`) does not."""
+    out = []
+    for piece in SENTENCE_SPLIT.split(paragraph):
+        start = 0
+        for m in MARKER_SPLIT.finditer(piece):
+            if MARKER_END.search(piece[start:m.start()].rstrip()):
+                out.append(piece[start:m.start()])
+                start = m.end()
+        out.append(piece[start:])
+    return [s.strip() for s in out if s.strip()]
+
+
+def words(lines, tables=True):
+    """Words of a block: headings and block quotes excluded, link targets not counted. `tables`
+    False also leaves out table rows (doc-length)."""
+    text = "\n".join(l for l in lines if not l.lstrip().startswith(">") and not HEADING.match(l) and (tables or not l.lstrip().startswith("|")))
+    text = re.sub(r"\]\([^)]*\)", "]", text)
+    return len(WORD.findall(text))
+
+
+def block_paragraphs(body):
+    """Prose paragraphs of a story block: blank-line separated, a bullet line is its own paragraph.
+    Headings, block quotes, table rows, the bold title and the principles line are not prose."""
+    out, cur = [], []
+
+    def flush():
+        if cur:
+            out.append(" ".join(cur))
+            del cur[:]
+    for l in body:
+        s = l.strip()
+        if not s or HEADING.match(l) or s.startswith(">") or s.startswith("|") or PRINCIPLES_LINE.match(s) or BOLD_TITLE.match(s):
+            flush()
+            continue
+        if BULLET.match(l):
+            flush()
+            cur.append(BULLET.sub("", l).strip())
+            continue
+        cur.append(s)
+    flush()
+    return out
+
+
+def quote_blocks(body):
+    """Runs of consecutive `>` lines of a block, each as the list of its lines without the `>`."""
+    out, cur = [], []
+    for l in body:
+        if l.lstrip().startswith(">"):
+            cur.append(l.lstrip()[1:].strip())
+        elif cur:
+            out.append(cur)
+            cur = []
+    if cur:
+        out.append(cur)
+    return out
+
+
+def lint_quote(sec, qlines, fail):
+    """quote-form: the words in quotation marks, then the writer's name and role on the lines that
+    follow inside the block quote, name first. A placeholder fails, a story with no quote has no
+    block quote."""
+    joined = " ".join(t for t in qlines if t)
+    if "TO BE COLLECTED" in joined:
+        fail("quote-form", sec, f"`{excerpt(joined)}` is a placeholder (TO BE COLLECTED), a story with no quote carries no block quote")
+        return
+    marked = [k for k, t in enumerate(qlines) if QUOTE_MARK.search(t)]
+    if not marked:
+        fail("quote-form", sec, f"block quote holds no words in quotation marks, a quote is verbatim: `{excerpt(joined)}`")
+        return
+    attribution = re.sub(r"\s+", " ", " ".join(t for t in qlines[marked[-1] + 1:] if t).replace("*", "").replace("\\", "")).strip()
+    if not attribution:
+        fail("quote-form", sec, f"no line with the writer's name and role under the quoted words, write `> <Name>, <role>` on its own line: `{excerpt(joined)}`")
+    elif not ATTRIBUTION.match(attribution):
+        fail("quote-form", sec, f"`{excerpt(attribution)}` is not the writer's name and role in the form `<Name>, <role>`")
+
+
+def provider_names(lines, heads, exclude=()):
+    """no-provider-names: the names in the first name column of the Feedback summary table (the
+    first header cell that says provider or name), each as the full name and its words of three
+    letters or more. A bracketed alias after the name is dropped. The candidate's own names are
+    excluded."""
+    rng = section_range(lines, heads, ("feedback summary",))
+    if not rng:
+        return []
+    col, names = None, []
+    for l in lines[rng[0]:rng[1]]:
+        if not l.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in l.strip().strip("|").split("|")]
+        if col is None:
+            col = next((k for k, c in enumerate(cells) if re.search(r"\b(provider|name)\b", c, re.I)), None)
+            continue
+        if col >= len(cells) or re.fullmatch(r"[-: ]*", cells[col]) or "TO BE" in cells[col]:
+            continue
+        full = re.sub(r"\s*\([^)]*\)", "", cells[col].replace("*", "")).strip()
+        if not re.match(r"[A-Z]", full):
+            continue
+        names.append(full)
+        names.extend(w for w in re.findall(r"[A-Z][A-Za-z'-]{2,}", full))
+    skip = {e.lower() for e in exclude}
+    return sorted({n for n in names if n.lower() not in skip}, key=len, reverse=True)
+
+
+def strip_brackets(text):
+    """Text with every round bracket and what it holds removed, nested ones included."""
+    while True:
+        cut = re.sub(r"\([^()]*\)", " ", text)
+        if cut == text:
+            return text
+        text = cut
+
+
+def rollup_counts(sentence):
+    """why-now-rollup: the counts of a sentence, a whole number followed by a word, outside round
+    brackets. A percentage, a decimal, a date, a year and a hyphenated figure (`2,000-host`) are
+    not counts."""
+    t = strip_brackets(body_text(link_text(sentence)))
+    t = MONTH_YEAR.sub(" ", US_DATE.sub(" ", t))
+    n = 0
+    for m in re.finditer(r"(?<![\w.,/$%-])(\d[\d,]*)\s+(?=[A-Za-z])", t):
+        if re.fullmatch(r"(19|20)\d{2}", m.group(1)) or re.match(r"(percent|times|x)\b", t[m.end():], re.I):
+            continue
+        n += 1
+    return n
+
+
+def percent_has_pair(sentence):
+    """percent-has-pair: True when a sentence with a percentage carries, after it, a round bracket
+    that holds ` to `, ` of ` or ` against ` (the values behind the percentage)."""
+    t = body_text(sentence)
+    m = PERCENT.search(t)
+    if not m:
+        return True
+    depth, start = 0, None
+    for k in range(m.end(), len(t)):
+        if t[k] == "(":
+            if depth == 0:
+                start = k
+            depth += 1
+        elif t[k] == ")" and depth:
+            depth -= 1
+            if depth == 0 and PAIR_WORD.search(t[start:k]):
+                return True
+    return False
 
 
 def unverified_hosts():
@@ -360,65 +640,9 @@ def exempt_links():
     return [s.strip() for s in os.environ.get("PROMO_LINT_LINK_EXEMPT", "").split(",") if s.strip()]
 
 
-def sentences(paragraph):
-    """Sentences of a prose paragraph. A `(TO BE CONFIRMED)` after the full stop stays with the
-    sentence it closes, because the split only happens before a capital letter or a quote mark."""
-    return [s.strip() for s in SENTENCE_SPLIT.split(paragraph) if s.strip()]
-
-
-def words(lines):
-    text = "\n".join(l for l in lines if not l.lstrip().startswith(">") and not HEADING.match(l))
-    text = re.sub(r"\]\([^)]*\)", "]", text)
-    return len(WORD.findall(text))
-
-
 def excerpt(s, n=60):
     s = s.strip()
     return s if len(s) <= n else s[: n - 3] + "..."
-
-
-def split_sections(lines, level):
-    """(title, body) for every heading of exactly `level`, body up to the next heading of the same
-    or a higher level."""
-    out, cur, body = [], None, []
-    for l in lines:
-        m = HEADING.match(l)
-        if m and len(m.group(1)) <= level:
-            if cur is not None:
-                out.append((cur, body))
-            cur, body = (m.group(2) if len(m.group(1)) == level else None), []
-            continue
-        if cur is not None:
-            body.append(l)
-    if cur is not None:
-        out.append((cur, body))
-    return out
-
-
-def leadins(body, wanted):
-    return [LEADIN.match(l).group(1).strip() for l in body if LEADIN.match(l) and LEADIN.match(l).group(1).strip() in wanted]
-
-
-def paragraphs(body):
-    """Prose paragraphs of a story body between the Headline line and the quote: blank-line
-    separated blocks, headings and blockquote lines excluded."""
-    out, cur, seen_headline = [], [], False
-    for l in body:
-        if not seen_headline:
-            if l.strip():
-                seen_headline = True
-            continue
-        if l.startswith(">"):
-            break
-        if not l.strip() or HEADING.match(l):
-            if cur:
-                out.append(" ".join(cur))
-                cur = []
-            continue
-        cur.append(l.strip())
-    if cur:
-        out.append(" ".join(cur))
-    return out
 
 
 READINESS = re.compile(r"^Readiness: (Ready|Ready with gaps|Not ready)\s*$", re.M)
@@ -438,45 +662,6 @@ def prose_paragraphs(body):
     if cur:
         out.append(" ".join(cur))
     return out
-
-
-def body_before_first_heading(body):
-    out = []
-    for l in body:
-        if HEADING.match(l):
-            break
-        out.append(l)
-    return out
-
-
-def lint_why_now_shape(body, fail, trait_check):
-    """why-now-one-paragraph (D56): one prose paragraph, no bullet, no sub-heading, no link, no
-    bracketed criterion after a bold span, no bold span over six words, and every bold project
-    name (a bold span with no digit) sits in a sentence carrying a number and its baseline."""
-    sec = "Why now"
-    for l in body:
-        if HEADING.match(l):
-            fail("why-now-one-paragraph", sec, f"sub-heading `{excerpt(l)}`, Why now is one paragraph (D56)")
-        if BULLET.match(l):
-            fail("why-now-one-paragraph", sec, f"bullet `{excerpt(l)}`, Why now is one paragraph of full sentences (D56)")
-        if LINK.search(l) or BARE_URL.search(l):
-            fail("why-now-one-paragraph", sec, f"link in `{excerpt(l)}`, Why now carries no links, the stories do (D56)")
-    paras = prose_paragraphs(body)
-    for extra in paras[1:]:
-        fail("why-now-one-paragraph", sec, f"{len(paras)} paragraphs, need 1, fold this one in or move it to its story: `{excerpt(extra)}`")
-    text = " ".join(paras)
-    for m in BRACKETED_CRITERION.finditer(text):
-        fail("why-now-one-paragraph", sec, f"`({m.group(1)})` is a bracketed criterion, the story heading carries it (D56)")
-    for b in BOLD.findall(text):
-        n = len(b.split())
-        if (n > 6 and not re.search(r"\d", b)) or n > 12:
-            fail("why-now-one-paragraph", sec, f"bold span of {n} words reads as a list item, bold the project name or the number with its baseline, not the sentence (D56): `{excerpt(b)}`")
-    names = {b.strip() for b in BOLD.findall(text) if not re.search(r"\d", b) and len(b.split()) <= 6}
-    sents = sentences(text)
-    for nm in sorted(names):
-        carrying = [s for s in sents if nm in s]
-        if not any(re.search(r"\d", s) and (COMPARATOR.search(s) or RELATIVE.search(s)) for s in carrying):
-            fail("why-now-one-paragraph", sec, f"bold project `{nm}` has no sentence with a number and its baseline, write `On **{nm}**, <verbs> and <landing figure with baseline>` (D56)")
 
 
 def readiness_path(draft_path):
@@ -518,18 +703,18 @@ def lint_readiness(path, draft_text=""):
     return []
 
 
+
 def candidate_names(lines):
     """The candidate's names the Scope section may not carry: the full name from the title and the
-    Employee Name line, each of its words of three letters or more, and the alias from
+    Employee name field, each of its words of three letters or more, and the alias from
     PROMO_LINT_CANDIDATE_ALIAS (the instance workflow sets it, no alias lives in this file)."""
-    import os
     names = set()
-    for l in lines:
-        m = TITLE.match(l) or EMPLOYEE_LINE.match(l)
-        if m:
-            full = m.group(1).strip()
-            names.add(full)
-            names.update(w for w in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", full))
+    fulls = [TITLE.match(l).group(1).strip() for l in lines if TITLE.match(l)]
+    if header_field(lines, EMPLOYEE_NAME):
+        fulls.append(header_field(lines, EMPLOYEE_NAME).strip())
+    for full in fulls:
+        names.add(full)
+        names.update(w for w in re.findall(r"[A-Za-z][A-Za-z'-]{2,}", full))
     alias = os.environ.get("PROMO_LINT_CANDIDATE_ALIAS", "").strip()
     if alias:
         names.add(alias)
@@ -544,14 +729,14 @@ def lint_scope(body, names, fail):
     for s in sentences(text):
         hit = next((n for n in names if re.search(r"\b" + re.escape(n) + r"\b", s)), None)
         if hit:
-            fail("scope-no-candidate", "Scope of Role", f"`{hit}` names the candidate, the section is about the team and the proposed level: `{excerpt(s)}`")
+            fail("scope-no-candidate", "Scope of role", f"`{hit}` names the candidate, the section is about the team and the proposed level: `{excerpt(s)}`")
         hw = HISTORY_WORD.search(s)
         if hw:
             what = "a hire or join date" if DATE.search(s) or re.search(r"\b(19|20)\d{2}\b", s) else "the candidate's history"
-            fail("scope-no-candidate", "Scope of Role", f"`{hw.group(0)}` gives {what}, that belongs in the header or a story: `{excerpt(s)}`")
+            fail("scope-no-candidate", "Scope of role", f"`{hw.group(0)}` gives {what}, that belongs in the promotion information or a story: `{excerpt(s)}`")
         pt = PRIOR_TEAM.search(s)
         if pt:
-            fail("scope-no-candidate", "Scope of Role", f"`{pt.group(0)}` is a prior-team sentence: `{excerpt(s)}`")
+            fail("scope-no-candidate", "Scope of role", f"`{pt.group(0)}` is a prior-team sentence: `{excerpt(s)}`")
 
 
 def tenure_days(s):
@@ -656,35 +841,6 @@ def impact_rows(path):
             keys = figures(" ".join(marked)) or figures(cells[1])
             if keys:
                 rows.append((cells[0], marker, keys, cells[1]))
-    return rows
-
-
-def held_rows(path):
-    """Held figures of an impact-data stage document: for every numbered table row, the figures of
-    the number cell that no marker covers. An unmarked row holds every figure. A marked row whose
-    status names the unheld figure in the marker's own sentence (`5.5x held with its baseline. 1.5%
-    to 3.7% not in the body (TO BE CONFIRMED)`) holds the rest, the same split impact_rows makes.
-    Returns (row number, figure keys, number cell). reuse-named (D67 amended by D88) is silent
-    when a result paragraph's last sentence carries one of these figures, because the D79 note
-    lets a top-ranked story end on its held figure instead of a user name."""
-    rows = []
-    with open(path, encoding="utf-8") as fh:
-        for l in fh:
-            if not l.startswith("|"):
-                continue
-            cells = [c.strip() for c in l.strip().strip("|").split("|")]
-            if len(cells) < 3 or not re.fullmatch(r"\d+", cells[0]):
-                continue
-            status = cells[-1]
-            all_keys = figures(cells[1])
-            if "(TO BE CONFIRMED)" in status or "(TO BE COLLECTED" in status:
-                marked = [seg for seg in re.split(r"(?<=\.)\s+", status) if "(TO BE" in seg]
-                marked_keys = figures(" ".join(marked)) or all_keys
-                keys = [k for k in all_keys if k not in marked_keys]
-            else:
-                keys = all_keys
-            if keys:
-                rows.append((cells[0], keys, cells[1]))
     return rows
 
 
@@ -860,53 +1016,330 @@ def lint_why_now_sentence_shape(sentence, k, name, pronoun, fail, warnings=None)
             fail("why-now-sentence-shape", "Why now", f"`On **Project**,` sentence holds `{pronoun}` or `{name}` back past {PRONOUN_WINDOW} words, the candidate's verb comes right after the project (D76): `{excerpt(sentence)}`")
 
 
-def lint_rollup_counts(sentence, stories, warnings):
+
+def lint_rollup_counts(sentence, projects, n_stories, warnings):
     """rollup-counts-held (D77, warning): a `N projects`, `N initiatives` or `N stories` count in the
-    closing Why now sentence agrees with the story headings (distinct projects, or headings for
+    Why now roll-up sentence agrees with the story titles (distinct projects, or titles for
     stories). The checklist row of the same name reads the impact-data rows for the other counts."""
-    distinct = len({p.lower() for p, _, _ in stories})
     for m in ROLLUP_COUNT.finditer(sentence):
         n, noun = int(m.group(1)), m.group(2).lower()
-        actual = len(stories) if noun.startswith("stor") else distinct
+        actual = n_stories if noun.startswith("stor") else len(projects)
         if actual and n != actual:
-            warnings.append(f"warning rollup-counts-held Why now: closing sentence counts `{m.group(0)}`, the draft has {actual} {'story headings' if noun.startswith('stor') else 'distinct story projects'} (D77): `{excerpt(sentence)}`")
+            warnings.append(f"warning rollup-counts-held Why now: the roll-up sentence counts `{m.group(0)}`, the draft has {actual} {'story titles' if noun.startswith('stor') else 'distinct story projects'} (D77): `{excerpt(sentence)}`")
 
 
-def lint(text, impact=None, dates=None, held=None):
+def evidence_dimensions(lines, lo, hi):
+    """(name, first body line, end) for every `[<Dimension>]` heading between lo and hi, at the
+    shallowest level that holds one. A dimension runs to the next bracketed heading of that level
+    or to a shallower heading. A non-bracketed heading inside it is a criterion heading."""
+    hs = [(i, len(m.group(1)), m.group(2)) for i in range(lo, hi) for m in [HEADING.match(lines[i])] if m]
+    levels = sorted({lv for _, lv, t in hs if BRACKETED.match(t)})
+    if not levels:
+        return []
+    level, out = levels[0], []
+    for k, (i, lv, t) in enumerate(hs):
+        b = BRACKETED.match(t)
+        if lv == level and b:
+            end = next((j for j, lv2, t2 in hs[k + 1:] if lv2 < level or (lv2 == level and BRACKETED.match(t2))), hi)
+            out.append((b.group(1).strip(), i + 1, end))
+    return out
+
+
+def dimension_blocks(body):
+    """(criterion, title, block lines) for a dimension body. A heading is a criterion. A bold-only
+    line is a story title and opens a block. The lines under a criterion before its first title
+    are an untitled block (title None): a list by nature, or prose that is no story. The principles
+    line closes the block above it."""
+    out, state = [], {"crit": None, "title": None, "cur": []}
+
+    def close():
+        if state["title"] is not None or any(x.strip() for x in state["cur"]):
+            out.append((state["crit"], state["title"], state["cur"]))
+        state["title"], state["cur"] = None, []
+    for l in body:
+        s = l.strip()
+        m = HEADING.match(l)
+        if m:
+            close()
+            state["crit"] = m.group(2)
+        elif PRINCIPLES_LINE.match(s):
+            close()
+        elif BOLD_TITLE.match(s):
+            close()
+            state["title"] = BOLD_TITLE.match(s).group(1).strip()
+        else:
+            state["cur"].append(l)
+    close()
+    return out
+
+
+def project_key(title):
+    """The project a story title names: its text before the first `:` or `(` (story-once)."""
+    return re.split(r"[:(]", title, 1)[0].strip().lower()
+
+
+def lint_title_lines(lines, lo, hi, fail):
+    """story-title, the line forms of the retired shape anywhere under Evidence: a
+    `<Project>: <Criterion>` heading, a `**Headline**` line, a `**Qn YYYY, ...:**` lead and a
+    printed `**Situation**`, `**Task**`, `**Action**` or `**Result**` label."""
+    for i in range(lo, hi):
+        s = lines[i].strip()
+        m = HEADING.match(lines[i])
+        if m:
+            if not BRACKETED.match(m.group(2)) and PROJECT_CRITERION.match(m.group(2)):
+                fail("story-title", f"line {i + 1}", f"heading `{excerpt(m.group(2))}` is in the `<Project>: <Criterion>` form, a story is a bold-only title under its criterion heading")
+        elif HEADLINE_LINE.match(s):
+            fail("story-title", f"line {i + 1}", f"`**Headline**` line, a story opens with its bold-only title and then its context: `{excerpt(s)}`")
+        elif STORY_LEAD.match(s):
+            fail("story-title", f"line {i + 1}", f"`{STORY_LEAD.match(s).group(0)}` is a quarter lead, the context paragraph opens in plain prose")
+        elif STAR_LABEL.match(s):
+            fail("story-title", f"line {i + 1}", f"`**{STAR_LABEL.match(s).group(1)}**` is a label the reader sees, the three parts of a story carry no labels")
+
+
+def review_ids(text):
+    """Code review identifiers in a paragraph, normalised to the digits: CR-<n>, PR #<n>, a
+    /pull/<n> or /reviews/<n> link target (one-cr-once, D37)."""
+    return {next(g for g in m.groups() if g) for m in REVIEW_ID.finditer(text)}
+
+
+def lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check, narrative, name, pronoun, impact, dates):
+    """Per-story rules over (dimension, criterion, title, block lines). A titled block is a story,
+    a project story unless its title matches the list pattern. An untitled block is read sentence
+    by sentence only. Returns (projects named inside a marked sentence, distinct project keys,
+    number of titled stories)."""
+    list_rx = re.compile(os.environ.get("PROMO_LINT_LIST_STORIES", "").strip() or LIST_STORIES, re.I)
+    hosts, exempt = unverified_hosts(), exempt_links()
+    told, review_sites, marked_projects, by_dim = {}, {}, {}, {}
+    keys = sorted({project_key(t) for _, _, t, _ in blocks if t})
+    subject_hits, subject_total, subject_offenders = 0, 0, []
+    for dim, crit, title, body in blocks:
+        paras = block_paragraphs(body)
+        sec = f"{dim} > {title}" if title else f"{dim} > {excerpt(crit or '(no criterion)', 40)}"
+        project_story = title is not None and not list_rx.search(title)
+        if title is not None:
+            if PRIMARY.search(title):
+                fail("story-title", sec, "`(primary)` in the title, the title is the plain project name with an optional gloss in round brackets")
+            told.setdefault(project_key(title), []).append(f"{dim} > {title}")
+            n = words(body)
+            counts.append(f"words {sec}: {n} (warn above {CAP_STORY_WARN}, cap {CAP_STORY})")
+            by_dim.setdefault(dim, []).append(n)
+            if n > CAP_STORY:
+                length_fails.append((n - CAP_STORY, f"story-length {sec}: {n} words, cap {CAP_STORY}"))
+            elif n > CAP_STORY_WARN:
+                warn("story-length", sec, f"{n} words, target at most {CAP_STORY_WARN}, fails above {CAP_STORY}")
+            links = len(LINK.findall("\n".join(body)))
+            counts.append(f"links {sec}: {links}")
+            if links == 0:
+                fail("story-links", sec, "0 links, every named artifact is a hyperlink on the words it proves")
+            prose = body_text(" ".join(paras))
+            ndates = len(US_DATE.findall(prose)) + len(MONTH_YEAR.findall(prose))
+            if ndates > DATES_PER_STORY:
+                warn("date-density", sec, f"{ndates} absolute dates, target at most {DATES_PER_STORY}, a date that only says when becomes relative time")
+        ri = next((k for k, p in enumerate(paras) if AS_A_RESULT.match(p)), None)
+        gi = next((k for k, p in enumerate(paras[:ri] if ri is not None else paras) if GOAL.search(p)), None)
+        if project_story:
+            # story-parts: context ending in a goal sentence, action, a result paragraph
+            if len(paras) < 3:
+                fail("story-parts", sec, f"{len(paras)} prose paragraphs, need 3 or more: context that ends in a goal sentence, action, and the result")
+            if gi is None:
+                fail("story-parts", sec, "no goal sentence before the result (`with the goal of`, `Her goal was`, `The goal was`), end the context on what the candidate set out to reach")
+            if ri is None:
+                fail("story-parts", sec, "no paragraph opens `As a result`, the result is one paragraph of its own")
+            # obstacle-first (D65, warning): an absence construction before the candidate's first sentence
+            if paras:
+                before = []
+                for s in sentences(paras[0]):
+                    if opens_on_candidate(s, name, pronoun):
+                        break
+                    before.append(s)
+                if not any(ABSENCE.search(s) for s in before):
+                    warn("obstacle-first", sec, f"the first paragraph names no absence (no <noun>, nobody, could not, had no) before the candidate's first sentence, state the problem in concrete nouns first (D65): `{excerpt(paras[0])}`")
+            action = paras[(gi + 1 if gi is not None else 1):(ri if ri is not None else len(paras))]
+            for p in action:
+                for rid in review_ids(p):
+                    review_sites.setdefault(rid, [])
+                    if sec not in review_sites[rid]:
+                        review_sites[rid].append(sec)
+                # candidate-subject-share (warning, document-wide): candidate-led action sentences
+                for s in sentences(p):
+                    if ALTITUDE_FORM.match(s):
+                        continue
+                    subject_total += 1
+                    if candidate_led(s, name, pronoun):
+                        subject_hits += 1
+                    else:
+                        subject_offenders.append(f"{sec}: `{excerpt(s, 50)}`")
+            for p in paras:
+                ac = ACTIVITY_COUNT.search(body_text(link_text(p)))
+                if ac:
+                    warn("no-activity-counts", sec, f"`{ac.group(0)}` counts activity, say what the work covered in plain words: `{excerpt(p)}`")
+            if ri is not None:
+                # figure-has-verb (D66, warning): a result sentence with a number and no verb
+                for s in sentences(paras[ri]):
+                    if re.search(r"\d", s) and not ACTION_VERB.search(s):
+                        warn("figure-has-verb", sec, f"result sentence carries a number and no verb, put the figure beside the verb that produced it (D66): `{excerpt(s)}`")
+        for p in paras:
+            if re.search(r"\bOwnership: ", p):
+                fail("no-star-labels", sec, "`Ownership:` is a label the reader sees, credit shared work by role inside the sentence instead (D59)")
+            if "TO BE COLLECTED: quote" in p:
+                fail("quote-form", sec, f"quote placeholder (TO BE COLLECTED) in `{excerpt(p)}`, a story with no quote says nothing about a quote")
+            # role-words-held (D41): a role given to another person with nothing in the paragraph to hold it
+            rw = ROLE_WORD.search(p)
+            if rw and not LINK.search(p) and not MARKER_CONFIRMED.search(p) and not MARKER_COLLECTED.search(p):
+                warnings.append(f"warning role-words-held {sec}: `{rw.group(0)}` in `{excerpt(p)}` has no link and no marker in its paragraph, back the role with a people-directory row or an artifact, or write builder")
+            for s in sentences(p):
+                trait_check(sec, s)
+                narrative(sec, s)
+                # credit-not-subtraction (D74): shared work credited as a subtraction from the candidate's claim
+                sub = SUBTRACTION_CREDIT.search(s)
+                if sub:
+                    fail("credit-not-subtraction", sec, f"`{sub.group(0)}` credits shared work as a subtraction, write the credit as a widening in the same sentence as the candidate's act (house rule credit-inline, D74): `{excerpt(s)}`")
+                if impact is not None:
+                    lint_marker_propagation(sec, s, impact, fail)
+                lint_marker_form(sec, s, fail)
+                # ordering-stamped (D73, every paragraph of a story, D81)
+                lint_ordering(sec, s, dates or {}, dates is not None, fail, warnings)
+                if dates is not None:
+                    lint_dates_printed(sec, s, dates, fail, warnings)
+                if not percent_has_pair(s):
+                    warn("percent-has-pair", sec, f"a percentage with no values behind it, add them in round brackets (`99.7% (4,200 a day to 11 a day)`, `40% (120 of 300)`): `{excerpt(s)}`")
+                # marker-direction (D38)
+                for url in re.findall(r"\]\((https?://[^)]+)\)", s):
+                    if any(h in url for h in hosts) and not any(x in url for x in exempt) and not SUPPORTED_TAG.search(s) and not MARKER_CONFIRMED.search(s):
+                        fail("marker-direction", sec, f"link to `{excerpt(url, 40)}` cannot be fetched by the writer, its sentence must end (TO BE CONFIRMED) or carry (SUPPORTED): `{excerpt(s)}`")
+                if MARKER_CONFIRMED.search(s):
+                    bare = MARKER_CONFIRMED.sub("", s)
+                    if not LINK.search(bare) and not re.search(r"\d", bare):
+                        warnings.append(f"warning marker-direction {sec}: `{excerpt(s)}` has (TO BE CONFIRMED) but names no artifact, link or number, did you mean (TO BE COLLECTED: <artifact>)")
+                if MARKER_CONFIRMED.search(s) or MARKER_COLLECTED.search(s):
+                    for key in keys:
+                        if key and key in s.lower():
+                            marked_projects.setdefault(key, []).append(sec)
+        for q in quote_blocks(body):
+            lint_quote(sec, q, fail)
+    for key, secs in told.items():
+        if len(secs) > 1:
+            fail("story-once", key, f"told under {len(secs)} titles: {', '.join(secs)}, a project is one story with all of its work merged")
+    for rid, secs in review_sites.items():
+        if len(secs) > 1:
+            fail("one-cr-once", rid, f"review id in the action paragraphs of {len(secs)} stories: {', '.join(secs)}, keep it where the claim lives")
+    for dim, ns in by_dim.items():
+        total = sum(ns)
+        counts.append(f"words section {dim}: {total} over {len(ns)} stories (warn above {CAP_SECTION} words)")
+        if total > CAP_SECTION:
+            warn("section-length", dim, f"{len(ns)} stories, {total} words (target at most {CAP_SECTION} words)")
+    if subject_total:
+        share = subject_hits / subject_total
+        counts.append(f"candidate-subject share: {subject_hits} of {subject_total} action sentences ({share:.0%}, warn under {CANDIDATE_SUBJECT_SHARE:.0%})")
+        if share < CANDIDATE_SUBJECT_SHARE:
+            shown = ", ".join(subject_offenders[:4])
+            warn("candidate-subject-share", "stories", f"{subject_hits} of {subject_total} action sentences ({share:.0%}) are candidate-led (her name or pronoun plus a verb, `When ..., she`, `Diving deep, she`), target {CANDIDATE_SUBJECT_SHARE:.0%}, offenders: {shown}")
+    return marked_projects, keys, sum(1 for _, _, t, _ in blocks if t is not None)
+
+
+def lint_rntp(body, fail, narrative):
+    """rntp-area-shape: two to four areas, no heading. An area is a paragraph that opens
+    `**<verb ending in ing> ... [<principle>]:**` and holds a sentence with `I want (her|him|them)
+    to`. At most CAP_RNTP words, no marker. Returns the areas as (lead, [text]) for the
+    rntp-contradiction scan."""
+    sec = "Best reasons not to promote"
+    n = words(body)
+    if n > CAP_RNTP:
+        fail("rntp-area-shape", sec, f"{n} words, at most {CAP_RNTP}")
+    for l in body:
+        if HEADING.match(l):
+            fail("rntp-area-shape", sec, f"heading `{excerpt(l)}`, an area is a paragraph that opens with a bold lead, not a heading")
+        mk = MARKER_ANY.search(l)
+        if mk:
+            fail("rntp-area-shape", sec, f"`{excerpt(mk.group(0), 40)}` is a marker, a growth area states what the manager has seen: `{excerpt(l)}`")
+    areas, loose = [], []
+    for p in prose_paragraphs(body):
+        if p.startswith("**"):
+            if not AREA_LEAD.match(p):
+                fail("rntp-area-shape", sec, f"`{excerpt(p, 70)}` does not open `**<verb ending in ing> ... [<principle>]:**`")
+            areas.append(p)
+        elif areas:
+            areas[-1] += " " + p
+        else:
+            loose.append(p)
+    lo, hi = RNTP_AREAS
+    if not lo <= len(areas) <= hi:
+        fail("rntp-area-shape", sec, f"{len(areas)} areas, need {lo} to {hi}, each a paragraph that opens `**<verb ending in ing> ... [<principle>]:**`")
+    for a in areas:
+        if not I_WANT.search(a):
+            fail("rntp-area-shape", sec, f"area `{excerpt(a, 50)}` holds no `I want her to`, `I want him to` or `I want them to` sentence")
+    for p in areas + loose:
+        for s in sentences(p):
+            narrative(sec, s)
+    return [(excerpt(p, 40), [p]) for p in areas + loose]
+
+
+def lint(text, impact=None, dates=None, final=False):
     lines = text.splitlines()
+    heads = headings(lines)
     length_fails, fails, warnings, counts = [], [], [], []
     shape = "template"
-    marked_projects, reasons = {}, []
 
     def fail(rule, section, what):
         fails.append(f"{rule} {section}: {what}")
 
-    for pat, name in REQUIRED:
-        if not any(re.match(pat, l) for l in lines):
-            fail("required-section", "document", f"missing `{name}`")
+    def warn(rule, section, what):
+        warnings.append(f"warning {rule} {section}: {what}")
+
+    # required-section: the title, the headings of the template, the Why now line, the information table
+    if not any(TITLE.match(l) for l in lines):
+        fail("required-section", "document", "missing `# <Name> - <free text>`")
+    for level, titles, shown in REQUIRED_HEADINGS:
+        if not any(lv == level and norm_heading(lv, t) in titles for _, lv, t in heads):
+            fail("required-section", "document", f"missing `{shown}`")
+    why_idx = next((i for i, l in enumerate(lines) if WHY_NOW_LINE.match(l.strip())), None)
+    if why_idx is None:
+        fail("required-section", "document", "missing the bold-only line `**Why now?**` under `### Introduction`")
+    info = section_range(lines, heads, ("promotion information",), 2)
+    if info and not any(re.match(r"^\|\s*#\s*\|", l) for l in lines[info[0]:info[1]]):
+        fail("required-section", "Promotion information", "no table whose first column is `#`, one row per field")
+
+    # Evidence: the dimensions and their criterion headings, which are the rubric's words and not the writer's
+    evidence = section_range(lines, heads, EVIDENCE_TITLES)
+    if evidence:
+        dims = evidence_dimensions(lines, *evidence)
+        if not dims:
+            fail("story-shape", "Evidence", "no `#### [<Dimension>]` heading, one per dimension of the rubric with its criterion sentences under it")
+        title_ranges = [evidence]
+    else:
+        dims = evidence_dimensions(lines, 0, len(lines))
+        if dims:
+            shape = "fallback"
+        title_ranges = [(lo, hi) for _, lo, hi in dims]
+    verbatim = {i for _, lo, hi in dims for i in range(lo, hi) if HEADING.match(lines[i]) or PRINCIPLES_LINE.match(lines[i].strip())}
 
     collected = confirmed = 0
     frontmatter_end = 0
     if lines and lines[0].strip() == "---":
         frontmatter_end = next((i for i, l in enumerate(lines[1:], 2) if l.strip() == "---"), 0)
-    section = None
+    section = ""
     for i, l in enumerate(lines, 1):
         hm = HEADING.match(l)
         if hm and len(hm.group(1)) == 2:
-            section = hm.group(2)
-        in_feedback = section == "Feedback"       # provider text is verbatim by rule (R2), house rules skip it
-        in_frontmatter = i <= frontmatter_end     # a leading YAML block is metadata, not prose (R3)
+            section = norm_heading(2, hm.group(2))
+        in_feedback = section.startswith("feedback")   # provider text is verbatim by rule (R2), house rules skip it
+        in_quote = l.lstrip().startswith(">") or (i - 1) in verbatim   # a quote is verbatim, and so are a criterion heading and the names on the principles line
+        in_frontmatter = i <= frontmatter_end           # a leading YAML block is metadata, not prose (R3)
         is_sources = bool(SOURCES_LINE.match(l))
-        if ";" in l and not in_feedback:
+        if ";" in l and not in_feedback and not in_quote:
             fail("no-semicolons", f"line {i}", f"`{excerpt(l)}`")
-        if "\u2014" in l and not in_feedback:
+        if "\u2014" in l and not in_feedback and not in_quote:
             fail("no-em-dash", f"line {i}", f"`{excerpt(l)}`")
-        if hm and JARGON.search(hm.group(2)):
+        if hm and (i - 1) not in verbatim and JARGON.search(hm.group(2)):
             fail("plain-headings", f"line {i}", f"`{excerpt(hm.group(2))}` contains `{JARGON.search(hm.group(2)).group(0)}`, a word from the jargon denylist (house rule plain-headings)")
         if not in_frontmatter and not is_sources and not in_feedback:
-            pm = PROCESS_LEAK.search(l)
-            if pm:
+            for pm in PROCESS_LEAK.finditer(l):
                 fail("no-process-leak", f"line {i}", f"`{pm.group(0)}` talks about the writing, not the candidate: `{excerpt(l)}`")
+            sp = SEE_POINTER.search(l)
+            if sp:
+                fail("no-see-pointer", f"line {i}", f"`{excerpt(sp.group(0), 50)}` sends the reader elsewhere, a story is complete where it stands and repeats the number it needs")
+            if final and MARKER_FINAL.search(l):
+                fail("markers-final", f"line {i}", f"`{MARKER_FINAL.search(l).group(0)}` in a document that goes to the panel, leave out what cannot be confirmed and list it for the owner outside the document: `{excerpt(l)}`")
         collected += len(MARKER_COLLECTED.findall(l)) + (len(MARKER_COLLECTED_QUOTE.findall(l)) if l.startswith(">") else 0)
         confirmed += len(MARKER_CONFIRMED.findall(l))
         if not in_feedback:                       # providers tag principles in square brackets, verbatim (D70)
@@ -924,9 +1357,13 @@ def lint(text, impact=None, dates=None, held=None):
         iso = ISO_DATE.search(body_text(l))
         if iso:
             fail("date-format", f"line {i}", f"`{iso.group(0)}` is not MM/DD/YYYY, the house date-format rule (D52): `{excerpt(l)}`")
-        tm = TENURE_LINE.match(l)
-        if tm and not (re.search(r"\b\d+ months?\b", tm.group(1), re.I) and not DAYS.search(tm.group(1))):
-            fail("tenure-months", f"line {i}", f"`Time in Current Level: {tm.group(1)}` is not a month count (D50)")
+        if not in_feedback and not l.lstrip().startswith("|"):
+            my = SLASH_MONTH_YEAR.search(body_text(l))
+            if my:
+                fail("date-format", f"line {i}", f"`{my.group(0)}` is a month and year with a slash, write the month name (`November 2025`) or the full MM/DD/YYYY: `{excerpt(l)}`")
+        tenure = header_field([l], TENURE)
+        if tenure and not (re.search(r"\b\d+ months?\b", tenure, re.I) and not DAYS.search(tenure)):
+            fail("tenure-months", f"line {i}", f"`Time in current level: {tenure}` is not a month count (D50)")
         for m in BARE_URL.finditer(l):
             fail("bare-identifier", f"line {i}", f"bare URL `{excerpt(m.group(0), 40)}`, link it on the artifact's identifier")
         if not l.startswith("#"):
@@ -935,327 +1372,173 @@ def lint(text, impact=None, dates=None, held=None):
                 fail("bare-identifier", f"line {i}", f"`{m.group(0)}` is named but not linked")
     counts.append(f"markers (TO BE COLLECTED): {collected}, (TO BE CONFIRMED): {confirmed}")
 
+    # empty-heading: nothing under a heading before the next one of the same or a higher level
+    for k, (i, lv, title) in enumerate(heads):
+        end = next((j for j, lv2, _ in heads[k + 1:] if lv2 <= lv), len(lines))
+        if any(l.strip() for l in lines[i + 1:end]):
+            continue
+        nxt = heads[k + 1] if k + 1 < len(heads) else None
+        if BRACKETED.match(title) and nxt and nxt[1] == lv and not BRACKETED.match(nxt[2]):
+            continue                              # a dimension heading followed by its criterion heading
+        fail("empty-heading", f"line {i + 1}", f"`{excerpt(lines[i])}` has nothing under it, write the section or remove the heading")
+
     names = candidate_names(lines)
-    name, pronoun = first_name(lines), None
-    current_title, proposed_title = header_field(lines, "Current Title"), header_field(lines, "Proposed Title")
+    name = first_name(lines)
+    current_title, proposed_title = header_field(lines, CURRENT_TITLE), header_field(lines, PROPOSED_TITLE)
     trait_words, trait_phrases, trait_err = trait_denylist()
     if trait_err:
         fail("no-trait-words", "document", trait_err)
     traits = trait_pattern(trait_words, trait_phrases) if not trait_err else None
 
+    def trait_hit(sentence):
+        """(match outside quotation marks, match inside them). `diving deep` and its forms are exempt."""
+        if traits is None:
+            return None, None
+        s = DIVE_DEEP.sub(" ", sentence)
+        inside = next((traits.search(q) for q in QUOTED_SPAN.findall(s) if traits.search(q)), None)
+        return traits.search(QUOTED_SPAN.sub(" ", s)), inside
+
     def trait_check(sec, sentence):
-        if traits is None or ALTITUDE_FORM.match(sentence):
+        if ALTITUDE_FORM.match(sentence):
             return
-        m = traits.search(sentence)
+        m, inside = trait_hit(sentence)
         if m:
             fail("no-trait-words", sec, f"`{m.group(0)}` tells what the sentence should show, replace it with the obstacle, the technique or the figure with its verb (house rule no-superlatives, D63): `{excerpt(sentence)}`")
+        elif inside:
+            warn("no-trait-words", sec, f"`{inside.group(0)}` sits inside quotation marks, keep it only when the words are another person's, verbatim: `{excerpt(sentence)}`")
 
-    # round 4c: the pronoun is needed in Why now, which the loop meets before Evidence
-    evidence_paras = [p for t, b in split_sections(lines, 2) if t == "Evidence" for _, sb in split_sections(b, 3) for p in paragraphs(sb)]
-    pronoun = candidate_pronoun(evidence_paras)
-    why_now_sents, parsed = [], []
+    providers = provider_names(lines, heads, exclude=names)
+    providers_rx = re.compile(r"\b(?:" + "|".join(re.escape(p) for p in providers) + r")\b") if providers else None
 
-    for title, body in split_sections(lines, 2):
-        if title == "Scope of Role":
-            lint_scope(body, names, fail)
-            paras = prose_paragraphs(body)
-            if len(paras) != 3:
-                fail("scope-current-level", "Scope of Role", f"{len(paras)} paragraphs, need 3: the team and its scale, what the current level does here, what the proposed level does (D68)")
+    def narrative(sec, sentence):
+        """The rules every narrative sentence carries: no-provider-talk, no-provider-names, pointer-sentence."""
+        pt = PROVIDER_TALK.search(sentence)
+        if pt:
+            fail("no-provider-talk", sec, f"`{pt.group(0)}` reports feedback as feedback, state the fact itself: `{excerpt(sentence)}`")
+        pn = providers_rx.search(link_text(sentence)) if providers_rx else None
+        if pn:
+            fail("no-provider-names", sec, f"`{pn.group(0)}` is in the Feedback summary table, the narrative names other people by role, the quote line and the tables carry names: `{excerpt(sentence)}`")
+        ps = POINTER_SENTENCE.search(SEE_POINTER.sub(" ", sentence))
+        if ps:
+            warn("pointer-sentence", sec, f"`{ps.group(0)}` sends the reader elsewhere, tell the story where it stands or cut the sentence: `{excerpt(sentence)}`")
+
+    # Evidence: the story blocks of each dimension
+    for lo, hi in title_ranges:
+        lint_title_lines(lines, lo, hi, fail)
+    blocks = []
+    for dim, lo, hi in dims:
+        body = lines[lo:hi]
+        found = dimension_blocks(body)
+        if not any(HEADING.match(l) for l in body):
+            fail("story-shape", dim, "no `#### <criterion sentence>` heading under the dimension, a story sits under the rubric sentence it proves")
+        last = next((l.strip() for l in reversed(body) if l.strip()), "")
+        if any(block_paragraphs(b) for _, _, b in found) and not PRINCIPLES_LINE.match(last):
+            warn("principles-line", dim, "the dimension does not end on one `**<principles.name> demonstrated:** X, Y` line")
+        blocks += [(dim, crit, title, b) for crit, title, b in found]
+    pronoun = candidate_pronoun([p for _, _, _, b in blocks for p in block_paragraphs(b)])
+
+    # Scope of role
+    scope = section_range(lines, heads, ("scope of role",))
+    scope_body = lines[scope[0]:scope[1]] if scope else []
+    scope_body = scope_body[:next((k for k, l in enumerate(scope_body) if HEADING.match(l)), len(scope_body))]   # a missing H2 after it must not pull the next sections in
+    if scope:
+        lint_scope(scope_body, names, fail)
+        paras = prose_paragraphs(scope_body)
+        if len(paras) != 3:
+            fail("scope-current-level", "Scope of role", f"{len(paras)} paragraphs, need 3: the team and its scale, what the current level does here, what the proposed level does (D68)")
+        else:
+            if current_title and current_title.lower() not in paras[1].lower():
+                fail("scope-current-level", "Scope of role", f"middle paragraph does not name the current title `{current_title}`, it describes what the current level does on this team (D68): `{excerpt(paras[1])}`")
+            if proposed_title and proposed_title.lower() not in paras[2].lower():
+                fail("scope-current-level", "Scope of role", f"last paragraph does not name the proposed title `{proposed_title}` (D68): `{excerpt(paras[2])}`")
+
+    # Why now: the lines under the bold-only `**Why now?**` line, up to the next heading of level 3 or above
+    why_body, rollup = None, None
+    if why_idx is not None:
+        why_end = next((j for j, lv, _ in heads if j > why_idx and lv <= 3), len(lines))
+        why_body = lines[why_idx + 1:why_end]
+    else:
+        old = section_range(lines, heads, ("why now?", "why now"))
+        why_body = lines[old[0]:old[1]] if old else None
+    if why_body is not None:
+        sec = "Why now"
+        n = words(why_body)
+        counts.append(f"words Why now: {n} (cap {CAP_WHY_NOW})")
+        if n > CAP_WHY_NOW:
+            length_fails.append((n - CAP_WHY_NOW, f"why-now-shape Why now: {n} words, at most {CAP_WHY_NOW}"))
+        for l in why_body:
+            if HEADING.match(l):
+                fail("why-now-shape", sec, f"sub-heading `{excerpt(l)}`, Why now is one to {WHY_NOW_PARAGRAPHS} prose paragraphs")
+            if BULLET.match(l):
+                fail("why-now-shape", sec, f"bullet `{excerpt(l)}`, Why now is prose in full sentences")
+        paras = prose_paragraphs([l for l in why_body if not BULLET.match(l)])
+        if not 1 <= len(paras) <= WHY_NOW_PARAGRAPHS:
+            fail("why-now-shape", sec, f"{len(paras)} paragraphs, need 1 to {WHY_NOW_PARAGRAPHS}")
+        ref = reference_pattern(name, pronoun)
+        for p in paras[1:]:
+            lead = sentences(p.replace("**", ""))[0]
+            if not ref.search(link_text(lead)):
+                fail("why-now-shape", sec, f"a paragraph after the first does not name the candidate in its first sentence, lead with her verb: `{excerpt(lead)}`")
+        raw = [s for p in paras for s in sentences(p)]
+        first = sentences(paras[0].replace("**", "")) if paras else []
+        rollup = next((s for s in first[1:1 + ROLLUP_WINDOW] if rollup_counts(s) >= 2), None)
+        if first and rollup is None:
+            last = raw[-1].replace("**", "") if raw else ""
+            where = f"the roll-up `{excerpt(last)}` sits at the end, move it behind the opener" if rollup_counts(last) >= 2 and last not in first[:1 + ROLLUP_WINDOW] else f"none of the {ROLLUP_WINDOW} sentences after the opener carries two counts"
+            fail("why-now-rollup", sec, f"the roll-up sentence (counts by type of what the candidate delivered, at least two) follows the opener in the first paragraph: {where}")
+        for k, s_raw in enumerate(raw):
+            s = s_raw.replace("**", "")
+            if k == 0:
+                if not MONTHS.search(s):
+                    fail("why-now-opener", sec, f"first sentence carries no month count, open with the months in level and the prior experience (D57): `{excerpt(s)}`")
+                rc = REVIEW_COUNT.search(s)
+                if rc:
+                    fail("why-now-opener", sec, f"`{rc.group(0)}` is a review count, it belongs in the closing paragraph on operations and review, not sentence one (D57): `{excerpt(s)}`")
+                if trait_hit(s)[0]:
+                    fail("why-now-opener", sec, f"`{trait_hit(s)[0].group(0)}` is a trait word in sentence one (D57): `{excerpt(s)}`")
             else:
-                if current_title and current_title.lower() not in paras[1].lower():
-                    fail("scope-current-level", "Scope of Role", f"middle paragraph does not name the current title `{current_title}`, it describes what the current level does on this team (D68): `{excerpt(paras[1])}`")
-                if proposed_title and proposed_title.lower() not in paras[2].lower():
-                    fail("scope-current-level", "Scope of Role", f"last paragraph does not name the proposed title `{proposed_title}` (D68): `{excerpt(paras[2])}`")
+                trait_check(sec, s)
+            if MARKER_COLLECTED.search(s) or MARKER_CONFIRMED.search(s):
+                fail("why-now-shape", sec, f"`{excerpt(s)}` carries a marker, leave the figure out of Why now and tell it in its story (D55)")
+            d = tenure_days(s)
+            if d:
+                fail("tenure-months", sec, f"`{d}` is a tenure in days, print months (D50): `{excerpt(s)}`")
+            rf = relative_first(s)
+            if rf:
+                fail("relative-first", sec, f"{rf}: `{excerpt(s)}`")
+            if impact is not None:
+                lint_marker_propagation(sec, s, impact, fail, why_now=True)
+            lint_marker_form(sec, s, fail)
+            if not percent_has_pair(s):
+                warn("percent-has-pair", sec, f"a percentage with no values behind it, add them in round brackets (`99.7% (4,200 a day to 11 a day)`, `40% (120 of 300)`): `{excerpt(s)}`")
+            narrative(sec, s)
+            lint_why_now_sentence_shape(s_raw, k, name, pronoun, fail, warnings)
 
-        if title == "Why now?":
-            n = words(body)
-            counts.append(f"words Why now: {n} (cap {CAP_WHY_NOW})")
-            if n >= CAP_WHY_NOW:
-                length_fails.append((n - CAP_WHY_NOW, f"why-now-length Why now: {n} words, cap {CAP_WHY_NOW}"))
-            lint_why_now_shape(body, fail, trait_check)
-            prose = " ".join(l.strip() for l in body if l.strip() and not HEADING.match(l)).replace("**", "")
-            why_now_sentences = sentences(prose)
-            if why_now_sentences and len(re.findall(r"\d+", why_now_sentences[-1])) < 2:
-                fail("why-now-rollup", "Why now", f"the closing sentence rolls up in counts (projects, services, teams, regions, months), at least two numbers, never a pattern in words (SKILL.md Why now step 5): `{excerpt(why_now_sentences[-1])}`")
-            for k, s in enumerate(why_now_sentences):
-                if k == 0:
-                    if not MONTHS.search(s):
-                        fail("why-now-opener", "Why now", f"first sentence carries no month count, open with the months in level and the prior roles (D57): `{excerpt(s)}`")
-                    rc = REVIEW_COUNT.search(s)
-                    if rc:
-                        fail("why-now-opener", "Why now", f"`{rc.group(0)}` is a review count, it belongs in the review-process story, not sentence one (D57): `{excerpt(s)}`")
-                    if traits is not None and traits.search(s):
-                        fail("why-now-opener", "Why now", f"`{traits.search(s).group(0)}` is a trait word in sentence one (D57): `{excerpt(s)}`")
-                else:
-                    trait_check("Why now", s)
-                if MARKER_COLLECTED.search(s) or MARKER_CONFIRMED.search(s):
-                    fail("why-now-no-markers", "Why now", f"`{excerpt(s)}` carries a marker, leave the figure out of Why now and tell it in its story (D55)")
-                d = tenure_days(s)
-                if d:
-                    fail("tenure-months", "Why now", f"`{d}` is a tenure in days, print months (D50): `{excerpt(s)}`")
-                rf = relative_first(s)
-                if rf:
-                    fail("relative-first", "Why now", f"{rf}: `{excerpt(s)}`")
-                if impact is not None:
-                    lint_marker_propagation("Why now", s, impact, fail, why_now=True)
-                lint_marker_form("Why now", s, fail)
-            raw = " ".join(l.strip() for l in body if l.strip() and not HEADING.match(l))
-            why_now_sents = sentences(raw)
-            for k, s in enumerate(why_now_sents):
-                lint_why_now_sentence_shape(s, k, name, pronoun, fail, warnings)
+    # the stories
+    marked_projects, projects, n_stories = lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check, narrative, name, pronoun, impact, dates)
 
-        if title == "Evidence":
-            stories = split_sections(body, 3)
-            if not stories:
-                fail("story-shape", "Evidence", "no `### <Project>: <Criterion>` story heading")
-            parsed = []
-            for head, sbody in stories:
-                if ":" not in head:
-                    fail("story-shape", excerpt(head, 40), "heading is not `### <Project>: <Criterion>`")
-                    project, crit = head.strip(), "(none)"
-                else:
-                    project, crit = (x.strip() for x in head.rsplit(":", 1))
-                parsed.append((project, crit, sbody))
-            marked_projects = lint_stories(parsed, fail, length_fails, warnings, counts, trait_check, name, pronoun, impact, dates, held)
+    # Best reasons not to promote
+    rntp = section_range(lines, heads, ("best reasons not to promote",))
+    rntp_body = lines[rntp[0]:rntp[1]] if rntp else []
+    reasons = lint_rntp(rntp_body, fail, narrative) if rntp else []
+    for l in rntp_body:
+        if l.startswith("**Gap**") and not DATE.search(l):
+            fail("rntp-dated-example", "Best reasons not to promote", f"**Gap** has no dated example of who pointed it out: `{excerpt(l)}`")
 
-        if title == "Best reasons not to promote":
-            reasons = split_sections(body, 3)
-            if not reasons:
-                fail("rntp-leadins", "Best reasons not to promote", "no `### <reason>` headings")
-            intro = prose_paragraphs(body_before_first_heading(body))
-            if not intro or not re.search(r"\b(\d+|one|two|three|four|both|all|each|every)\b.*\bprovider", " ".join(intro), re.I):
-                warnings.append("warning rntp-intro-counts Best reasons not to promote: no intro paragraph counting the providers per theme before the first reason (D69)")
-            for head, rbody in reasons:
-                sec = f"reason > {excerpt(head, 40)}"
-                found = leadins(rbody, RNTP)
-                if found != RNTP:
-                    fail("rntp-leadins", sec, f"lead-ins found {found}, need {RNTP} in order")
-                gap = next((l for l in rbody if l.startswith("**Gap**")), "")
-                if gap and not DATE.search(gap):
-                    fail("rntp-dated-example", sec, f"**Gap** has no dated example of who pointed it out: `{excerpt(gap)}`")
+    # doc-length: the four sections a panel reads, quotes and tables excluded
+    evidence_lines = lines[evidence[0]:evidence[1]] if evidence else [l for _, lo, hi in dims for l in lines[lo:hi]]
+    total = sum(words(b, tables=False) for b in (scope_body, why_body or [], evidence_lines, rntp_body))
+    counts.append(f"words document: {total} (warn above {CAP_DOC}: Scope of role, Why now, Evidence, Best reasons not to promote)")
+    if total > CAP_DOC:
+        warn("doc-length", "document", f"{total} words in Scope of role, Why now, Evidence and Best reasons not to promote, target at most {CAP_DOC} (six pages), quotes and tables excluded")
 
-    if not any(re.match(r"^## Evidence\s*$", l) for l in lines):
-        fallback = fallback_stories(lines)
-        if fallback:
-            shape = "fallback"
-            pronoun = candidate_pronoun([p for _, _, sb in fallback for p in paragraphs(sb)])
-            marked_projects = lint_stories(fallback, fail, length_fails, warnings, counts, trait_check, name, pronoun, impact, dates, held)
     if marked_projects and reasons:
         lint_rntp_contradiction(reasons, marked_projects, fail)
-    if why_now_sents and parsed:
-        lint_rollup_counts(why_now_sents[-1], parsed, warnings)
+    if rollup and n_stories:
+        lint_rollup_counts(rollup, projects, n_stories, warnings)
 
     length_fails.sort(key=lambda x: -x[0])
     return [f for _, f in length_fails] + fails, warnings, counts, shape
-
-
-def fallback_stories(lines):
-    """A draft that predates the template has no `## Evidence` and no `### <Project>: <Criterion>`
-    headings. Its stories still sit under criterion headings of one level, written `#### [<Criterion>]`,
-    and each story opens with a bold title on a line of its own. Find the shallowest heading level
-    with a bracketed title, treat each bracketed heading as a criterion section, and split its body
-    at whole-line bold titles. The title line takes the Headline slot, so headline-first fails
-    saying so and the per-story rules measure the block (finding R1).
-
-    A non-bracketed heading at the bracketed level (a rubric sentence written as a sibling
-    `#### <rubric>` directly under `#### [<Criterion>]`) is body text of the enclosing criterion,
-    not a section of its own, so the stories under it still belong to that criterion (round 1c)."""
-    bracketed = re.compile(r"^\[(.+)\]\s*$")
-    bold_title = re.compile(r"^\*\*[^*]+\*\*\s*$")
-    levels = sorted({len(m.group(1)) for l in lines for m in [HEADING.match(l)] if m and bracketed.match(m.group(2))})
-    if not levels:
-        return []
-    level = levels[0]
-    sections, crit, body = [], None, []
-    for l in lines:
-        m = HEADING.match(l)
-        if m and len(m.group(1)) <= level:
-            b = bracketed.match(m.group(2))
-            if b:
-                if crit is not None:
-                    sections.append((crit, body))
-                crit, body = b.group(1).strip(), []
-                continue
-            if len(m.group(1)) == level and crit is not None:
-                body.append(l)      # sibling rubric heading, stays inside the criterion
-                continue
-            if crit is not None:    # a shallower heading closes the criterion
-                sections.append((crit, body))
-            crit, body = None, []
-            continue
-        if crit is not None:
-            body.append(l)
-    if crit is not None:
-        sections.append((crit, body))
-    out = []
-    for crit, body in sections:
-        cur, sbody = None, []
-        for l in body:
-            if bold_title.match(l):
-                if cur is not None:
-                    out.append((cur, crit, sbody))
-                cur, sbody = l.strip().strip("*").strip(), [l]
-                continue
-            if cur is not None:
-                sbody.append(l)
-        if cur is not None:
-            out.append((cur, crit, sbody))
-    return out
-
-
-def review_ids(text):
-    """Code review identifiers in a paragraph, normalised to the digits: CR-<n>, PR #<n>, a
-    /pull/<n> or /reviews/<n> link target (one-cr-once, D37)."""
-    return {next(g for g in m.groups() if g) for m in REVIEW_ID.finditer(text)}
-
-
-def lint_stories(stories, fail, length_fails, warnings, counts, trait_check=lambda sec, s: None, name=None, pronoun="she", impact=None, dates=None, held=None):
-    """Per-story rules over (project, criterion, body) triples, from the template shape or the
-    fallback splitter. The body's first non-empty line is the Headline slot. Returns the projects
-    named inside a marked sentence of any story, for the document-wide rntp-contradiction scan."""
-    by_criterion, tellings, review_sites, marked_projects = {}, {}, {}, {}
-    projects = [p for p, _, _ in stories]
-    hosts, exempt = unverified_hosts(), exempt_links()
-    subject_hits, subject_total, subject_offenders = 0, 0, []
-    for project, crit, sbody in stories:
-        sec = f"{crit} > {project}"
-        n = words(sbody)
-        counts.append(f"words {sec}: {n} (cap {CAP_STORY})")
-        by_criterion.setdefault(crit, []).append(n)
-        tellings.setdefault(project.lower(), []).append((crit, n))
-        if n >= CAP_STORY:
-            length_fails.append((n - CAP_STORY, f"story-length {sec}: {n} words, cap {CAP_STORY}"))
-        first = next((l for l in sbody if l.strip()), "")
-        if not first.startswith("**Headline**"):
-            fail("headline-first", sec, f"first line under the heading is `{excerpt(first)}`, not **Headline**")
-        headline = first[len("**Headline**"):].strip() if first.startswith("**Headline**") else ""
-        if headline and not re.search(r"\d", headline):
-            fail("headline-number", sec, f"`{excerpt(headline)}` has no number")
-        if headline and re.search(r"\d", headline) and not COMPARATOR.search(headline):
-            fail("headline-baseline", sec, f"`{excerpt(headline)}` has a number with no baseline or comparator (from X to Y, N vs M, ahead of <date>)")
-        rf = relative_first(headline) if headline else None
-        if rf:
-            fail("relative-first", sec, f"{rf}: `{excerpt(headline)}`")
-        # headline-no-identifier (D87, warning): a review, ticket or MCM identifier in the Headline
-        hid = HEADLINE_IDENTIFIER.search(headline) if headline else None
-        if hid:
-            warnings.append(f"warning headline-no-identifier {sec}: Headline carries the identifier `{excerpt(hid.group(0), 40)}`, move the identifier to the action paragraph and keep the date (D87): `{excerpt(headline)}`")
-        paras = paragraphs(sbody)
-        if len(paras) < STORY_PARAGRAPHS:
-            fail("story-paragraphs", sec, f"{len(paras)} prose paragraphs between the Headline and the quote, need {STORY_PARAGRAPHS} (situation, task, action, result, no labels)")
-        if paras:
-            lead = STORY_LEAD.match(paras[0])
-            if not lead:
-                fail("story-lead", sec, f"first paragraph does not open with a bold `**Qn YYYY, {project}:**` lead (D62): `{excerpt(paras[0])}`")
-            elif lead.group(1).strip().lower() != project.lower():
-                fail("story-lead", sec, f"lead names `{lead.group(1).strip()}`, the story is `{project}` (D62)")
-            # obstacle-first (D65, warning): an absence construction before the candidate's first sentence
-            sits = sentences(paras[0])
-            before = []
-            for s in sits:
-                if opens_on_candidate(STORY_LEAD.sub("", s).strip(), name, pronoun):
-                    break
-                before.append(s)
-            if not any(ABSENCE.search(s) for s in before):
-                warnings.append(f"warning obstacle-first {sec}: situation paragraph names no absence (no <noun>, nobody, could not, had no) before the candidate's first sentence, name the obstacle in concrete nouns first (D65): `{excerpt(paras[0])}`")
-        if len(paras) >= 2 and re.search(r"\bOwnership: ", paras[1]):
-            fail("no-star-labels", sec, f"`Ownership:` is a label the reader sees, credit shared work by function inside the sentence instead (D59)")
-        for p in paras[:STORY_PARAGRAPHS]:
-            m = LEADIN.match(p)
-            if m and m.group(1).strip() in ("Situation", "Task", "Action", "Result"):
-                fail("no-star-labels", sec, f"`**{m.group(1).strip()}**` is a label the reader sees, STAR is the writer's skeleton only (D28)")
-        for p in paras:
-            for s in sentences(p):
-                trait_check(sec, s)
-                # credit-not-subtraction (D74): shared work credited as a subtraction from the candidate's claim
-                sub = SUBTRACTION_CREDIT.search(s)
-                if sub:
-                    fail("credit-not-subtraction", sec, f"`{sub.group(0)}` credits shared work as a subtraction, write the credit as a widening in the same sentence as the candidate's act (house rule credit-inline, D74): `{excerpt(s)}`")
-                if impact is not None:
-                    lint_marker_propagation(sec, s, impact, fail)
-                lint_marker_form(sec, s, fail)
-                # ordering-stamped (D73, widened to every paragraph between the Headline and the quote, D81)
-                lint_ordering(sec, s, dates or {}, dates is not None, fail, warnings)
-                if dates is not None:
-                    lint_dates_printed(sec, s, dates, fail, warnings)
-        quotes = [l for l in sbody if l.startswith(">")]
-        if len(quotes) != 1:
-            fail("quote-per-story", sec, f"{len(quotes)} quote lines, need exactly 1")
-        elif not QUOTE_LINE.match(quotes[0]):
-            fail("quote-form", sec, f"`{excerpt(quotes[0])}` is not `> \"...\", <Name>, <role>`, `> (TO BE COLLECTED: quote from <role>)` or `> [TO BE COLLECTED: quote from <role>]`")
-        links = len(LINK.findall("\n".join(sbody)))
-        counts.append(f"links {sec}: {links}")
-        if links == 0:
-            fail("story-links", sec, "0 links, every named artifact is a hyperlink on its identifier")
-        # journey-countable (D32): the action paragraph names a journey or another person
-        if len(paras) >= 3:
-            action = paras[2]
-            if not JOURNEY_VERB.search(action) and not JOURNEY_NOUN.search(action):
-                fail("journey-countable", sec, f"action paragraph has no journey verb (ruled out, instead of, tried, rejected, aligned, asked) and names no other person: `{excerpt(action)}`")
-            for rid in review_ids(action):
-                review_sites.setdefault(rid, []).append(sec)
-            # candidate-subject-share (D64, warning, document-wide): action sentences opening on the candidate plus a verb
-            for s in sentences(action):
-                if ALTITUDE_FORM.match(s):
-                    continue
-                subject_total += 1
-                if opens_on_candidate(s, name, pronoun):
-                    subject_hits += 1
-                else:
-                    subject_offenders.append(f"{sec}: `{excerpt(s, 50)}`")
-        if len(paras) >= 4:
-            result = paras[3]
-            rsents = sentences(result)
-            # figure-has-verb (D66, warning): a result sentence with a number and no verb
-            for s in rsents:
-                if re.search(r"\d", s) and not ACTION_VERB.search(s):
-                    warnings.append(f"warning figure-has-verb {sec}: result sentence carries a number and no verb, put the figure beside the verb that produced it (D66): `{excerpt(s)}`")
-            # reuse-named (D67, warning): the last result sentence names a user or is the no-reuse sentence.
-            # Silent when that sentence carries a figure from a HELD impact-data row (D88, needs --impact-data):
-            # the D79 checklist note decides whether a top-ranked story ends on its held figure
-            last = MARKER_CONFIRMED.sub("", rsents[-1]).strip() if rsents else ""
-            held_ending = bool(held) and any(figure_in(last, k) for _, keys, _ in held for k in keys)
-            if last and last != NO_REUSE and not held_ending and not (REUSE.search(last) and re.search(r"\b[A-Z][a-z]+\b|\bteams?\b", last[1:])):
-                warnings.append(f"warning reuse-named {sec}: result paragraph does not end on who uses the work now (a named team or builder), on a held impact-data figure, or on `{NO_REUSE}` (D67, D88): `{excerpt(last)}`")
-            if re.search(r"\bstakeholders\b", last, re.I):
-                warnings.append(f"warning reuse-named {sec}: `stakeholders` is not a name (D67): `{excerpt(last)}`")
-        # marker-direction (D38): per sentence of the story's prose
-        for p in paras:
-            # role-words-held (D41): a role given to another person with nothing in the paragraph to hold it
-            rw = ROLE_WORD.search(p)
-            if rw and not LINK.search(p) and not MARKER_CONFIRMED.search(p) and not MARKER_COLLECTED.search(p):
-                warnings.append(f"warning role-words-held {sec}: `{rw.group(0)}` in `{excerpt(p)}` has no link and no marker in its paragraph, back the role with a people-directory row or an artifact, or write builder")
-            for s in sentences(p):
-                for url in re.findall(r"\]\((https?://[^)]+)\)", s):
-                    if any(h in url for h in hosts) and not any(x in url for x in exempt) and not SUPPORTED_TAG.search(s) and not MARKER_CONFIRMED.search(s):
-                        fail("marker-direction", sec, f"link to `{excerpt(url, 40)}` cannot be fetched by the writer, its sentence must end (TO BE CONFIRMED) or carry (SUPPORTED): `{excerpt(s)}`")
-                if MARKER_CONFIRMED.search(s):
-                    bare = MARKER_CONFIRMED.sub("", s)
-                    if not LINK.search(bare) and not re.search(r"\d", bare):
-                        warnings.append(f"warning marker-direction {sec}: `{excerpt(s)}` has (TO BE CONFIRMED) but names no artifact, link or number, did you mean (TO BE COLLECTED: <artifact>)")
-                if MARKER_CONFIRMED.search(s) or MARKER_COLLECTED.search(s):
-                    for project in projects:
-                        if project.lower() in s.lower():
-                            marked_projects.setdefault(project, []).append(sec)
-    for rid, secs in review_sites.items():
-        if len(secs) > 1:
-            fail("one-cr-once", rid, f"review id in the action paragraph of {len(secs)} stories: {', '.join(secs)}, keep it where the claim lives and cross-reference the rest")
-    for crit, ns in by_criterion.items():
-        total = sum(ns)
-        counts.append(f"words section {crit}: {total} over {len(ns)} stories (warn above {MAX_STORIES} stories or {CAP_SECTION} words)")
-        if len(ns) > MAX_STORIES or total > CAP_SECTION:
-            warnings.append(f"warning section-length {crit}: {len(ns)} stories, {total} words (target at most {MAX_STORIES} stories and {CAP_SECTION} words), move the weakest story to one sentence or an appendix")
-    for project, ts in tellings.items():
-        full = [c for c, n in ts if n > FULL_TELLING]
-        if len(full) > 1:
-            fail("one-story-once", project, f"told in full ({FULL_TELLING}+ words) under {len(full)} headings: {', '.join(full)}")
-    if subject_total:
-        share = subject_hits / subject_total
-        counts.append(f"candidate-subject share: {subject_hits} of {subject_total} action sentences ({share:.0%}, warn under {CANDIDATE_SUBJECT_SHARE:.0%})")
-        if share < CANDIDATE_SUBJECT_SHARE:
-            shown = "; ".join(subject_offenders[:4]).replace(";", ",")
-            warnings.append(f"warning candidate-subject-share stories: {subject_hits} of {subject_total} action sentences ({share:.0%}) open on the candidate's name or pronoun plus a verb, target {CANDIDATE_SUBJECT_SHARE:.0%} (D64), offenders: {shown}")
-    return marked_projects
 
 
 def lint_rntp_contradiction(reasons, marked_projects, fail):
@@ -1274,9 +1557,11 @@ def lint_rntp_contradiction(reasons, marked_projects, fail):
                         fail("rntp-contradiction", sec, f"`{excerpt(s)}` states as fact what story {secs[0]} marks, add the marker or narrow the claim")
 
 
+
 def main(argv):
     show_counts = "--counts" in argv
-    args = [a for a in argv[1:] if a != "--counts"]
+    final = "--final" in argv
+    args = [a for a in argv[1:] if a not in ("--counts", "--final")]
     impact_path = dates_path = None
     paths = []
     i = 0
@@ -1290,20 +1575,21 @@ def main(argv):
             i += 1
     if not paths or paths[0] in ("-h", "--help"):
         print(__doc__)
-        print("usage: promo-lint.py [--counts] [--impact-data <impact-data.md>] [--dates <url,date csv>] <draft.md>...\n"
-              "  --counts       also prints words per story and section, links per story and marker counts, for a before/after comparison of a shortening\n"
+        print("usage: promo-lint.py [--final] [--counts] [--impact-data <impact-data.md>] [--dates <url,date csv>] <draft.md>...\n"
+              "  --final        the document goes to the panel: any (TO BE CONFIRMED) or (TO BE COLLECTED marker outside Feedback fails (markers-final)\n"
+              "  --counts       also prints words per story, dimension and document, links per story and marker counts, for a before/after comparison of a shortening\n"
               "  --impact-data  the impact-data stage document (one table row per figure, status in the last cell), turns on marker-propagation\n"
-              "  --dates        `url,date` rows (MM/DD/YYYY or YYYY-MM-DD, the SHIPPED date) for the linked artifacts, read by ordering-stamped and dates-printed-match-csv")
+              "  --dates        `url,date` rows (MM/DD/YYYY or YYYY-MM-DD, the SHIPPED date) for the linked artifacts, read by ordering-stamped and dates-printed-match-csv\n"
+              "  environment    PROMO_LINT_LIST_STORIES (regex of story titles that are lists by nature), PROMO_LINT_CANDIDATE_PRONOUN, PROMO_LINT_CANDIDATE_ALIAS,\n"
+              "                 PROMO_LINT_HOUSE_RULES, PROMO_LINT_UNVERIFIED_HOSTS, PROMO_LINT_LINK_EXEMPT")
         return 2
     impact = impact_rows(impact_path) if impact_path else None
-    held = held_rows(impact_path) if impact_path else None
     dates = read_dates(dates_path) if dates_path else None
     rc = 0
     for path in paths:
         with open(path, encoding="utf-8") as fh:
-            out, warnings, counts, shape = lint(fh.read(), impact, dates, held)
-        with open(path, encoding="utf-8") as fh:
             draft_text = fh.read()
+        out, warnings, counts, shape = lint(draft_text, impact, dates, final)
         rd = readiness_path(path)
         out_r = lint_readiness(rd, draft_text)
         out += out_r

@@ -22,16 +22,16 @@ cell (row 4), never in the draft (D78).
 | 1 | 99.7% credential-fetch failure drop (4,200 a day to 11 a day) | 4,200 a day before 12/05/2025 | [review 4902](https://example.com/reviews/4902) description, `evidence/reviews/4902.md` | yes |
 | 2 | 40 million events a day for 310 customers | none, an adoption count | `evidence/dashboards/lighthouse-adoption.md` row 10/31/2026 | yes |
 | 3 | 9 regions, 3 weeks ahead of the committed date | committed date 03/05/2026 | `evidence/pipelines/lighthouse.md` | yes |
-| 4 | Launch 02/12/2026 | the launch page prints "February 12", the year is inferred from the page's 2026 release list | `evidence/pages/lighthouse-launch.md` | yes |
+| 4 | Launch in February 2026 | the launch page prints "February 12", the year is inferred from the page's 2026 release list | `evidence/pages/lighthouse-launch.md` | yes |
 | 5 | Schema sources from 3 to 1, 2,300 lines deleted, 180 pipelines | 3 sources before | [review 5010](https://example.com/reviews/5010) diff stat | yes |
-| 6 | 2 teams' codebases, 4 services, 6 projects, 26 months | the roll-up counts of the closing Why now sentence | `evidence/reviews/by-project.md`, the six story headings, the candidate-facts block | yes |
+| 6 | 2 goals of the organisation, 3 launches, 12 of 19 noisy alarms, 7 on-call slots, 26 months | the counts of the Why now roll-up sentence | `evidence/goals.md`, `evidence/launches.md`, the alarm review, the candidate-facts block | yes |
 
 ## Numbers the evidence does not hold
 
 | # | Number | Baseline or comparator | Source the draft points at | Status |
 |---|---|---|---|---|
-| 7 | Pages down 60% (45 to 18 a week), no incident unnoticed in the 7 months since | 45 a week in January 2026 | the on-call dashboard for the page counts, no file for the incident claim | 60% held with its baseline. The 7 months claim is not in any file (TO BE CONFIRMED) |
-| 8 | Quote from the campaign owner | none | not yet asked | (TO BE COLLECTED: quote from the campaign owner) |
+| 7 | Pages down 60% (45 to 18 a week), no incident unnoticed in the 7 months since | 45 a week in January 2026 | the on-call dashboard for the page counts, no file for the incident claim | 60% held with its baseline. The 7 months claim is not in any file (TO BE CONFIRMED), so the document leaves it out |
+| 8 | Quote from the campaign owner | none | not yet asked, so the Quayside Tagging story carries no quote block | (TO BE COLLECTED: quote from the campaign owner) |
 
 ## Count
 
