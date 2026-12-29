@@ -37,3 +37,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0031](0031-a-pre-registered-prune-names-the-task-classes-that-exercise-every-file-in-scope.md) | A pre-registered prune names the task classes that exercise every file in scope, the 12/06/2026 result is recorded and nothing is pruned | accepted |
 | [0032](0032-the-act-stage-renders-every-action-of-the-workflow-into-the-prompt.md) | The act stage renders every action of the workflow into the prompt, and check refuses act without actions | accepted |
 | [0033](0033-a-reference-in-a-run-prompt-is-expanded-or-declared-and-check-refuses-the-rest.md) | A reference in a run prompt is expanded or declared, and check refuses the rest | accepted |
+| [0034](0034-a-talent-card-is-written-in-the-narrative-voice.md) | A talent card is written in the narrative voice | accepted |

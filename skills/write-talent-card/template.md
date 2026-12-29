@@ -18,42 +18,58 @@ table, and the Rating History table. Keep verbatim if present; never fabricate r
 numbers. The rating is shown here, in the table, exactly as the caller supplied it.
 
 ## 2. Rating Rationale / Key Talking Points
-**Prose. EXACTLY FOUR paragraphs, in this fixed order.** No more, no fewer. Do not add
-an orienting preamble sentence before paragraph 1, and do not add a fifth paragraph.
-Each of the first two paragraphs is anchored to demonstrated principles from the glossary
-(`principles.name`, for example **`principles.example_1`**, **`principles.example_2`**) in
-bold; lead with the principle, then the concrete evidence: what the person did, the scope
-(teams, services, regions), and the measurable result, with specifics (dates, counts,
-adoption numbers) woven inline rather than bulleted.
+**Prose in the narrative voice, in this fixed order.** Do not add an orienting preamble
+sentence, a bullet or a sub-heading. The card tells the person's cycle the way a manager
+would tell it to a room: work by period, each principle tied to an action inside the
+sentence, each link on the words it proves.
 
-1. **Major delivery.** The person's most significant delivery work this cycle: the
-   flagship project(s), their role (led vs contributed), scope, and measurable/realized
-   impact. Principle-anchored.
-2. **Operational excellence contribution.** Their operational-excellence work: OE/COE
+1. **Work paragraphs**, two (a third only when the caller allows it for a senior card). For
+   a full-year cycle the first covers the first half and the second the second half.
+   - The first sentence is the tenure sentence: "<Name> has been <title> in <organisation>
+     for <time in role>." or "<Name> joined <organisation> <time in role> ago as <title>."
+     The time is the one the Background gives. Leave the organisation out when the evidence
+     does not hold it.
+   - Each paragraph names its period in words: a half, a quarter, or a month with its year.
+   - Each paragraph ties at least one principle from the glossary (`principles.name`, for
+     example **`principles.example_1`**, **`principles.example_2`**) to what the person
+     did, in bold, inside the sentence. At most three per paragraph, never as a label at
+     the head of the paragraph.
+   - One sentence says why the flagship mattered to a customer or the team, then what the
+     person did, the scope (teams, services, regions) and the measured result.
+2. **Operational paragraph**, one, opened with the caller's operational phrase: OE/COE
    items, on-call, alarms, deprecations, tooling/automation, reliability and security
-   hardening, with quantified impact where the evidence allows. Principle-anchored.
-3. **Growth Areas.** Begin the paragraph with `**Growth Areas:**`. Honest, concrete,
-   principle-anchored growth areas grounded in the actual work. Do not soften a candid growth
-   area into vague praise.
-4. **Manager Support.** A one-paragraph manager support plan; begin with
-   `**Manager Support:**` and write it in the first person ("I will support him/her by
-   ...") with concrete actions for the next cycle.
+   hardening, with quantified impact where the evidence allows, and any role the person
+   held with its duration.
+3. A line that holds only `**Growth Areas:**`.
+4. **Growth paragraph**, one. Two or three sentences: "<Name> should strengthen
+   **<principle>** by <the behaviour expected at the next level>." Honest and concrete. Do
+   not soften a candid growth area into vague praise, and do not write it as a defect.
+5. **Support paragraph**, one, first person: "I will support <his, her, their or Name's>
+   growth by <two to four actions>." End it with `(TO BE CONFIRMED)` when the plan is not in
+   the manager's record. Leave it out when the caller is not the person's manager.
+
+Tell time in words or as relative time ("within two weeks"). Name shared work with who led
+it, in the same sentence as the person's part. Name unfinished work as not delivered or in
+review, with the one reason and what remains. When the caller supplies last cycle's card,
+one sentence says which of its actions this cycle closed, linked to that card.
 
 The rating itself lives in the Background table (section 1); section 2 argues the case
 behind it in the language of the organisation's principles. If the person is ineligible for a rating this cycle (for
-example, tenure), say so in paragraph 1 and note that no performance judgement is being
-made and why (the four-paragraph structure still holds).
+example, tenure), say so in the first work paragraph and note that no performance judgement is being
+made and why (the order above still holds).
 
 ## 3. Key Deliverables & Achievements
-**Bulleted, grouped by theme** (NOT prose). Mirror the sample house style:
+**Bulleted** (NOT prose), in this order:
 
-- Optional `### Shoutouts` subsection first: each shoutout as a bullet with the date,
-  who recognized whom, and a link.
-- Then `### Key Deliverables` with **bold theme group headers** (for example
-  **Platform / Infrastructure**, **New Product Area**, **Operational Excellence**,
-  **Testing & Quality**, **Code Reviews**, **Mentorship**). Under each, terse bullets:
-  deliverable name, role (Owner / Lead / Contributor), date or quarter, the quantifiable
-  impact, and artifact / code-review / ticket links. Keep each bullet to a line or two.
+- `### Feedback Providers`: each provider as a bullet, the person, their relationship to
+  the work, and `[TO BE COLLECTED: feedback text]`.
+- Optional `### Shoutouts`, only for recognition dated inside the cycle: each bullet as
+  "On <date>, [<Name> received a shout-out from <author or role>](<link>) for <what the
+  page says it was for>."
+- `### Key Deliverables` with three to six groups. Each group opens with one bold line,
+  **<Deliverable>, <Owner / Lead / Contributor> (<period>)**, with a status after the
+  bracket when the work is not delivered. Under it, one to four bullets, each one link:
+  `[<identifier or artifact type>: <what it is>](<link>)`. Keep each bullet to one line.
 
 ## 4. Code Contributions
 Supplied by the caller (code activity + code-review stat links). Keep verbatim.

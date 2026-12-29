@@ -51,16 +51,29 @@ Severity key: **blocker** = unfit to share, **major** = weakens the doc, **minor
   present and in the specified order.
   - talent-card: numbered house format, in order: 1. Background (with Rating and Rating
     History tables), 2. Rating Rationale / Key Talking Points, 3. Key Deliverables &
-    Achievements, 4. Code Contributions, 5. Appendix. Section 2 is PROSE structured as
-    EXACTLY FOUR paragraphs in this fixed order: (1) major delivery, (2) operational
-    excellence contribution, (3) Growth Areas (paragraph begins `**Growth Areas:**`),
-    (4) Manager Support (paragraph begins `**Manager Support:**`, first person).
-    Paragraphs 1-2 are principle-anchored. Fail if section 2 has fewer or more than four
-    paragraphs, is out of order, adds an orienting preamble sentence before paragraph 1,
-    or bullets the section. Section 3 is BULLETED and grouped by theme (optional Shoutouts,
-    then Key Deliverables under bold theme headers). Sections 1, 4, and 5 are
-    caller-supplied; the writer fills 2 and 3. Growth Areas and Manager Support live inside
-    section 2 as paragraphs 3 and 4, not as separate numbered sections.
+    Achievements, 4. Code Contributions, 5. Appendix. Section 2 is PROSE in the narrative
+    voice, in this fixed order: (1) two work paragraphs (a third only when the caller allows
+    it), the first opening with the tenure sentence, (2) one operational paragraph opened
+    with the caller's operational phrase, (3) a line that holds only `**Growth Areas:**`,
+    (4) one growth paragraph, (5) one support paragraph in the first person ("I will support
+    ..."), left out only when the caller is not the person's manager. Fail if a part is
+    missing or out of order, if a paragraph opens with a bold principle label, if section 2
+    adds an orienting preamble sentence, a sub-heading or a bullet, or if a
+    `**Manager Support:**` label is printed. Section 3 is BULLETED: Feedback Providers,
+    optional Shoutouts, then Key Deliverables as three to six groups, each one bold line
+    (deliverable, role, period) over one to four one-link bullets. Sections 1, 4, and 5 are
+    caller-supplied, and the writer fills 2 and 3. Growth Areas and the support paragraph live
+    inside section 2, not as separate numbered sections.
+  - talent-card, **narrative-voice** (major): section 2 reads as a told cycle, never as a
+    dated list. Fail, quoting the sentence, when: a work paragraph names no period in words
+    (a half, a quarter, a month with its year), a paragraph ties no principle to an action
+    inside a sentence or holds more than three bold principles, a link sits in round
+    brackets after a clause or its label is only an identifier, more than two exact dates
+    stand in section 2, shared work does not name who led or designed it in the sentence of
+    the person's part, unfinished work is not named as such with its reason and what
+    remains, no sentence says why the flagship mattered to a customer or the team, a growth
+    area is not a "should strengthen **<principle>** by <behaviour>" sentence, or last
+    cycle's card was supplied and no sentence says what this cycle closed from it.
   - work-summary: a Summary table at the very top (columns Category, Project Title,
     Project Summary, Impact, Collaborators; sorted by impact, highest first), then the
     detail sections in that same order, then a Known Gaps and Honest Assessment section.
@@ -103,14 +116,18 @@ rules that are NOT generic voice:
   linked text. Do NOT flag a reference whose URL is absent from the evidence (linking it would be
   fabrication), and never treat a missing link as license to invent one.
 
-- **two-examples**: A claimed strength or growth area needs at least 2 distinct examples to
+- **two-examples**: A claimed strength needs at least 2 distinct examples to
   count as a pattern. One example is "emerging" or "one-time," not a demonstrated strength;
-  label it that way rather than overstating. (Applies to talent-card strengths/growth and
-  promo-doc capability claims.)
+  label it that way rather than overstating. (Applies to talent-card strengths and
+  promo-doc capability claims. A talent-card growth area is a forward ask in the
+  "should strengthen" form and takes no such label.)
 - **sbi-structure** (talent-card, work-summary): Each evidence example should map to Situation ->
   Behavior -> Impact, with Behavior (what THIS person specifically did) as the bulk and Situation
-  kept short. Flag examples that are all context and no distinct individual behavior. A promo-doc
-  uses STAR instead (section H, star-situation and journey-in-action).
+  kept short. Flag examples that are all context and no distinct individual behavior. In a
+  talent card the three run as told sentences in that order (why the work mattered, what the
+  person did with the principle tied to it, the measured result), never as labels and never as a
+  list of dated artifacts. A promo-doc uses STAR instead (section H, star-situation and
+  journey-in-action).
 - **principle-citation** (promo-doc): follow `principles.print_line` and
   `principles.cite_per_statement` in the glossary. `print_line` `false` (default, D61): no
   principles line in the manager's stories, the providers' quotes carry the principles. `print_line`

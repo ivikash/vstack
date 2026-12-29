@@ -50,16 +50,18 @@ The rules below are talent-card-specific and are NOT covered by house-rules; fol
   table in section 2 prose ("held `rating.top` in 2022 Q3 and 2023 Q1 ..."). That table is
   section 1's job; repeating it reads as padding.
   Section 2 argues what the person DID, not what their past ratings were.
-- BE BALANCED. Section 2 always ends with genuine Growth Areas, not only strengths.
-- A claimed strength or growth area needs at least 2 distinct examples to read as a
-  pattern; with only one, call it "emerging" rather than overstating it. Attribute honestly:
-  distinguish what the person led from what they contributed to, and keep example structure
-  situation-behavior-impact (SBI) so each claim shows the person's own action and its result.
+- BE BALANCED. Section 2 always holds genuine Growth Areas, not only strengths.
+- A claimed strength needs at least 2 distinct examples to read as a pattern. With only
+  one, call it "emerging" rather than overstating it. A growth area is a forward ask (see
+  section 2 below), so it needs no such label. Attribute honestly: distinguish what the
+  person led from what they contributed to. Each example tells why the work mattered, what
+  the person did and what resulted, in that order, so each claim shows the person's own
+  action and its result.
 - ONE DELIVERABLE, ONE ROLE. Use a given deliverable once: either as an owned sub-scope
   strength OR as the growth lever, never both. State shared/co-owned attribution the first
-  time you cite it (the strength paragraph); do NOT re-use that same deliverable in Growth
+  time you cite it (the work paragraph). Do NOT re-use that same deliverable in Growth
   Areas to argue the person lacks ownership. A card that calls a project "owned end to end"
-  in paragraph 1 and "credited to others" in paragraph 3 contradicts itself and fails
+  in a work paragraph and "credited to others" in Growth Areas contradicts itself and fails
   calibration. Growth Areas must rest on a DIFFERENT deliverable or an unclaimed gap.
 - MISSING METRIC MARKER. When impact is not in the evidence, write
   `[TO CAPTURE: <specific metric> - not in current evidence]`, not bare "NA". This is a
@@ -77,37 +79,69 @@ The rules below are talent-card-specific and are NOT covered by house-rules; fol
 ## Section formats (the part that matters most)
 
 Follow [template.md](template.md) exactly. The two sections you write have DIFFERENT
-shapes, and getting the shape right is as important as the content:
+shapes, and getting the shape right is as important as the content. Both are written in
+the narrative voice: the card reads as the manager telling the person's cycle to a room,
+never as a dated list of artifacts.
 
-- **Section 2, Rating Rationale / Key Talking Points = PROSE, EXACTLY FOUR paragraphs,
-  in this fixed order** (no orienting preamble sentence, no fifth paragraph):
-  1. **Major delivery** - the flagship delivery work this cycle (role, scope, realized
-     impact), anchored to one principle from the glossary in bold.
-  2. **Operational excellence contribution** - OE/COE, on-call, alarms, deprecations,
-     tooling/automation, reliability/security hardening, quantified where possible,
-     anchored to one principle from the glossary in bold.
-  3. **Growth Areas** - the paragraph begins with `**Growth Areas:**`; honest, concrete,
-     principle-anchored, grounded in the work. Name each gap with ONE concrete example, not an
-     exhaustive audit. This is a manager's calibration note, not a code review: do not
-     itemize every open CR, missing approval, or TODO ("open with zero approvals, disables
-     X behind a TODO" belongs in a review comment). State the pattern, then move on.
-  4. **Manager Support** - the paragraph begins with `**Manager Support:**`; first person
-     ("I will support him/her by ..."), concrete actions for next cycle.
-  Paragraphs 1 and 2 lead with the principle, then give concrete evidence, scope, and measurable
-  result with specifics woven inline. Do NOT bullet this section.
+- **Section 2, Rating Rationale / Key Talking Points = PROSE, in this fixed order**
+  (no orienting preamble sentence, no bullets, no sub-headings):
+  1. **Work paragraphs**, two (a caller may allow a third for a senior card). Work is told
+     by period: for a full-year cycle the first paragraph covers the first half and the
+     second covers the second half.
+     - The first sentence of the first paragraph is the tenure sentence: the person's first
+       name, the current title and the time in role, exactly as the caller's Background
+       gives it. Name the organisation only when the evidence holds it.
+     - Each paragraph names its period in words (a half, a quarter, or a month with its year).
+     - Each paragraph ties at least one principle from the glossary to what the person did,
+       in bold, inside the sentence ("demonstrated **`principles.example_2`** by writing
+       ..."). At most three bold principles in one paragraph. No paragraph opens with a bold
+       principle label.
+     - One sentence says why the flagship mattered to a customer or the team, before or
+       with the action.
+  2. **Operational paragraph**, one, opened with the caller's operational phrase: OE/COE,
+     on-call, alarms, deprecations, tooling/automation, reliability and security hardening,
+     quantified where possible. The same inline principle rule applies. A role the person
+     held (on-call lead, facilitator, mentor, onboarding buddy) is named with its duration.
+  3. A line that holds only the bold label `**Growth Areas:**`.
+  4. **Growth paragraph**, one. Two or three sentences of the form "<Name> should strengthen
+     **<principle>** by <the behaviour expected at the next level>". One concrete incident
+     from the cycle may follow one of them. A growth area is what the person does next,
+     never a defect word. This is a manager's calibration note, not a code review: do not
+     itemize every open change, missing approval, or TODO.
+  5. **Support paragraph**, one, first person: "I will support <his, her, their or Name's>
+     growth by <two to four actions>", with the pronoun the rest of the card uses. An action
+     comes from the manager's own record. When the record does not hold the plan, end the
+     paragraph with `(TO BE CONFIRMED)`. A caller who is not the person's manager supplies
+     no plan, and the card then has no support paragraph.
 
-- **Section 3, Key Deliverables & Achievements = BULLETED, grouped by theme.**
-  Order: optional `### Shoutouts`, optional `### Feedback Providers`, then `### Key
-  Deliverables`.
-  - `### Shoutouts` holds ONLY corroborated recognition: each bullet has a date, the
-    author, and a link. Recognition you cannot corroborate does NOT go here and is NEVER
-    asserted as fact.
+  Narrative rules for all of section 2:
+  - A link sits on the words it proves ("wrote the [parser design](url)"). A link in round
+    brackets after a clause and a link whose label is only an identifier are both wrong.
+    Identifiers belong to section 3.
+  - Time is told in words or as relative time computed from two source dates ("20 days
+    after its report", "within two weeks"). Keep an exact date only where a number needs
+    its measurement window.
+  - Shared work names who led or designed it, by role, in the same sentence as the person's
+    own part.
+  - Work that did not finish is named as not delivered, in review, or on in <n> of <m>
+    places, with the one reason and what remains.
+  - When the caller supplies last cycle's card, one sentence says which of its actions or
+    growth areas this cycle closed, with a link to that card. Never copy a rating from it.
+
+- **Section 3, Key Deliverables & Achievements = BULLETED.**
+  Order: `### Feedback Providers`, optional `### Shoutouts`, then `### Key Deliverables`.
   - `### Feedback Providers` lists named providers for calibration: each is a person, their
     relationship to the work, and `[TO BE COLLECTED: feedback text]`. This is where
     uncorroborated recognition and expected reviewers go, honestly marked.
-  - `### Key Deliverables` uses bold theme-group headers and terse bullets: deliverable
-    name, role (Owner / Lead / Contributor), date or quarter, quantifiable impact, and
-    artifact / code-review / ticket links. Do NOT write this section as prose.
+  - `### Shoutouts` holds ONLY corroborated recognition dated inside the cycle: each bullet
+    has the date, who gave it (author or role), a link, and what the page says it was for.
+    Words in quotation marks are the author's exact words. Recognition you cannot
+    corroborate does NOT go here and is NEVER asserted as fact.
+  - `### Key Deliverables` holds three to six groups. Each group is one bold line, the
+    deliverable, the role (Owner / Lead / Contributor) and its period in brackets, with a
+    status after the bracket when the work is not delivered. Under it, one to four terse
+    bullets, each one link whose label is the identifier or the artifact type, a colon, and
+    what it is. Do NOT write this section as prose.
 
 ## Built-in validation loop (always, before returning)
 
@@ -135,5 +169,7 @@ Return only the finished card.
 Stop and re-read the rule when you see yourself producing any of these, on top of the shared list:
 
 - a rating letter or word in section 2 prose
-- a growth area with no example of the behaviour behind it
+- a growth area written as a defect, or with no behaviour to strengthen
+- a paragraph that opens with a bold principle label, or a link in brackets after a clause
+- more than two exact dates in section 2
 - a principle cited that is not in the glossary list
