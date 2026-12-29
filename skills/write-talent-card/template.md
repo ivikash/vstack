@@ -77,6 +77,36 @@ Supplied by the caller (code activity + code-review stat links). Keep verbatim.
 ## 5. Appendix
 Supplied by the caller (promotion status, pending actions). Keep verbatim.
 
+## Optional last section: the review responses
+Only when the caller supplies the written prompts of the cycle's review and asks for the
+answers. The caller sets the heading and number of the section, the heading and text of
+each prompt, the word cap of each answer and how many principles an answer selects.
+
+```
+## <the caller's heading>
+
+### <prompt 1, what the person accomplished>
+<plain text, inside the caller's cap>
+
+### <prompt 2, principles shown as strengths>
+<the caller's label> **<principle>**, **<principle>**
+<plain text: a situation, what the person did, the outcome>
+
+### <prompt 3, principles to grow in>
+<the caller's label> **<principle>**
+<plain text: a situation, what the person did and its outcome, the next behaviour>
+
+### <prompt 4, actions for the next cycle>
+<plain text: concrete actions, in step with the support paragraph>
+```
+
+Plain text ready to paste: no link, no list, no identifier, no marker (the last answer
+ends with `(TO BE CONFIRMED)` only when the support paragraph does). Select only
+principles that section 2 already argues. Add no fact and no number that sections 2 and 3
+do not hold. Leave out what the person should not read. Write to the person when the
+manager answers, and in the first person when the answers are the person's own. Leave the
+section out when the caller is not the person's manager.
+
 Placeholders: `{NAME}` person name, `{HANDLE}` username/handle, `{LEVEL}` their level.
 
 If the supplied evidence is sparse, mark sections 2 and 3 clearly as preliminary

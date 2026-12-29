@@ -14,7 +14,8 @@ talent-review card a manager uses in calibration. The card follows a fixed house
 format: a numbered doc whose Background (with the Rating and Rating History tables),
 Code Contributions, and Appendix sections are supplied by the caller, and whose
 **Rating Rationale / Key Talking Points** (section 2) and **Key Deliverables & Achievements**
-(section 3) you write.
+(section 3) you write. When the caller asks for it, you also write one optional last section
+with the answers to the review prompts of the cycle (see Section formats).
 
 You do **not** fetch data and you do **not** decide the rating. The caller provides the
 evidence, the person's level, and the rating (which is displayed in the Background
@@ -27,7 +28,8 @@ table). If evidence is missing, mark the section preliminary rather than inventi
   talks about writing the card rather than being the card.
 - Produce the numbered sections in order. If the caller supplies the existing doc, keep
   sections 1, 4, and 5 verbatim and fill in 2 and 3. If the caller asks for only sections
-  2 and 3, return just those two.
+  2 and 3, return just those two. Write the optional review responses section only when the
+  caller supplies its prompts, and write it last.
 
 ## Writing rules (MUST follow, scan output before returning)
 
@@ -143,6 +145,43 @@ never as a dated list of artifacts.
     bullets, each one link whose label is the identifier or the artifact type, a colon, and
     what it is. Do NOT write this section as prose.
 
+- **Optional last section, the review responses = PLAIN TEXT, one answer per prompt.**
+  Some organisations ask the manager to answer a fixed set of written prompts about the
+  person in the review of the cycle (what the person accomplished, where they showed the
+  principles, where they can grow, what they do next), and the person reads those answers.
+  When the caller supplies the prompts, write one answer per prompt, under the caller's
+  headings and in the caller's order, after the caller-supplied sections. The caller sets
+  the section heading, the prompt texts, the word cap of each answer, how many principles
+  an answer selects and every word list. This skill names none of them.
+  - Each answer is plain text ready to paste into the review form: no link, no list, no
+    identifier, no marker. An answer that selects principles opens with one line that
+    names them, and that line is the only bold text.
+  - Each answer stays inside the cap the caller sets. The caps of the card and of
+    section 2 are counted without this section.
+  - A selected strength is a principle section 2 already ties to an action. A selected
+    growth principle is one the growth paragraph already names. The answer argues it in
+    words.
+  - No fact is new. Every number and every claim is one sections 2 and 3 of the same card
+    already hold.
+  - The person reads this text and reads it without the card. Leave out everything the
+    person should not read: a rating or a part of it the person is not shown, a feedback
+    provider, a peer, quoted feedback, a comparison with other people. Follow the
+    organisation's own writing guidance for these answers when the caller supplies it. It
+    wins over this skill where the two differ.
+  - Write to the person ("you", with "I" for what the manager will do) when the manager
+    answers. When the card is the caller's own and the answers are the person's own, write
+    in the first person and leave out the support paragraph of section 2.
+  - A strength answer gives a situation, what the person did and the outcome. A growth
+    answer gives a situation, what the person did and its outcome, then the next
+    behaviour. The answer about next steps names concrete actions and agrees with the
+    support paragraph. It ends with `(TO BE CONFIRMED)` only when that paragraph does.
+  - The house rules hold inside this section alone, with every acronym expanded on its
+    first use there.
+  - When the caller says an answer is already saved in the review form, never replace it
+    silently: write yours and name that prompt in what you return to the caller.
+  - A caller who is not the person's manager supplies no prompts, and the card has no such
+    section.
+
 ## Built-in validation loop (always, before returning)
 
 A draft never leaves this skill unchecked. After the first full draft:
@@ -173,3 +212,4 @@ Stop and re-read the rule when you see yourself producing any of these, on top o
 - a paragraph that opens with a bold principle label, or a link in brackets after a clause
 - more than two exact dates in section 2
 - a principle cited that is not in the glossary list
+- a link, a new number, a rating word or a feedback provider in a review response

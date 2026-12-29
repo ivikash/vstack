@@ -74,6 +74,22 @@ Severity key: **blocker** = unfit to share, **major** = weakens the doc, **minor
     remains, no sentence says why the flagship mattered to a customer or the team, a growth
     area is not a "should strengthen **<principle>** by <behaviour>" sentence, or last
     cycle's card was supplied and no sentence says what this cycle closed from it.
+  - talent-card, **review-responses** (major, only when the card holds the optional last
+    section with the answers to the review prompts of the cycle): each answer is text the
+    person reads, pasted as it stands. Fail, quoting the text, when: an answer holds a
+    link, a list, an identifier or a marker (the last answer may end with
+    `(TO BE CONFIRMED)` only when the support paragraph of section 2 does), an answer runs
+    past the cap the caller sets, an answer that selects principles has no line naming
+    them or selects one that section 2 does not argue, an answer holds a number or a claim
+    that sections 2 and 3 do not hold, an answer holds something the person should not
+    read (a rating the person is not shown, a feedback provider, a peer, quoted feedback,
+    a comparison with other people), an answer is not in the voice of its writer (to the
+    person when the manager answers, the first person when the answers are the person's
+    own), a strength or growth answer gives no situation with what the person did and the
+    outcome, a growth answer judges the person where it could name the next behaviour, or
+    the answer about next steps names no concrete action or contradicts the support
+    paragraph. The section is absent, and that is no finding, when the caller is not the
+    person's manager or supplies no prompts.
   - work-summary: a Summary table at the very top (columns Category, Project Title,
     Project Summary, Impact, Collaborators; sorted by impact, highest first), then the
     detail sections in that same order, then a Known Gaps and Honest Assessment section.
