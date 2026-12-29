@@ -19,7 +19,7 @@ case-insensitively, and an H2 may carry a `N. ` prefix (`## 2. Scope of role`).
 **Why now?**                        bold-only line
 ### Evidence                        `### Examples` is accepted
 #### [<Dimension>]                  one per dimension of the rubric
-#### <criterion sentence>           one or more per dimension, verbatim from the rubric
+#### <criterion sentence(s)>        verbatim from the rubric, the criteria of a dimension on one heading line
 **<Project title>**                 bold-only line, the plain project name, optional gloss in round brackets
 <context paragraph(s)>              ends in a goal sentence
 <action paragraph(s)>
@@ -41,9 +41,9 @@ Sources used: ... Sources unavailable: ...   last line of a workflow draft
 | Promotion information | a table whose first column is `#`, one row per field. The lint reads the rows `Employee name`, `Current title`, `Proposed title` and `Time in current level` (lint required-section, scope-no-candidate, scope-current-level, tenure-months) |
 | Introduction | the bold-only line `**Why now?**` under `### Introduction`, then one to five prose paragraphs |
 | Dimension | `#### [<Dimension>]`, the dimension name from the rubric in square brackets (`#### [Ambiguity]`) |
-| Criterion | `#### <criterion sentence>` under its dimension, the rubric's sentence word for word. A dimension holds one or more (lint story-shape) |
+| Criterion | `#### <criterion sentence>` under its dimension, the rubric's sentence word for word. Write the criteria of one dimension on one heading line, the sentences following one another. A document with one heading per criterion still passes (lint story-shape) |
 | Story title | a bold-only line under a criterion heading, the plain project name with an optional gloss in round brackets: `**Breakwater Credentials (shared credential cache)**`. No `(primary)`, no criterion in the title, no `### <Project>: <Criterion>` heading, no `**Headline**` line, no `**Qn YYYY, <Project>:**` lead, no printed `**Situation**`, `**Task**`, `**Action**` or `**Result**` label (lint story-title) |
-| Story once | two story titles never name the same project. The project is the title text before its first `:` or `(` (lint story-once) |
+| Story once | two story titles never name the same project. The project is the title text before its first `:` or `(`. A prefix the caller declares as a category of several projects (`PROMO_LINT_STORY_CATEGORIES`) is not a project, and the whole title is compared (lint story-once) |
 | Story parts | three or more prose paragraphs with no labels: context that ends in a goal sentence (`with the goal of`, `with the goal that`, `Her goal was`, `His goal was`, `Their goal was`, `The goal was`), action, and a result paragraph that opens `As a result` (lint story-parts) |
 | List story | a criterion that is a list by nature (review record, on-call record) is a short list of examples, not a story in three parts. The lint treats a block as a list story when its title matches `PROMO_LINT_LIST_STORIES` (default `on-call\|code review\|review record\|operations`) or when the block under the criterion has no bold title |
 | Quote | optional. A block quote under its story with the words in quotation marks, then the writer's name and role on the lines that follow, name first: `> "<verbatim words>"`, `>`, `> <Name>, <role>`. No `(TO BE COLLECTED: quote ...)` placeholder, a story with no quote has no quote block (lint quote-form) |
@@ -55,14 +55,14 @@ Sources used: ... Sources unavailable: ...   last line of a workflow draft
 | Sources line | `Sources used: ... Sources unavailable: ...` as the LAST line of a workflow draft, no semicolon |
 | Heading words | no heading contains leverage, play, strategic, proactive, cultivat-, drive alignment, synerg-, holistic or paradigm (lint plain-headings) |
 | Empty headings | no heading with nothing under it before the next heading of the same or a higher level. A dimension heading followed by its criterion heading is the one exception (lint empty-heading) |
-| Review ids | a code review id (`CR-<n>`, `PR #<n>`, a `/pull/<n>` or `/reviews/<n>` link) sits in the action paragraphs of at most one story (lint one-cr-once) |
+| Review ids | a code review id (`CR-<n>`, `PR #<n>`, a `/pull/<n>` or `/reviews/<n>` link) sits in the action paragraphs of one story. A repeat in a second story is one sentence at most (lint one-cr-once, a warning) |
 | Unfetchable links | a link to a document host the writer cannot fetch sits in a sentence ending `(TO BE CONFIRMED)` or carrying `(SUPPORTED)` after the ownership audit verified it (lint marker-direction) |
 | Scope of role | the team and the level pair only, copied from the scope file. Two or more paragraphs: the team and its scale in as many paragraphs as the team needs, then one last paragraph on what the proposed level does on this team, which names the proposed title or its initials (lint scope-current-level). No candidate name or alias, no hire or join date, no "joined" or "hired", no prior-team sentence (lint scope-no-candidate) |
 | Tenure | the `Time in current level` row carries a month count, and every tenure figure in Why now is in months. Never days (lint tenure-months) |
 | Percentages | a sentence with a percentage carries the values behind it in round brackets after it, with ` to `, ` of ` or ` against `: `cut failures by 99.7% (4,200 a day to 11 a day)`, `40% (120 of 300 pipelines)` (lint percent-has-pair warning, and relative-first in Why now) |
 | Dates | a kept date is a month name with its year (`November 2025`) or MM/DD/YYYY. No YYYY-MM-DD outside a URL, a link target or the frontmatter, and no `M/YYYY` or `MM/YYYY` in prose (lint date-format). At most three absolute dates in one story (lint date-density warning) |
 | Activity counts | a project story gives no count of code reviews, commits, comments, packages or revisions as proof (lint no-activity-counts warning) |
-| Why now | one to five prose paragraphs, at most 500 words, no bullet, no sub-heading, no marker. Links sit on the words they prove. Sentence one carries the months in level and neither a review count nor a trait word (lint why-now-opener). The roll-up sentence, with at least two counts by type outside brackets, is one of the two sentences after the opener in the first paragraph (lint why-now-rollup). Every later paragraph names the candidate in its first sentence (lint why-now-shape). No sentence over 60 words (lint why-now-sentence-shape) |
+| Why now | one to five prose paragraphs, at most 500 words, no bullet, no sub-heading, no marker. Links sit on the words they prove. One of the first two sentences carries the months in level, and sentence one carries neither a review count nor a trait word (lint why-now-opener). The roll-up sentence, with at least two counts by type outside brackets, is one of the two sentences after the opener in the first paragraph, or one of the first two of the second paragraph (lint why-now-rollup). Every later paragraph names the candidate in its first sentence (lint why-now-shape). No sentence over 60 words (lint why-now-sentence-shape) |
 | Trait words | no word from the `no-superlatives` banlist or trait words and no claim phrase in Why now or a story paragraph. The phrases `diving deep`, `dive deep` and `dove deep`, the principles line, criterion headings and quote blocks are exempt. A trait word inside quotation marks in a sentence is a warning (lint no-trait-words) |
 | Ordering words | a story sentence with first, before, then, after or earlier links two or more artifacts only when their dates (MM/DD/YYYY in the sentence, or the run's `--dates` csv) agree with the words (lint ordering-stamped) |
 | Printed dates beside links | the `--dates` csv holds the SHIPPED date of each artifact, and a MM/DD/YYYY printed within 40 characters of a linked artifact equals that artifact's csv date (lint dates-printed-match-csv, dates-csv-coverage warning) |
@@ -132,8 +132,8 @@ arguments: --final (markers-final), --impact-data <impact-data.md> (marker-propa
    - Programs appear in the `story-ranking` order. The writer never picks the order.
 
 4. `### Evidence`: one `#### [<Dimension>]` section per dimension of the rubric, in the rubric's
-   order. Under it, each criterion of that dimension as a `#### <criterion sentence>` heading,
-   word for word from the rubric, then the stories that prove it.
+   order. Under it, the criteria of that dimension on one `#### <criterion sentences>` heading
+   line, word for word from the rubric, then the stories that prove them.
 
    - Each project is told once, in one story, with all of its work merged. A criterion with no
      story of its own stays out when the alternative is a repeat.

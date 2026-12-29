@@ -22,6 +22,8 @@ Harbor Telemetry owns the ingest path for 1,400 internal customers; the team run
 
 Dana joined Harbor Telemetry in 2024, authored 212 code reviews since, and started on the Lighthouse Parser, which was the first project. In 790 days as an Engineer II Dana demonstrated exceptional ownership across the Lighthouse Parser, Breakwater Credentials, Seawall Schema and Quayside Tagging, and the team relies on Dana for the hardest problems.
 
+Dana did all of this while the rest of the team was busy elsewhere.
+
 - On Quayside Tagging, Dana shipped tagging for every resource type in all 9 regions.
 
 #### Wins

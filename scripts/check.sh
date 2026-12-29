@@ -141,6 +141,9 @@ cp evals/fixtures/promo-doc-good.readiness.md "$rd/doc.readiness.md"
 #   long.md    one Why now sentence repeated past 500 words fails why-now-shape, one story paragraph repeated past
 #              700 words fails story-length, and the document past 3,900 words warns doc-length
 #   marker.md  one story sentence ending (TO BE CONFIRMED) passes as a draft and fails markers-final with --final
+# opener2.md (the months in level in the second sentence) and rollup2.md (the roll-up at the head of the second
+# paragraph) stay green (N32). category.md (two titles under one prefix) fails story-once and passes it once the
+# prefix is declared in PROMO_LINT_STORY_CATEGORIES (N31)
 # and three variants that stay green: words.md writes the roll-up counts as number words, comments.md carries an
 # HTML comment line before every heading and every bold line, as an export of a live document does, scope4.md
 # carries one more team paragraph in Scope of role. scope1.md (one paragraph) and scopelast.md (a last paragraph
@@ -170,8 +173,15 @@ assert scope3 in src and team in src, "green fixture scope paragraphs not found"
 (out / "scope4.md").write_text(src.replace(team, "The ingest path sits between every device and every dashboard, so a wrong table is a wrong answer with no error.\n\n" + team))
 (out / "scope1.md").write_text(src.replace(src[src.index(team):src.index("## Promotion assessment")], team + " for 1,400 internal customers.\n\n"))
 (out / "scopelast.md").write_text(src.replace(scope3, "A builder at the next level on this team owns a service end to end"))
+opener = "Dana has 26 months in level as an Engineer II after 14 months as an Engineer I on the same team."
+assert opener in src, "green fixture opener not found"
+(out / "opener2.md").write_text(src.replace(opener, "Dana joined Harbor Telemetry as an Engineer I in June 2023 and was promoted to Engineer II in August 2024. She has 26 months in level after 14 months as an Engineer I on the same team."))
+(out / "rollup2.md").write_text(src.replace(opener + roll, opener + "\n\n" + roll.strip()))
+t1, t2 = "**Pier Alarm Cleanup (fewer pages)**", "**Tidewater Schema (one schema source)**"
+assert t1 in src and t2 in src, "green fixture titles for the category variant not found"
+(out / "category.md").write_text(src.replace(t1, "**Service health: Pier Alarm Cleanup**").replace(t2, "**Service health: Tidewater Schema**"))
 PY
-for f in rollup long marker words comments scope4 scope1 scopelast; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
+for f in rollup long marker words comments scope4 scope1 scopelast opener2 rollup2 category; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
 { python3 scripts/promo-lint.py "$rd/rollup.md" >"$rd/out4" 2>&1 || true; }; grep -q '^why-now-rollup' "$rd/out4" || { say promo-lint "FAIL: a roll-up sentence at the end of Why now does not fail why-now-rollup"; fail=1; }
 { python3 scripts/promo-lint.py "$rd/long.md" >"$rd/out5" 2>&1 || true; }
 grep -q '^why-now-shape .*words' "$rd/out5" || { say promo-lint "FAIL: a Why now over 500 words does not fail why-now-shape"; fail=1; }
@@ -179,13 +189,15 @@ grep -q '^story-length ' "$rd/out5" || { say promo-lint "FAIL: a story over 700 
 grep -q '^warning doc-length ' "$rd/out5" || { say promo-lint "FAIL: a document over 3,900 words does not warn doc-length"; fail=1; }
 python3 scripts/promo-lint.py "$rd/marker.md" >"$rd/out6" 2>&1 || { say promo-lint "FAIL: a draft with one (TO BE CONFIRMED) story sentence fails without --final"; sed 's/^/    /' "$rd/out6"; fail=1; }
 { python3 scripts/promo-lint.py --final "$rd/marker.md" >"$rd/out7" 2>&1 || true; }; grep -q '^markers-final ' "$rd/out7" || { say promo-lint "FAIL: a marker outside Feedback does not fail markers-final with --final"; fail=1; }
-for f in words comments scope4; do
+for f in words comments scope4 opener2 rollup2; do
   out=$(python3 scripts/promo-lint.py --final "$rd/$f.md" 2>&1) || { say promo-lint "FAIL: the green variant $f.md fails"; echo "$out" | sed 's/^/    /'; fail=1; }
   echo "$out" | grep -q '^warning ' && { say promo-lint "FAIL: the green variant $f.md carries a warning"; echo "$out" | grep '^warning ' | sed 's/^/    /'; fail=1; }
 done
 for f in scope1 scopelast; do
   { python3 scripts/promo-lint.py "$rd/$f.md" >"$rd/out-$f" 2>&1 || true; }; grep -q '^scope-current-level ' "$rd/out-$f" || { say promo-lint "FAIL: $f.md (a Scope of role of one paragraph, or a last paragraph without the proposed title) does not fail scope-current-level"; fail=1; }
 done
+{ python3 scripts/promo-lint.py "$rd/category.md" >"$rd/out-cat" 2>&1 || true; }; grep -q '^story-once service health' "$rd/out-cat" || { say promo-lint "FAIL: two titles under one prefix do not fail story-once without PROMO_LINT_STORY_CATEGORIES"; fail=1; }
+{ PROMO_LINT_STORY_CATEGORIES='service health' python3 scripts/promo-lint.py "$rd/category.md" >"$rd/out-cat2" 2>&1 || true; }; if grep -q '^story-once ' "$rd/out-cat2"; then say promo-lint "FAIL: a declared category prefix still fails story-once"; fail=1; fi
 rm -rf "$rd"
 # the red fixture must fail (exit 1) and name every rule by its id, the green must pass.
 # both run with their stage documents: --impact-data turns on marker-propagation, --dates
@@ -208,7 +220,7 @@ for r in required-section story-shape story-title story-once story-parts no-see-
 done
 # every warning rule, by id
 for r in pointer-sentence candidate-subject-share date-density percent-has-pair no-activity-counts story-length \
-         section-length principles-line dates-csv-coverage; do
+         section-length principles-line dates-csv-coverage one-cr-once; do
   grep -q "^warning $r " /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: $r did not warn on the red fixture"; fail=1; }
 done
 # the cases inside one rule that a single id would hide

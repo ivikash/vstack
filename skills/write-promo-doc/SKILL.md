@@ -179,9 +179,9 @@ missing, stop and write `questions.md` as "Inputs, and when to refuse" says. The
 
 Write Why now last, from the finished stories, under the bold-only line `**Why now?**`. Procedure:
 
-1. Open with the join date or months in level and the prior experience, from the
-   `candidate-facts` block, in one sentence.
-2. Follow with the roll-up sentence: counts by type of what the candidate delivered (goals of
+1. Open with the join date, the months in level and the prior experience, from the
+   `candidate-facts` block, in one or two sentences.
+2. Follow with the roll-up sentence, in the same paragraph or at the head of the next: counts by type of what the candidate delivered (goals of
    the organisation, launches, recognised wins, a fix outside the team). Print only the counts
    the sources hold.
 3. Give each program one or two sentences that lead with the candidate's verb and end on the
@@ -337,8 +337,8 @@ Follow [template.md](template.md). Its "Shapes the lint keys on" block holds the
 `scripts/promo-lint.py` checks, and the lint's header lists every countable rule, so none is
 repeated here. What the template cannot say:
 
-- **Evidence** has one section per dimension of the rubric, with that dimension's criteria stacked
-  under it as headings, then the stories. Each project is told once, in one story, with all of its
+- **Evidence** has one section per dimension of the rubric, with that dimension's criteria on one
+  heading line under it, then the stories. Each project is told once, in one story, with all of its
   work merged. A criterion with no story of its own is accepted when the alternative is a repeat.
   No "(see ...)" pointer: a story is complete where it stands and repeats the number it needs.
 - **Context**: state the problem in plain words before the project or the candidate's design, in

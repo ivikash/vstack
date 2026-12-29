@@ -48,7 +48,9 @@ Rules of the narrative shape. F fails, W warns:
                            `**Headline**` line, a `**Qn YYYY, ...:**` lead and a printed
                            `**Situation**`, `**Task**`, `**Action**` or `**Result**` label
     story-once          F  two story titles that name the same project, the text before the first
-                           `:` or `(`. It took over one-story-once
+                           `:` or `(`. A prefix that matches PROMO_LINT_STORY_CATEGORIES is a
+                           category of several projects and the whole title is compared (N31).
+                           It took over one-story-once
     story-parts         F  a project story has three or more paragraphs, a goal sentence before the
                            result (GOAL) and a paragraph that opens `As a result`. A list story is
                            exempt: its title matches PROMO_LINT_LIST_STORIES (default LIST_STORIES)
@@ -75,11 +77,12 @@ Rules of the narrative shape. F fails, W warns:
                            sub-heading, no marker, and every paragraph after the first names the
                            candidate in its first sentence. Links are allowed. It took over
                            why-now-length and why-now-no-markers
-    why-now-opener      F  the first Why now sentence carries a month count, and neither a review
-                           count nor a trait word
+    why-now-opener      F  one of the first two Why now sentences carries a month count, and the
+                           first carries neither a review count nor a trait word (N32)
     why-now-rollup      F  the roll-up sentence, with at least two counts outside brackets (digits
                            or number words up to twelve), is one of the two sentences after the
-                           opener in the first paragraph. A roll-up only at the end fails
+                           opener in the first paragraph or one of the first two of the second
+                           paragraph (N32). A roll-up only at the end fails
     no-provider-talk    F  a narrative sentence that reports feedback as feedback (PROVIDER_TALK)
     no-provider-names   F  a name from the first name column of the Feedback summary table in Why
                            now, a story paragraph or Best reasons not to promote, outside a quote
@@ -139,7 +142,8 @@ Rules kept from the earlier rounds, each on the new anchors:
     no-star-labels      a printed `Ownership:` sentence in a story
     credit-not-subtraction  a story sentence matching SUBTRACTION_CREDIT (the regex is published in
                         template.md for the contract twin)
-    one-cr-once         one code review id in the action paragraphs of at most one story
+    one-cr-once         W  one code review id in the action paragraphs of at most one story. A
+                           warning since N33: a repeat outside its story is allowed in one sentence
     story-links         a titled story with no link
     ordering-stamped    a story sentence with first, before, then, after or earlier that links two
                         or more artifacts whose dates run against the words (MM/DD/YYYY in the
@@ -1088,9 +1092,14 @@ def dimension_blocks(body):
     return out
 
 
-def project_key(title):
-    """The project a story title names: its text before the first `:` or `(` (story-once)."""
-    return re.split(r"[:(]", title, 1)[0].strip().lower()
+def project_key(title, categories=None):
+    """The project a story title names: its text before the first `:` or `(` (story-once). A
+    prefix that matches PROMO_LINT_STORY_CATEGORIES is a category that holds several projects, so
+    the whole title is the key (N31)."""
+    key = re.split(r"[:(]", title, 1)[0].strip().lower()
+    if categories and categories.fullmatch(key):
+        return title.strip().lower()
+    return key
 
 
 def lint_title_lines(lines, lo, hi, fail):
@@ -1129,6 +1138,12 @@ def lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check
         list_rx = re.compile(LIST_STORIES, re.I)
     hosts, exempt = unverified_hosts(), exempt_links()
     told, review_sites, marked_projects, by_dim = {}, {}, {}, {}
+    categories = None
+    if os.environ.get("PROMO_LINT_STORY_CATEGORIES", "").strip():
+        try:
+            categories = re.compile(os.environ["PROMO_LINT_STORY_CATEGORIES"].strip(), re.I)
+        except re.error as e:
+            fail("story-once", "document", f"PROMO_LINT_STORY_CATEGORIES is not a regular expression ({e}), no title prefix is read as a category")
     keys = sorted({project_key(t) for _, _, t, _ in blocks if t})
     subject_hits, subject_total, subject_offenders = 0, 0, []
     for dim, crit, title, body in blocks:
@@ -1138,7 +1153,7 @@ def lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check
         if title is not None:
             if PRIMARY.search(title):
                 fail("story-title", sec, "`(primary)` in the title, the title is the plain project name with an optional gloss in round brackets")
-            told.setdefault(project_key(title), []).append(f"{dim} > {title}")
+            told.setdefault(project_key(title, categories), []).append(f"{dim} > {title}")
             n = words(body)
             counts.append(f"words {sec}: {n} (warn above {CAP_STORY_WARN}, cap {CAP_STORY})")
             by_dim.setdefault(dim, []).append(n)
@@ -1241,7 +1256,7 @@ def lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check
             fail("story-once", key, f"told under {len(secs)} titles: {', '.join(secs)}, a project is one story with all of its work merged")
     for rid, secs in review_sites.items():
         if len(secs) > 1:
-            fail("one-cr-once", rid, f"review id in the action paragraphs of {len(secs)} stories: {', '.join(secs)}, keep it where the claim lives")
+            warnings.append(f"warning one-cr-once {rid}: review id in the action paragraphs of {len(secs)} stories: {', '.join(secs)}, a repeat outside its story is one sentence at most (N33)")
     for dim, ns in by_dim.items():
         total = sum(ns)
         counts.append(f"words section {dim}: {total} over {len(ns)} stories (warn above {CAP_SECTION} words)")
@@ -1498,16 +1513,17 @@ def lint(text, impact=None, dates=None, final=False):
                 fail("why-now-shape", sec, f"a paragraph after the first does not name the candidate in its first sentence, lead with her verb: `{excerpt(lead)}`")
         raw = [s for p in paras for s in sentences(p)]
         first = sentences(paras[0].replace("**", "")) if paras else []
-        rollup = next((s for s in first[1:1 + ROLLUP_WINDOW] if rollup_counts(s) >= 2), None)
+        second = sentences(paras[1].replace("**", ""))[:ROLLUP_WINDOW] if len(paras) > 1 else []
+        rollup = next((s for s in first[1:1 + ROLLUP_WINDOW] + second if rollup_counts(s) >= 2), None)
         if first and rollup is None:
             last = raw[-1].replace("**", "") if raw else ""
-            where = f"the roll-up `{excerpt(last)}` sits at the end, move it behind the opener" if rollup_counts(last) >= 2 and last not in first[:1 + ROLLUP_WINDOW] else f"none of the {ROLLUP_WINDOW} sentences after the opener carries two counts"
-            fail("why-now-rollup", sec, f"the roll-up sentence (counts by type of what the candidate delivered, at least two) follows the opener in the first paragraph: {where}")
+            where = f"the roll-up `{excerpt(last)}` sits at the end, move it behind the opener" if rollup_counts(last) >= 2 and last not in first[:1 + ROLLUP_WINDOW] else f"none of the {ROLLUP_WINDOW} sentences after the opener, and none of the first {ROLLUP_WINDOW} of the second paragraph, carries two counts"
+            fail("why-now-rollup", sec, f"the roll-up sentence (counts by type of what the candidate delivered, at least two) follows the opener, in the first paragraph or at the head of the second (N32): {where}")
         for k, s_raw in enumerate(raw):
             s = s_raw.replace("**", "")
             if k == 0:
-                if not MONTHS.search(s):
-                    fail("why-now-opener", sec, f"first sentence carries no month count, open with the months in level and the prior experience (D57): `{excerpt(s)}`")
+                if not any(MONTHS.search(x) for x in first[:2]):
+                    fail("why-now-opener", sec, f"neither of the first two sentences carries a month count, open with the months in level and the prior experience (D57, N32): `{excerpt(s)}`")
                 rc = REVIEW_COUNT.search(s)
                 if rc:
                     fail("why-now-opener", sec, f"`{rc.group(0)}` is a review count, it belongs in the closing paragraph on operations and review, not sentence one (D57): `{excerpt(s)}`")
@@ -1597,7 +1613,7 @@ def main(argv):
               "  --counts       also prints words per story, dimension and document, links per story and marker counts, for a before/after comparison of a shortening\n"
               "  --impact-data  the impact-data stage document (one table row per figure, status in the last cell), turns on marker-propagation\n"
               "  --dates        `url,date` rows (MM/DD/YYYY or YYYY-MM-DD, the SHIPPED date) for the linked artifacts, read by ordering-stamped and dates-printed-match-csv\n"
-              "  environment    PROMO_LINT_LIST_STORIES (regex of story titles that are lists by nature), PROMO_LINT_CANDIDATE_PRONOUN, PROMO_LINT_CANDIDATE_ALIAS,\n"
+              "  environment    PROMO_LINT_LIST_STORIES (regex of story titles that are lists by nature), PROMO_LINT_STORY_CATEGORIES (regex of title prefixes that are a category, not a project), PROMO_LINT_CANDIDATE_PRONOUN, PROMO_LINT_CANDIDATE_ALIAS,\n"
               "                 PROMO_LINT_HOUSE_RULES, PROMO_LINT_UNVERIFIED_HOSTS, PROMO_LINT_LINK_EXEMPT")
         return 2
     impact = impact_rows(impact_path) if impact_path else None
