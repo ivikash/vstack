@@ -99,10 +99,12 @@ Severity key: **blocker** = unfit to share, **major** = weakens the doc, **minor
     detail sections in that same order, then a Known Gaps and Honest Assessment section.
     Each project has Summary, Timeline, Task, Challenges, Action, Result, Artifacts, in
     that order.
-  - promo-doc: Header block, `## Scope of Role`, `## Why now?`, `## Evidence` with one
-    `### <Project>: <Criterion>` story per project, `## Best reasons not to promote`,
-    `## Feedback Summary`, optional `## Appendix` and `## Feedback`, `Sources used: ... Sources
-    unavailable: ...` as the last line. Exact strings in write-promo-doc/template.md.
+  - promo-doc: the title, `## Promotion information`, `## Scope of role`, `## Promotion
+    assessment` (`### Introduction` with the `**Why now?**` line, `### Evidence` with one
+    `#### [<Dimension>]` section per rubric dimension, its criterion headings and one bold-titled
+    story per project), `## Best reasons not to promote`, `## Work history`, `## Feedback
+    summary`, optional `## Feedback`, `## Cheat sheet` and `## Appendix`. Exact strings in
+    write-promo-doc/template.md.
 - **balance** (blocker for talent-card and promo-doc): Includes genuine growth areas
   (talent card) or a candid, specific "reasons not to promote" (promo doc). A section that
   is empty, hand-wavy, or purely positive fails this rule.
@@ -146,13 +148,13 @@ rules that are NOT generic voice:
   kept short. Flag examples that are all context and no distinct individual behavior. In a
   talent card the three run as told sentences in that order (why the work mattered, what the
   person did with the principle tied to it, the measured result), never as labels and never as a
-  list of dated artifacts. A promo-doc uses STAR instead (section H, star-situation and
-  journey-in-action).
+  list of dated artifacts. A promo-doc story has three parts instead: context, action and result
+  (section H, three-parts-order and problem-first).
 - **principle-citation** (promo-doc): follow `principles.print_line` and
-  `principles.cite_per_statement` in the glossary. `print_line` `false` (default, D61): no
-  principles line in the manager's stories, the providers' quotes carry the principles. `print_line`
-  `true` and `cite_per_statement` `false`: one roll-up line `<principles.name> demonstrated: X, Y, Z`
-  closes each capability section and no per-statement tags appear. `true`: one principle in bold brackets at
+  `principles.cite_per_statement` in the glossary. `print_line` `true` (default) and
+  `cite_per_statement` `false`: one line `**<principles.name> demonstrated:** X, Y, Z` closes
+  each dimension and no per-statement tags appear. `print_line` `false`: no principles line.
+  `cite_per_statement` `true`: one principle in bold brackets at
   the end of the statement it supports, e.g. `[**principles.example_1**]`, never stacked, never
   forced onto every sentence. Fail a principle that is not in `principles.list` when a list exists. Weave role-guideline "Moving to"
   phrases as short *italic* fragments, never quoted verbatim.
@@ -160,9 +162,9 @@ rules that are NOT generic voice:
 ## D. Length and tone (minor)
 
 - **section-length**: No single section is a wall of text. Talent card stays scannable;
-  work-summary fields are tight; promo-doc paragraphs are focused, not padded. Rough promo-doc
-  guidance (advisory, by target level): Scope of Role <= 500 words; Introduction 100-200;
-  each evidence example 250-1000; 3-5 examples for a `levels.mid` case, 4-6 for `levels.senior` and above (glossary).
+  work-summary fields are tight; promo-doc paragraphs are focused, not padded. The promo-doc
+  lengths are the lint's (section H, section-length). Rough guidance on the number of stories
+  (advisory, by target level): 3-5 for a `levels.mid` case, 4-6 for `levels.senior` and above (glossary).
 - **specific-over-generic**: Prefer concrete specifics over generic praise
   ("strong engineer", "great team player") that could apply to anyone.
 
@@ -218,236 +220,145 @@ For a leadership status update, in addition to the shared house rules, enforce:
 ## H. Promo-doc rules (`promo-doc` only)
 
 Judgement rules the gate applies to a promotion document, on top of sections A to F. The
-countable twins live in `scripts/promo-lint.py` (word caps, four paragraphs per story and no STAR
-label printed, the quarter lead, a number in the Headline, one quote line per story, exact marker
-spelling, links per story, bare identifiers, the one-paragraph Why now, the trait-word denylist
-read from the house rules) and run before the gate. Each rule below names the quoted-failure
-form the gate prints, in the shape `[severity] rule -> offending -> fix`. Vocabulary: the Headline
-is the bold first line of a story (glossary), the criterion is a dimension of the caller's rubric.
-A story's four prose paragraphs carry no labels (owner decision D28), so "situation", "task",
-"action" and "result" below name the first, second, third and fourth paragraph after the Headline.
+countable twins live in `scripts/promo-lint.py` and run before the gate. Its header lists every
+rule id, so no count is repeated here. Each rule below names the quoted-failure form the gate
+prints, in the shape `[severity] rule -> offending -> fix`, and every finding quotes the offending
+text. Vocabulary: a dimension is a `#### [<Dimension>]` section of the caller's rubric, a criterion
+is a rubric sentence under it, a story is the block under a bold-only project title. A story has
+three parts with no labels: context (ending in the goal sentence), action, and the result
+paragraph that opens "As a result". A list story is a criterion that is a list by nature (the
+review record, the on-call record).
+
+Document and stories:
 
 - **readiness-first** (blocker): the run holds a readiness table (one row per rubric criterion,
   columns Criterion, Evidence, Met / Partly / Not met, Gap) ending `Readiness: Ready | Ready with
   gaps | Not ready`, and no document exists for a `Not ready` verdict. Prints: `readiness-first ->
   no readiness verdict in the run (or: verdict Not ready at "<line>") -> write gap-analysis.md
   first, return the table and gap list instead of a document when Not ready`.
-- **star-situation** (blocker): a story's first two sentences after the Headline name the customer
-  or stakeholder, the ask, and what was broken or undefined. Fail when the first sentence's
-  grammatical subject is the candidate. Prints: `star-situation -> "<first sentence>" -> open with
-  who needed what and what was undefined, move the candidate's action to the action paragraph`.
-- **star-order** (blocker): the four paragraphs between the Headline and the quote read as
-  situation (the obstacle in concrete nouns, opening with the bold quarter lead), task (what the
-  candidate owned, who handed it over, shared work credited by function in the same sentence),
-  action (the journey, ending with the altitude sentence) and result (dated, with numbers, ending
-  on who uses it now), in that order and with no printed label and no `Ownership:` sentence (D59). Fail when a paragraph
-  carries another part's content, when two parts share one paragraph, or when fewer than four
-  paragraphs exist. Prints: `star-order -> paragraph <n> "<first sentence of the paragraph that is
-  out of place>" reads as <part>, expected <part> -> move it to position <m> (or: split it, or:
-  add the missing <part> paragraph)`.
-- **headline-carries-outcome** (major): the Headline states the outcome, not the project name or
-  the activity. Prints: `headline-carries-outcome -> "<Headline>" -> state what changed for whom,
-  with the number and its baseline`.
-  Note (D87): a code review, ticket or MCM identifier in a Headline is the activity, not the
-  outcome. The lint's `headline-no-identifier` warns on one, the owner decides per draft whether
-  it stays. Prints: `headline-carries-outcome -> "<Headline>" carries "<identifier>" -> move the
-  identifier to the action paragraph and keep the date`.
-- **headline-baseline** (major): the Headline's number carries a baseline it beat or a comparator
-  (from X to Y, N vs M, ahead of a date). Prints: `headline-baseline -> "<Headline>" -> add what the
-  number is compared against`.
-- **journey-in-action** (major): the situation and action paragraphs tell the journey in
-  candidate-led action verbs: what was tried or ruled out, why no off-the-shelf path worked, who
-  the candidate reached out to or aligned. Fail an action paragraph that lists deliverables with
-  no ruled-out option and no other person. Prints: `journey-in-action -> "<action paragraph
-  excerpt>" -> name one option ruled out and why, and who the candidate aligned`. Its countable
-  twin is the lint's `journey-countable` (an action paragraph with no journey verb and no other
-  person named). The lint catches the empty paragraph, this rule judges whether the journey the
-  words claim is a real one.
-- **no-process-leak** (blocker): no sentence in the body talks about the writing of the document
-  (an earlier draft, an evidence pull, the reviewer of the previous version, a readiness row, the
-  order the wins were put in, what is told once below, a working copy, a document's author field,
-  whose names an acknowledgement carries, what is or is not on record, "the diagnosis as hers is",
-  an evidence row, a stage document). The reader meets the work, never the evidence pipeline: the
-  marker form is `(TO BE CONFIRMED)` as the last token of the sentence with no clause saying what is
-  unconfirmed, the stage document holds that (D75). The lint fails the phrases it can match, this
-  rule reads the rest. The frontmatter, the run brief and the Sources
-  line are exempt. Prints: `no-process-leak -> "<sentence>" -> delete it, the document is the
-  document`.
-- **one-cr-once** (major): a code review id appears in the action paragraph of at most one story.
-  A second story that needs it cross-references the first by heading. Why now and the Appendix
-  are exempt. The lint counts the ids it can parse, this rule catches a review named in words.
-  Prints: `one-cr-once -> "<review id>" in "<story A>" and "<story B>" -> keep it where the claim
-  lives, cross-reference the other`.
-- **marker-direction** (major): a link to a document the writer could not fetch sits in a sentence
-  ending `(TO BE CONFIRMED)`, unless the ownership audit verified it and the sentence carries
-  `(SUPPORTED)` or the workflow config exempts the link. And `(TO BE CONFIRMED)` is the marker for
-  a figure whose artifact exists: a sentence with the marker and no link, number or document
-  title in it means the data does not exist yet, so the marker is `(TO BE COLLECTED: <artifact>)`.
-  The lint fails the first and warns on the second, this rule decides the warnings. Prints:
-  `marker-direction -> "<sentence>" -> end it (TO BE CONFIRMED) (or: replace the marker with (TO
-  BE COLLECTED: <artifact>))`.
-- **altitude-test** (major, amended by D60 altitude-two-forms): each story's action paragraph ends
-  with one altitude sentence in one of two forms: the counterfactual `A strong <current level>
-  would have ..., not ...` (D24), or a factual contrast naming who else was engaged (how many were
-  on the call, who was senior, role words backed per `role-words-held`) and what the candidate
-  alone did. A factual contrast whose role words nothing holds fails `role-words-held`, not this
-  rule. Prints: `altitude-test -> story "<heading>" has no altitude sentence -> end the action
-  paragraph with "A strong <current level> would have ..., not ..." or with who else was engaged
-  and what the candidate alone did`.
-- **criterion-fit** (blocker): the criterion in a story's heading matches the marker its situation
-  paragraph carries (Ambiguity: what was undefined and from whose view. Problem Complexity: why
-  the cause was not obvious or who else owned the code). Prints: `criterion-fit -> "<heading>"
-  carries the marker of <other criterion> ("<sentence>") -> move the story under <other criterion>
-  or rewrite the situation paragraph`.
-- **ownership-verdict** (blocker, D21 amended by D59): every ownership verb in a story (led, owned,
-  drove, architected, designed, end-to-end) is backed by an attribution line in the ownership audit
-  (a stage document beside the draft, `ownership-audit.md` in a run directory or
-  `<stem>.ownership.md` beside a fixture) with a verdict SUPPORTED, PARTIALLY SUPPORTED or
-  UNSUPPORTED. No `Ownership:` sentence is printed in the story: a PARTIALLY SUPPORTED verdict is
-  carried as an inline credit by function in the task paragraph (house rule credit-inline), never
-  as a subtraction. Prints: `ownership-verdict -> "<verb>" in "<sentence>" has no audit row (or:
-  audit says UNSUPPORTED, or: PARTIALLY SUPPORTED with no inline credit) -> qualify the verb, add
-  the attribution, or credit the other party in the sentence`.
-- **one-story-once** (major): a project is told in full (more than 80 words) under exactly one
-  heading. Every other mention, in Why now, another story or the Appendix, is one sentence with a
-  cross-reference. Prints: `one-story-once -> "<project>" told under "<heading A>" and "<heading
-  B>" -> keep the fuller telling, replace the other with one sentence and a cross-reference`.
-- **quote-per-story** (major): every story ends with one verbatim quote from a named person with
-  their role, or `(TO BE COLLECTED: quote from <role>)`. Prints: `quote-per-story -> story
-  "<heading>" has <0 or 2+> quotes -> add one verbatim quote with name and role, or the marker`.
-- **why-now-order** (blocker): the "On **Project**," sentences of the Why now paragraph follow the
-  owner's `story-ranking` table, with `why_now.order` from the caller's config breaking ties only
-  (D53), never the writer's choice and never time, and each carries its story's Headline number
-  with its baseline. Prints: `why-now-order -> projects are ordered <observed> against ranking
-  <order> (or: sentence "<sentence>" carries no Headline number) -> reorder by <order>, carry the
-  number`.
-- **why-now-matches-story** (blocker, D84): every Why now clause about a project is a subset of a
-  sentence in that project's story. A scope the story limits (one region, one account, one wave,
-  one change plan) is not widened in Why now: "ran the rollout region by region" fails when the
-  story holds one region, "for every resource type in all 9 regions" fails when the story says
-  4 types and no region. The lint cannot read this, the reviewer puts the Why now clause and the
-  story sentence side by side. Prints: `why-now-matches-story -> Why now "<clause>" widens story
-  "<heading>" sentence "<sentence>" from <story scope> to <Why now scope> -> narrow the clause to
-  the story's scope, or add the wider fact to the story with its evidence`.
-- **why-now-no-list** (major): no Why now sentence names more than three projects, and a project
-  with no story in Evidence is not named in Why now (it goes to the Appendix, D14). The lint
-  checks the one-paragraph shape, this rule reads the sentences. Prints: `why-now-no-list ->
-  "<sentence>" names <n> projects (or: names "<project>", which has no story) -> split it, or move
-  the project to the Appendix`.
-- **why-now-rollup**: now a `scripts/promo-lint.py` rule (12/06/2026), the trait word by `no-trait-words`. Nothing to judge here.
+- **criterion-fit** (blocker): a story sits under the criterion its context argues. Prints:
+  `criterion-fit -> story "<title>" under "<criterion>" argues <other criterion> ("<sentence>") ->
+  move the story under <other criterion> or rewrite the context`.
+- **story-merged** (major): a project is told once, with all of its work in one story. A
+  criterion with no story of its own stays without one when the alternative is a repeat. A second
+  mention elsewhere is at most one sentence that repeats the number it needs. The lint's
+  `story-once` reads the titles, this rule reads a project retold under another title. Prints:
+  `story-merged -> "<project>" told again in "<sentence or title>" -> merge it into the story
+  "<title>"`.
+- **review-evidence-in-body** (major): the review record and the on-call record sit in the body
+  under the criterion that asks for them, never only in an Appendix. Prints:
+  `review-evidence-in-body -> criterion "<criterion>" has its evidence only in "<appendix
+  heading>" -> move the examples under the criterion`.
+- **gap-entries-removed** (major): an entry that reads as a gap, or that carries no outcome, is
+  removed, not repaired. A criterion heading left with nothing is filled with one full story or
+  taken out. Prints: `gap-entries-removed -> "<entry>" states a gap (or: has no outcome) -> remove
+  it, the growth areas hold the gaps`.
+- **three-parts-order** (blocker): the paragraphs of a story read as context, action and result
+  in that order. Fail when a paragraph carries another part's content or two parts share one
+  paragraph. Prints: `three-parts-order -> paragraph <n> "<first sentence>" reads as <part>,
+  expected <part> -> move it (or: split it)`.
+- **problem-first** (major): the first paragraph states the problem in plain words before the
+  project or the candidate's design: why the work mattered and what made it hard, with a number
+  that shows scale, in two to four sentences. The lint's `obstacle-first` warns when no absence
+  precedes the candidate's first sentence, this rule judges whether a reader could say the
+  problem back. Prints: `problem-first -> story "<title>" opens "<first sentences>" -> state the
+  problem and its scale before "<the candidate's first verb>"`.
+- **no-ready-solution** (major): the context never implies a ready solution existed when the
+  candidate's work came first. Prints: `no-ready-solution -> "<sentence>" implies <solution>
+  existed -> say what existed when the candidate started`.
+- **candidate-is-subject** (major): the candidate is the grammatical subject of what the
+  candidate did. A design, a document or a system is never the subject of a sentence about the
+  candidate's own decision. The lint's `candidate-subject-share` counts openings, this rule reads
+  the sentence. Prints: `candidate-is-subject -> "<sentence>" gives the act to <subject> -> write
+  "<name or pronoun> <verb> ..."`.
+- **sequence-told** (major): the action tells the sequence in concrete steps: which meeting, what
+  was decided, with the numbers. When the candidate raised open questions, the sentence gives
+  their count and lists them. Prints: `sequence-told -> "<sentence>" names no step (or: counts
+  "<n> questions" and lists none) -> name what happened at each step, list the questions`.
+- **result-attached** (major): each number in the result sits beside the action that produced it,
+  with its before and after values. The result ends on a measured gain, a credit or quote, or the
+  named follow-on work. The lint's `figure-has-verb` and `percent-has-pair` warn on the countable
+  half. Prints: `result-attached -> "<sentence>" -> write "<verb> ... <figure> (<before> to
+  <after>)" (or: end on the gain, the credit or the follow-on)`.
+- **no-concession** (major): the result holds no sentence that concedes what did not move, and no
+  sentence that credits the candidate with a change the candidate only approved. Prints:
+  `no-concession -> "<sentence>" concedes (or: credits an approval as the work) -> remove it, a
+  real gap goes to the growth areas`.
+- **unfinished-named** (major): unfinished work is called unfinished, with the one reason and
+  what remains. Prints: `unfinished-named -> "<sentence>" reads as finished, the evidence shows
+  <state> -> say it is unfinished, why, and what remains`.
+- **review-list-findings** (major): the review list opens `Examples:`, and each bullet states a
+  finding the candidate made with one verb of finding (identified, prevented, pinpointed, flagged,
+  called out). A bullet that only reports a question asked fails. Prints: `review-list-findings ->
+  "<bullet>" -> state what the candidate found and what changed`.
+- **shout-outs-included** (major): every recognition post the evidence holds for the candidate is
+  in the document, linked: in the Introduction and in the result of its story. The manager's own
+  congratulation does not count. The lint's `quote-form` reads the block quotes, this rule reads
+  the evidence for one that is missing. Prints: `shout-outs-included -> "<recognition artifact>"
+  is not in the document -> add it to the result of "<story>" and to the Introduction`.
 - **show-not-tell** (major): the judgement twin of the lint's `no-trait-words`: a paraphrased tell
   the denylist misses ("went the extra mile", "raised the bar", "a safe pair of hands") in Why now
   or a story paragraph, or a sentence that asserts a trait the surrounding sentences do not show.
   Prints: `show-not-tell -> "<sentence>" tells <trait> -> replace with the obstacle, the fork, the
   technique or the figure with its verb that shows it`.
-- **obstacle-first** (major): the situation paragraph names the obstacle in concrete nouns before
-  the candidate's first verb: what did not exist (no API, no document, no owner, no test path),
-  who else owned the code. The lint warns when no absence construction precedes the candidate's
-  first sentence, this rule judges whether the obstacle is specific enough that a reader could name
-  it back. Prints: `obstacle-first -> story "<heading>" situation "<first sentences>" -> name what
-  did not exist before "<candidate's first verb>"`.
-- **figure-has-verb** (major): every figure in a result paragraph sits in the sentence with the
-  verb that produced it, relative first, with its baseline. No bare results line. The lint warns
-  on a numbered sentence with no verb, this rule reads whether the verb is the one that produced
-  the figure. Prints: `figure-has-verb -> "<sentence>" -> write "<verb> ... <figure> (<baseline>)"`.
-- **reuse-named** (major): the result paragraph ends on a named user of the work (a team or a
-  builder who now runs it, extends it or plans from it) or on the exact sentence "No reuse by
-  others is on record." "Stakeholders", "the business" and "customers" with no name are not a
-  user. The lint warns, this rule decides. Prints: `reuse-named -> story "<heading>" ends "<last
-  sentence>" -> name who uses it now, or write the no-reuse sentence`.
-  Amended (D88, amends D67): a result paragraph may also end on the candidate's own held figure,
-  one with an unmarked impact-data row. The lint is silent on that ending when it reads
-  `--impact-data`, and the `vp-read` note (D79) decides which ending a top-ranked story takes, the
-  held figure or the user name, so the two rules never pull one story's ending in opposite
-  directions. Prints: `reuse-named -> story "<heading>" ends "<last sentence>" -> name who uses
-  it now, end on the held figure, or write the no-reuse sentence`.
-- **owner-ranked-stories** (blocker): the per-candidate decisions file holds a `story-ranking`
-  table (project, rank, one line on why it matters) written by the owner. The Why now order and
-  the first full story under each criterion follow it. A run with no table writes `questions.md`
-  listing every candidate project with its evidence strength (held numbers, markers, code review
-  count) and no draft. Prints: `owner-ranked-stories -> no story-ranking table in the decisions
-  file (or: story "<heading>" is first under <criterion>, the table ranks "<project>" above it) ->
-  stop and write questions.md (or: reorder to the table)`.
+- **plain-words-first** (major): a term of the team is written in plain words first, with the
+  team's term in round brackets after it, and the sentence says what kind of thing it is. Prints:
+  `plain-words-first -> "<term>" in "<sentence>" -> write "<plain words> (<term>)"`.
+- **tenure-asides** (minor): a short tenure aside ("five months in") stays only where the owner
+  dictated it. Prints: `tenure-asides -> "<aside>" in "<sentence>" -> remove it, or record the
+  owner's ruling in the decisions file`.
 - **vp-read** (blocker): after reading Why now and the first two stories, the reviewer can state
   in one sentence, quoting the draft, what the candidate did that nobody else on the team was
   doing and why it was hard. When no such sentence can be written, fail, naming the story that
-  should have carried it. Prints: `vp-read -> after Why now and stories "<heading A>" and
-  "<heading B>" no draft sentence says what only the candidate did and why it was hard -> add it
-  to story "<heading>" (what nobody else was doing, and the obstacle)`.
-  Note (D79): when the first two stories both end on the sentence "No reuse by others is on
-  record.", the reviewer states in the review whether the result paragraph's last held figure is
-  strong enough to carry the ending, or moves that figure last so the VP's final line on each
-  top story is a number, not a gap. A marker in the sentence before the no-reuse sentence fails
-  this note. Prints: `vp-read -> stories "<heading A>" and "<heading B>" both end on the
-  no-reuse sentence, the sentence before it is "<sentence>" -> end on the held figure, or state
-  why the figure cannot carry the ending`.
-- **rollup-counts-held** (major, D77): every count in the closing Why now sentence (projects,
-  services, teams, regions, months, pipelines) has one impact-data row, or is a count of the
-  draft's own story headings (projects, initiatives, stories). The lint warns when a heading count
-  disagrees, this rule reads the impact-data file for the rest. Prints: `rollup-counts-held ->
-  closing sentence counts "<N noun>" -> add the impact-data row that holds it, or count what the
-  draft shows`.
-- **scope-no-candidate** (blocker): `## Scope of Role` describes the team and the proposed level
-  and is the scope file's text for the level pair. The lint fails the candidate's name or alias, a
-  hire or join word and a prior-team sentence, this rule reads the rest: a sentence about what the
-  candidate did, or a next-level paragraph that is the current-level one with the title changed.
-  Prints: `scope-no-candidate -> "<sentence>" is about the candidate (or: the next-level paragraph
-  repeats the current-level one) -> replace with the scope file's paragraphs for <level pair>`.
-- **candidate-facts** (blocker): the header tenure, every "in N months as a <title>" clause and the
-  review-count window come from the `candidate-facts` block (prior roles with months, level start
-  date, months in level) and run from the level start, never the hire date. A fact the block does
-  not hold is a TODO row for the owner and `(TO BE CONFIRMED)` in the text, never a guess. The lint
-  fails a day count, this rule reads the source. Prints: `candidate-facts -> "<figure>" in
-  "<sentence>" is not in the candidate-facts block (or: counts from the hire date) -> take it from
-  the block, or mark it (TO BE CONFIRMED) and add the TODO row`.
-- **rntp-shape** (blocker): each reason not to promote has five parts in order: Pattern with two
-  positive examples, Gap with one dated example of who pointed it out, Also seen by a second
-  person, Does not block <level> with evidence, Next with a plan. Prints: `rntp-shape -> reason
-  "<heading>" lacks <part> -> add <part> with <what it needs>`.
-- **rntp-contradiction** (blocker, document-wide): no reason's stated gap is contradicted by a
-  story, and no reason states as fact a claim that any story marks `(TO BE CONFIRMED)` or `(TO BE
-  COLLECTED)`. The scan covers every reason against every story, not the reason beside the story.
-  The lint approximates the second half by project name plus an initiative phrase (without a
-  ticket, on her own, on his own, unprompted, initiative), this rule reads every claim. Prints:
-  `rntp-contradiction -> gap "<gap sentence>" vs story "<story sentence>" -> narrow the gap to what
-  the stories support, or remove the contradicting claim` or `rntp-contradiction -> reason
-  "<sentence>" states as fact what story "<heading>" marks -> add the marker or narrow the claim`.
-- **asana-date-role** (blocker): every task-tracker date in a result paragraph is the task's
-  completion date, never its created or due date, and a task whose code fix is another builder's
-  change has a row in the ownership audit (a stage document beside the draft) naming that builder
-  and the verdict. Prints: `asana-date-role -> "<sentence>" carries a <created|due> date as the
-  result (or: task "<title>" fixed by another builder has no ownership-audit row) -> use the
-  completion date (or: add the audit row and qualify the verb)`.
-- **provider-gap-fallback** (blocker): when the Feedback section is a placeholder (its table rows
-  are `(TO BE COLLECTED)` markers), the provider gaps are read from the gap analysis stage
-  document's "Provider gaps first" table instead, and each row there is addressed by one reason in
-  Best reasons not to promote. `provider-gap-addressed` reads the Feedback section when it holds
-  real text, this rule reads the gap analysis when it does not. Prints: `provider-gap-fallback ->
-  gap-analysis row "<gap>" has no reason -> add a reason in the five-part shape`.
-- **aspiration-not-gap** (blocker): a reason names an observed gap, not what the manager would
-  like the candidate to take on next. Prints: `aspiration-not-gap -> "<reason heading or
-  sentence>" is an ask, not an observed gap -> replace with a gap a reviewer or provider has
-  pointed out, with its date`.
-- **provider-gap-addressed** (blocker): every gap a feedback provider states in `## Feedback` is
-  addressed by one reason in Best reasons not to promote. Providers change, so the check reads
-  the Feedback section present in the document, never a fixed list of names. Prints:
-  `provider-gap-addressed -> provider gap "<sentence>" has no reason -> add a reason in the five-
-  part shape`.
-- **plain-headings** (major): reason headings and story headings are plain words, no bracketed
-  principle tags, no abstract nouns stacked ("Cultivating proactive strategic opportunity
-  identification"). The lint fails a heading with a word from the house denylist (leverage, play,
-  strategic, proactive, cultivat-, drive alignment, synerg-, holistic, paradigm), this rule judges
-  the rest. Prints: `plain-headings -> "<heading>" -> rewrite as what the candidate does
-  not yet do, in plain words`.
-- **copy-check** (blocker): no run of 8 or more words in the author's prose is shared with a file
-  that holds another person's words (the feedback file, reviewer rewrites, calibration samples).
-  `scripts/promo-copycheck.py <draft> <source>... --evidence-dir <dir>` lists runs by source, the
-  quote lines and the Feedback section are exempt because they are verbatim by rule. A run the
-  script prints as `source-held` (the same words sit in a file under the evidence directory) is
-  recorded as such and passes when it is an identifier, data-format or product-name list, and is
-  rewritten when it is a sentence of argument. Prints: `copy-check -> "<run>" from <source> ->
-  rewrite in the author's words or move it into a quote line with its name and role` or
-  `copy-check -> "<run>" from <source>, source-held by <evidence file> -> recorded, no change`.
+  should have carried it. Prints: `vp-read -> after Why now and stories "<title A>" and
+  "<title B>" no draft sentence says what only the candidate did and why it was hard -> add it
+  to story "<title>"`.
+- **owner-ranked-stories** (blocker): the per-candidate decisions file holds a `story-ranking`
+  table (project, rank, one line on why it matters) written by the owner. The order of the
+  programs in Why now and the first story under each criterion follow it. A run with no table
+  writes `questions.md` listing every candidate project with its evidence strength and no draft.
+  Prints: `owner-ranked-stories -> no story-ranking table in the decisions file (or: story
+  "<title>" is first under <criterion>, the table ranks "<project>" above it) -> stop and write
+  questions.md (or: reorder to the table)`.
+
+Numbers, dates and people:
+
+- **relative-time-computed** (major): every relative time ("three weeks ahead of the committed
+  date", "five months in") is computed from two dates the sources hold. The lint's `date-density`
+  warns on too many absolute dates, this rule checks the arithmetic of the relative ones. Prints:
+  `relative-time-computed -> "<relative time>" has no two source dates (or: the dates give
+  <other value>) -> compute it from <date A> and <date B>, or drop it`.
+- **scale-numbers-named** (major): a number that shows scale stays, and the sentence names the
+  things it counts. Prints: `scale-numbers-named -> "<count> <noun>" in "<sentence>" does not say
+  which -> name them`.
+- **no-small-money** (minor): no small money figure as proof. The sentence says why the choice
+  was cheaper or scaled better. Prints: `no-small-money -> "<figure>" in "<sentence>" -> say why
+  the choice cost less or scaled better`.
+- **one-total** (major): a count of recognised wins is one total that includes the ones the
+  candidate mentored: "delivered six wins (A, B, C, D), including mentoring for two (E, F)".
+  Prints: `one-total -> "<sentence>" splits the count -> write one total and name the mentored
+  ones inside it`.
+- **subset-words** (major): a count that is a subset in its source takes a subset word ("six of
+  its", "six of the eight"), never the definite article alone. Prints: `subset-words -> "<the N
+  things>" where the source gives <M> in total -> write "N of its M" or "N of the M"`.
+- **credit-same-sentence** (blocker, the house rule credit-inline): credit for shared work sits
+  in the same sentence as the candidate's part, by role: "under the guidance of a senior
+  engineer", "A senior engineer designed and led it. Her part was ...". The lint's
+  `credit-not-subtraction` fails the subtraction forms it can match, this rule reads the
+  paraphrases, and each credit clause carries its own verb. Prints: `credit-same-sentence ->
+  "<sentence>" -> name who led or designed it, by role, in the sentence of the candidate's part`.
+- **seniority-named** (major): when feedback or a design change came from a senior person, the
+  sentence says so by role ("a principal engineer pointed out"), never "the review found", and a
+  group of reviewers carries its seniority ("eight builders, including two senior engineers"). The
+  role words are backed per `role-words-held`. Prints: `seniority-named -> "<sentence>" hides who
+  said it -> name the role of the person, or the seniority of the group`.
+- **no-shared-result** (major): the result does not share the credit for what the candidate led.
+  Prints: `no-shared-result -> "<sentence>" shares the result -> write what the candidate led,
+  the credit for others sits in the action`.
+- **self-started-stated** (major): where the candidate started the work unasked, the story says
+  so directly, and only when the ownership audit supports it. Prints: `self-started-stated ->
+  story "<title>" does not say who started the work, the evidence shows the candidate did ->
+  say so in the context`.
 - **role-words-held** (major): a role word on another person in a story (senior builder, principal
   engineer, product manager, bar raiser) attached to a specific act is backed by a people-directory
   row in the evidence or an artifact naming the role. Otherwise the sentence takes `(TO BE
@@ -455,88 +366,167 @@ A story's four prose paragraphs carry no labels (owner decision D28), so "situat
   no link and no marker, this rule reads the evidence for the rest. Prints: `role-words-held ->
   "<role word>" in "<sentence>" has no directory row or artifact -> write builder, or end the
   sentence (TO BE CONFIRMED), or add the row`.
-- **asked-for-by-audited** (major): the subject of every "asked for by" clause in a task paragraph
-  has one row in the ownership audit with the artifact that shows the ask (a ticket, a chat message
-  with its link, a design-doc requester field, an acknowledgement). The lint checks that the clause
-  exists, this rule checks its evidence. Prints: `asked-for-by-audited -> "asked for by <subject>"
-  in story "<heading>" has no audit row -> add the row with the artifact, or name the subject the
-  evidence holds`.
-- **pattern-cites-unmarked** (blocker): a reason's Pattern cites a story as an example of a trait
-  only when that story asserts the trait in a sentence with no marker. A story that marks the trait
-  `(TO BE CONFIRMED)` or `(TO BE COLLECTED)` is not yet an example of it. `rntp-contradiction`
-  covers a reason's explicit claim, this rule covers the Pattern's lean. Prints:
-  `pattern-cites-unmarked -> Pattern "<sentence>" cites story "<heading>" for <trait>, which the
-  story marks "<marked sentence>" -> cite a story that asserts it, or drop the example`.
+- **ownership-verdict** (blocker): every ownership verb in a story (led, owned, drove, architected,
+  designed, end-to-end) is backed by an attribution line in the ownership audit (a stage document
+  beside the draft, `ownership-audit.md` in a run directory or `<stem>.ownership.md` beside a
+  fixture) with a verdict SUPPORTED, PARTIALLY SUPPORTED or UNSUPPORTED. A PARTIALLY SUPPORTED
+  verdict is carried as a credit by role in the sentence of the candidate's part. Prints:
+  `ownership-verdict -> "<verb>" in "<sentence>" has no audit row (or: audit says UNSUPPORTED, or:
+  PARTIALLY SUPPORTED with no credit in the sentence) -> qualify the verb, add the attribution, or
+  credit the other party in the sentence`.
+- **asked-for-by-audited** (major): the person or group a story names as the one who asked for the
+  work has one row in the ownership audit with the artifact that shows the ask. Prints:
+  `asked-for-by-audited -> "<who asked>" in story "<title>" has no audit row -> add the row with
+  the artifact, or name the subject the evidence holds`.
+- **asana-date-role** (blocker): every task-tracker date in a result is the task's completion
+  date, never its created or due date, and a task whose code fix is another builder's change has
+  a row in the ownership audit naming that builder and the verdict. Prints: `asana-date-role ->
+  "<sentence>" carries a <created|due> date as the result (or: task "<title>" fixed by another
+  builder has no ownership-audit row) -> use the completion date (or: add the audit row and
+  qualify the verb)`.
 - **ordering-words-stamped** (major): an ordering word between two tool-stamped events (before,
   after, then, once) is used only when the stamps agree with the order claimed. When the stamps
   disagree or sit within minutes of each other, the two events share one clause with no order.
-  Prints: `ordering-words-stamped -> "<sentence>" claims <event A> before <event B>, stamps
-  <stamp A> and <stamp B> -> write both in one clause ("the day she ..."), or drop the order`.
-  Countable twin (D73, D81): the lint's `ordering-stamped` fails a story sentence in any of the
-  four paragraphs (situation, task, action, result) whose two or more linked artifacts carry dates
-  (in the sentence or the run's `--dates` csv) that run against the words, and warns on one linked
-  artifact. This rule reads the stamps the lint cannot (a tracker's created time, a page's history)
-  and every ordering claim kept takes a decisions-file row. A sentence that pairs a tracker task
-  with a document compares the document's CREATED stamp with the task's CLOSE stamp, because "took
-  the work after the task closed" is false when the document was created before the close (D81).
-  Coverage (D86): a linked artifact with a MM/DD/YYYY printed within 40 characters of it and no
-  `--dates` csv row is checked by nothing, so the lint's `dates-csv-coverage` warns `add a row for
-  <url> or move the date`. The nearest link owns the date, a neighbouring link's date does not
-  fire on a link with no row. This rule reads the stamp for the row the writer adds.
-- **subset-words** (major): a count that is a subset in its source takes a subset word ("six of
-  its", "six of the eight"), never the definite article alone. Prints: `subset-words -> "<the N
-  things>" where the source gives <M> in total -> write "N of its M" or "N of the M"`.
-- **marker-warnings-ruled** (blocker, before the sink write): every lint `marker-direction` warning
-  on the draft is ruled on before the document is written to its sink. A ruling is one of: the
-  sentence now carries `(TO BE COLLECTED: <artifact>)` with the artifact named, the clause is cut,
-  or the caller's decision to keep it is a row in the candidate's decisions file. An unruled
-  warning blocks the write, not the draft. Prints: `marker-warnings-ruled -> warning "<sentence>"
-  has no ruling -> name the artifact in (TO BE COLLECTED: ...), cut the clause, or record the
-  ruling in the decisions file before the sink write`.
-- **parked-findings-logged** (major): every reviewer finding the caller parks (a placement, a
-  wording kept, a figure not chased) has one row in the candidate's decisions file with the date,
-  the finding, where it was raised and the reviewer's advice. A finding mentioned only in a
-  bar-check or run brief is not logged. Prints: `parked-findings-logged -> finding "<finding>"
-  parked in <file> has no decisions row -> add the row with date and the reviewer's advice`.
+  The lint's `ordering-stamped`, `dates-printed-match-csv` and `dates-csv-coverage` read the dates
+  the sentence or the run's `--dates` csv holds, this rule reads the stamps they cannot (a
+  tracker's created time, a page's history). Prints: `ordering-words-stamped -> "<sentence>"
+  claims <event A> before <event B>, stamps <stamp A> and <stamp B> -> write both in one clause,
+  or drop the order`.
+- **links-kept** (major): every code review, document or ticket named in a story is a hyperlink
+  on the words it proves, and a shortened story keeps every link the longer version had (compare
+  `promo-lint.py --counts` before and after). Prints: `links-kept -> story "<title>" dropped <n>
+  links in the rewrite (or: "<identifier>" is bare) -> restore the links`.
+- **one-cr-once** (major): a code review named in words sits in the action of at most one story.
+  The lint counts the ids it can parse. Prints: `one-cr-once -> "<review>" in "<story A>" and
+  "<story B>" -> keep it where the claim lives`.
+
+Introduction (Why now):
+
+- **why-now-order** (blocker): the programs of Why now follow the owner's `story-ranking` table,
+  with `why_now.order` from the caller's config breaking ties only, never the writer's choice and
+  never time. Prints: `why-now-order -> programs are ordered <observed> against ranking <order> ->
+  reorder by <order>`.
+- **why-now-matches-story** (blocker): every Why now clause about a project is a subset of a
+  sentence in that project's story. A scope the story limits (one region, one account, one wave)
+  is not widened in Why now. Prints: `why-now-matches-story -> Why now "<clause>" widens story
+  "<title>" sentence "<sentence>" from <story scope> to <Why now scope> -> narrow the clause to
+  the story's scope, or add the wider fact to the story with its evidence`.
+- **why-now-no-list** (major): no Why now sentence names more than three projects, and a project
+  with no story in Evidence is not named in Why now. Prints: `why-now-no-list -> "<sentence>"
+  names <n> projects (or: names "<project>", which has no story) -> split it, or take the project
+  out`.
+- **impact-plain** (major): a result in Why now is told in words a reader outside the team
+  follows: what a defect let a caller do, not the name of the defect. Prints: `impact-plain ->
+  "<sentence>" names <term> and not its effect -> say what changed for the customer or the
+  caller`.
+- **rollup-counts-held** (major): every count in the Why now roll-up sentence has one impact-data
+  row, or is a count of the draft's own story titles. Only counts the sources hold are printed.
+  The lint warns when a title count disagrees, this rule reads the impact-data file for the rest.
+  Prints: `rollup-counts-held -> the roll-up counts "<N noun>" -> add the impact-data row that
+  holds it, or count what the draft shows`.
+- **scope-no-candidate** (blocker): `## Scope of role` describes the team and the level pair and
+  is the scope file's text. The lint fails the candidate's name or alias, a hire or join word and
+  a prior-team sentence, this rule reads the rest: a sentence about what the candidate did, or a
+  next-level paragraph that is the current-level one with the title changed. Prints:
+  `scope-no-candidate -> "<sentence>" is about the candidate (or: the next-level paragraph repeats
+  the current-level one) -> replace with the scope file's paragraphs for <level pair>`.
+- **candidate-facts** (blocker): the tenure, every "in N months as a <title>" clause and the
+  review-count window come from the `candidate-facts` block (prior roles with months, level start
+  date, months in level) and run from the level start, never the hire date. A fact the block does
+  not hold is a TODO row for the owner, never a guess. The lint fails a day count, this rule reads
+  the source. Prints: `candidate-facts -> "<figure>" in "<sentence>" is not in the candidate-facts
+  block (or: counts from the hire date) -> take it from the block, or leave it out and add the
+  TODO row`.
+
+Best reasons not to promote:
+
+- **growth-area-voice** (blocker): each growth area is the manager's own observation, measured
+  against what the rubric asks at the next level, not a summary of what feedback providers said.
+  It holds the candidate's strongest pattern with named examples, the gap with one situation,
+  then the ask. The lint's `rntp-area-shape` reads the form. Prints: `growth-area-voice -> area
+  "<lead>" reports feedback (or: holds no situation for the gap) -> state what the manager saw, in
+  one situation, then the ask`.
+- **growth-area-themes** (blocker): a growth area never claims a shortfall on a rubric dimension
+  that the document's own Evidence proves. It names what the next level asks beyond this one. An
+  instance may hold the list of themes its owner accepts. Prints: `growth-area-themes -> area
+  "<lead>" says the candidate falls short on <dimension>, which the stories prove -> name what the
+  next level adds, from the rubric's next-level lines`.
+- **aspiration-not-gap** (blocker): an area that is only the ask, with no observed gap and no
+  situation behind it, is an aspiration. Prints: `aspiration-not-gap -> area "<lead>" is an ask
+  with no observed gap -> add the situation that shows the gap, or drop the area`.
+- **rntp-contradiction** (blocker, document-wide): no area's stated gap is contradicted by a
+  story, and no area states as fact a claim that any story marks `(TO BE CONFIRMED)` or `(TO BE
+  COLLECTED)`. The scan covers every area against every story. The lint approximates the second
+  half by project name plus an initiative phrase, this rule reads every claim. Prints:
+  `rntp-contradiction -> gap "<gap sentence>" vs story "<story sentence>" -> narrow the gap to what
+  the stories support, or remove the contradicting claim`.
+- **pattern-cites-unmarked** (blocker): an area cites a story as an example of a trait only when
+  that story asserts the trait in a sentence with no marker. Prints: `pattern-cites-unmarked ->
+  area "<sentence>" cites story "<title>" for <trait>, which the story marks "<marked sentence>"
+  -> cite a story that asserts it, or drop the example`.
+- **provider-gap-addressed** (blocker): every gap a feedback provider states in `## Feedback` is
+  covered by one growth area, in the manager's words and with no provider named. Providers change,
+  so the check reads the Feedback section present in the document, never a fixed list of names.
+  Prints: `provider-gap-addressed -> provider gap "<sentence>" has no growth area -> cover it in an
+  area, or record in the decisions file why it is left out`.
+- **provider-gap-fallback** (blocker): when the Feedback section is a placeholder (its table rows
+  are `(TO BE COLLECTED)` markers), the provider gaps are read from the gap analysis stage
+  document's "Provider gaps first" table instead. Prints: `provider-gap-fallback -> gap-analysis
+  row "<gap>" has no growth area -> cover it in an area, or record why it is left out`.
+- **plain-headings** (major): story titles and area leads are plain words, no abstract nouns
+  stacked ("Cultivating proactive strategic opportunity identification"). The lint fails a heading
+  with a word from the house denylist, this rule judges titles and leads. A criterion heading is
+  the rubric's sentence and is not judged. Prints: `plain-headings -> "<title or lead>" -> rewrite
+  in plain words`.
+
+Markers, process and sink:
+
+- **no-process-leak** (blocker): no sentence in the body talks about the writing of the document
+  (an earlier draft, an evidence pull, the window the evidence covers, a note that explains the
+  document's own codes, what is or is not on record). The reader meets the work, never the
+  evidence pipeline. The lint fails the phrases it can match, this rule reads the rest. The
+  frontmatter, the run brief and the Sources line are exempt. Prints: `no-process-leak ->
+  "<sentence>" -> delete it, the document is the document`.
 - **markers-consistent** (blocker): exactly two markers, in round brackets: `(TO BE COLLECTED)`
   or `(TO BE COLLECTED: <what>)` when the data does not exist yet, `(TO BE CONFIRMED)` at the end
-  of a sentence whose number or source is unconfirmed. Fail any square-bracket form, `TODO`,
-  `TBD`, `TBC` or `(unverified)` in a promo-doc. The marker is the last token of its sentence and
-  the clause after `TO BE COLLECTED:` names the artifact only (D46, D75). Prints:
-  `markers-consistent -> "<token>" -> use (TO BE COLLECTED) or (TO BE CONFIRMED)`.
-- **marker-propagation** (blocker, D72): a figure the impact-data stage document marks `(TO BE
-  CONFIRMED)` or `(TO BE COLLECTED: ...)` in its status cell sits in a story sentence ending on the
-  same marker, never as fact, and never in Why now (D55). The lint fails every match it can read
-  with `--impact-data`, this rule reads the figures the lint's matcher skips (a one or two digit
-  count with no unit word). Prints: `marker-propagation -> "<sentence>" prints <figure> as fact,
-  impact-data row <n> marks it -> end the sentence with the row's marker, or move it out of Why
-  now`.
-- **credit-not-subtraction** (blocker, D74, D83, the house rule credit-inline): no story sentence
-  credits shared work as a subtraction from the candidate's claim ("with the cache core from a
-  second builder", "under another builder's design"). The lint fails the three regex forms (the
-  third is "onto, into or on top of a ... core, design or schema a teammate, builder or the team
-  wrote"), this rule reads the paraphrase family the regex misses: "to a design the team had
-  settled", "the cache core was another builder's", "the schema was a teammate's", any clause
-  that names the shared piece AFTER the candidate's piece as its boundary. The passing form
-  credits by function in the same clause as her own piece, with the function named before her
-  piece or beside it: "with the cache author and the design owner she shipped the security path",
-  "she shipped the security path alongside the cache author". Prints: `credit-not-subtraction ->
-  "<sentence>" -> write the credit as a widening in the same clause as the candidate's act, the
-  function named before or beside her piece, never as the boundary after it`.
-  Note (D89, the house rule credit-inline): each credit clause carries its own verb. "The client,
-  key store and cross-account role on its credential path from her" passes the subtraction regex
-  and still reads as a list with a name hung off the end. The passing form gives the credit a
-  verb: "came from her", "she wrote", "the cache author built". Judgement, no lint. Prints:
-  `credit-inline -> "<clause>" credits with no verb -> write "<piece> came from <function>" or
-  "<function> wrote <piece>"`.
-- **links-kept** (major): every code review, document or ticket named in a story is a hyperlink on
-  its identifier pointing at the real artifact, and a shortened story keeps every link the longer
-  version had (compare `promo-lint.py --counts` before and after). Prints: `links-kept -> story
-  "<heading>" dropped <n> links in the rewrite (or: "<identifier>" is bare) -> restore the links`.
-- **section-length** (major): a story under 500 words quote excluded, Why now under 550, at most
-  2 full stories and 600 words under one criterion. The lint measures, the gate prints the longest
-  offender first: `section-length -> "<heading>" <n> words, cap <cap> -> cut <what> and keep every
-  link`.
+  of a sentence whose number or source is unconfirmed. A document that goes to the panel carries
+  neither outside Feedback (lint `markers-final`): what cannot be confirmed is left out and listed
+  for the owner outside the document, and a marker is never replaced by a guess. Prints:
+  `markers-consistent -> "<token>" -> use (TO BE COLLECTED) or (TO BE CONFIRMED) in a draft, leave
+  the claim out of a final document`.
+- **marker-direction** (major): a link to a document the writer could not fetch sits in a sentence
+  ending `(TO BE CONFIRMED)`, unless the ownership audit verified it and the sentence carries
+  `(SUPPORTED)` or the workflow config exempts the link. A sentence with the marker and no link,
+  number or document title means the data does not exist yet, so the marker is `(TO BE COLLECTED:
+  <artifact>)`. The lint fails the first and warns on the second, this rule decides the warnings.
+  Prints: `marker-direction -> "<sentence>" -> end it (TO BE CONFIRMED) (or: replace the marker
+  with (TO BE COLLECTED: <artifact>))`.
+- **marker-propagation** (blocker): a figure the impact-data stage document marks sits in a story
+  sentence ending on the same marker, never as fact, and never in Why now. The lint fails every
+  match it can read with `--impact-data`, this rule reads the figures the lint's matcher skips (a
+  one or two digit count with no unit word). Prints: `marker-propagation -> "<sentence>" prints
+  <figure> as fact, impact-data row <n> marks it -> end the sentence with the row's marker, or
+  take it out of Why now`.
+- **marker-warnings-ruled** (blocker, before the sink write): every lint `marker-direction` warning
+  on the draft is ruled on before the document is written to its sink: the sentence takes `(TO BE
+  COLLECTED: <artifact>)`, the clause is cut, or the caller's decision to keep it is a row in the
+  candidate's decisions file. Prints: `marker-warnings-ruled -> warning "<sentence>" has no ruling
+  -> name the artifact, cut the clause, or record the ruling before the sink write`.
+- **parked-findings-logged** (major): every reviewer finding the caller parks has one row in the
+  candidate's decisions file with the date, the finding, where it was raised and the reviewer's
+  advice. Prints: `parked-findings-logged -> finding "<finding>" parked in <file> has no decisions
+  row -> add the row with date and the reviewer's advice`.
+- **copy-check** (blocker): no run of 8 or more words in the author's prose is shared with a file
+  that holds another person's words (the feedback file, reviewer rewrites, calibration samples).
+  `scripts/promo-copycheck.py <draft> <source>... --evidence-dir <dir>` lists runs by source, the
+  quote lines and the Feedback section are exempt because they are verbatim by rule. A run the
+  script prints as `source-held` is recorded as such and passes when it is an identifier,
+  data-format or product-name list, and is rewritten when it is a sentence of argument. Prints:
+  `copy-check -> "<run>" from <source> -> rewrite in the author's words or move it into a quote
+  block with its name and role`.
+- **section-length** (major): the lint measures every length (`story-length`, `section-length`,
+  `doc-length`, the Why now and growth-area caps). The gate prints the longest offender first and
+  says what to cut: `section-length -> "<title>" <n> words -> cut <what> and keep every link`.
 
 > To extend: add rules under the right severity, or add a doc-type note in
 > required-sections. Keep rule ids short and stable so verdicts are easy to scan.

@@ -19,10 +19,9 @@ Keep every value short. The skills substitute them verbatim into prose.
 - **cite_per_statement**: `false` (`true` puts one principle in bold brackets at the end of
   the statement it supports; `false` closes each capability section with one roll-up line,
   `<name> demonstrated: X, Y, Z`, only when `print_line` is `true`)
-- **print_line**: `false` (`true` prints the roll-up line `<name> demonstrated: X, Y` after the
-  last story under each criterion of a promotion document. `false`, the default since D61, prints
-  no principles line in the manager's stories, because a printed principle is a tell the
-  providers' quotes carry better)
+- **print_line**: `true` (`true`, the default since 12/29/2026, prints the line
+  `**<name> demonstrated:** X, Y` as the last line of each dimension of a promotion document.
+  `false` prints no principles line)
 
 ## rating
 
@@ -45,10 +44,9 @@ Keep every value short. The skills substitute them verbatim into prose.
 
 ## promo
 
-- **headline**: `Headline` (the bold first line of every story in a promotion document: the
-  outcome, at least one number, and the baseline or comparator it beat. Never the project name
-  alone and never what the candidate did. The lint checks `**Headline**` as the first line under
-  a `### <Project>: <Criterion>` heading)
+- **story_title**: the bold-only line that opens a story in a promotion document: the plain
+  project name, with an optional gloss in round brackets. A story has no Headline line since
+  12/29/2026
 - **markers**: `(TO BE COLLECTED)` when the data does not exist yet, `(TO BE CONFIRMED)` at the
   end of a sentence whose number or source is unconfirmed. The only two markers in a promotion
   document, round brackets, spelled exactly
