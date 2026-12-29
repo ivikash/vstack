@@ -229,11 +229,14 @@ assert home in src, "green fixture home sentence not found"
 src2 = src.replace(home, "She raised " + rid + ". She tested " + rid + " twice. She merged " + rid + ". " + home, 1)
 (out / "cronce.md").write_text(src2.replace(anchor, anchor + " She reused " + rid + " here.", 1))
 (out / "crtwice.md").write_text(src2.replace(anchor, anchor + " She reused " + rid + " here. She then extended " + rid + " for tags.", 1))
+once = src.replace(home, "She raised " + rid + ". " + home, 1)
+(out / "cronetwo.md").write_text(once.replace(anchor, anchor + " She reused " + rid + " here. She then extended " + rid + " for tags.", 1))
 PY
-for f in cronce crtwice; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
+for f in cronce crtwice cronetwo; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
 { python3 scripts/promo-lint.py "$rd/cronce.md" >"$rd/out-c1" 2>&1 || true; }; grep -q '^warning one-cr-once ' "$rd/out-c1" || { say promo-lint "FAIL: a review id in one sentence of a second story does not warn one-cr-once"; fail=1; }
 if grep -q '^one-cr-once ' "$rd/out-c1"; then say promo-lint "FAIL: a review id in one sentence of a second story fails one-cr-once"; fail=1; fi
 { python3 scripts/promo-lint.py "$rd/crtwice.md" >"$rd/out-c2" 2>&1 || true; }; grep -q '^one-cr-once ' "$rd/out-c2" || { say promo-lint "FAIL: a review id in two sentences of a second story does not fail one-cr-once"; fail=1; }
+{ python3 scripts/promo-lint.py "$rd/cronetwo.md" >"$rd/out-c3" 2>&1 || true; }; grep -q '^one-cr-once ' "$rd/out-c3" || { say promo-lint "FAIL: a review id once in its own story and in two sentences of a second story does not fail one-cr-once"; fail=1; }
 rm -rf "$rd"
 # the red fixture must fail (exit 1) and name every rule by its id, the green must pass.
 # both run with their stage documents: --impact-data turns on marker-propagation, --dates
@@ -251,12 +254,12 @@ nbare=$({ python3 scripts/promo-lint.py evals/fixtures/promo-doc-bad.md 2>&1 || 
 # every failing rule of the narrative shape and of the stage files, by id
 for r in required-section story-shape story-title story-once story-parts no-see-pointer quote-form no-trait-words \
          why-now-shape why-now-opener why-now-rollup no-provider-talk no-provider-names no-process-leak date-format \
-         rntp-area-shape empty-heading marker-propagation ordering-stamped dates-printed-match-csv; do
+         rntp-area-shape empty-heading one-cr-once marker-propagation ordering-stamped dates-printed-match-csv; do
   grep -q "^$r " /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: $r did not fire on the red fixture"; fail=1; }
 done
 # every warning rule, by id
 for r in pointer-sentence candidate-subject-share date-density percent-has-pair no-activity-counts story-length \
-         section-length principles-line dates-csv-coverage one-cr-once criteria-one-line; do
+         section-length principles-line dates-csv-coverage criteria-one-line; do
   grep -q "^warning $r " /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: $r did not warn on the red fixture"; fail=1; }
 done
 # the cases inside one rule that a single id would hide

@@ -143,7 +143,8 @@ Rules kept from the earlier rounds, each on the new anchors:
     credit-not-subtraction  a story sentence matching SUBTRACTION_CREDIT (the regex is published in
                         template.md for the contract twin)
     one-cr-once         F, W  one code review id in the action paragraphs of one story. A repeat in
-                           one sentence of another story warns, in two or more sentences it fails (N33)
+                           one sentence of another story warns, in two or more sentences it fails. The first
+                           story that holds the id is its home (N33)
     criteria-one-line   W  a dimension with more than one criterion heading (N36)
     story-links         a titled story with no link
     ordering-stamped    a story sentence with first, before, then, after or earlier that links two
@@ -253,6 +254,7 @@ ACTIVITY_COUNT = re.compile(r"\b\d[\d,]*\+? (CRs|code reviews|commits|comments|p
 AREA_LEAD = re.compile(r"^\*\*[A-Z][a-z]+ing\b[^*\[\]]*\[[^\]\[*]+\]:\*\*")
 I_WANT = re.compile(r"\bI want (her|him|them) to\b")
 DIVE_DEEP = re.compile(r"\b(div(?:e|es|ed|ing)|dove) deep(?:ly)?\b", re.I)
+SECTION_NAME = re.compile(r"\bBest reasons not to promote\b", re.I)     # the name of a section is not a trait claim
 QUOTED_SPAN = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d")
 QUOTE_MARK = re.compile(r"[\"\u201c\u201d]")
 ATTRIBUTION = re.compile(r"^[A-Z][^,]*,\s*\S")
@@ -1262,8 +1264,8 @@ def lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check
     for rid, sites in review_sites.items():
         if len(sites) < 2:
             continue
-        # the story with the most sentences on the id is its home, the first one on a tie (N33)
-        home = max(sites, key=lambda k: sites[k])
+        # the first story that holds the id is its home (N33)
+        home = next(iter(sites))
         over = [k for k in sites if k != home and sites[k] > 1]
         if over:
             fail("one-cr-once", rid, f"review id in {', '.join(f'{sites[k]} sentences of {k}' for k in over)}, its story is {home}, a repeat outside its story is one sentence at most (N33)")
@@ -1448,7 +1450,7 @@ def lint(text, impact=None, dates=None, final=False):
         """(match outside quotation marks, match inside them). `diving deep` and its forms are exempt."""
         if traits is None:
             return None, None
-        s = DIVE_DEEP.sub(" ", sentence)
+        s = SECTION_NAME.sub(" ", DIVE_DEEP.sub(" ", sentence))
         inside = next((traits.search(q) for q in QUOTED_SPAN.findall(s) if traits.search(q)), None)
         return traits.search(QUOTED_SPAN.sub(" ", s)), inside
 
