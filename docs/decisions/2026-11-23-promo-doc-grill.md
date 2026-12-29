@@ -6,6 +6,11 @@ decision. "Enforced by" names the lint rule id (`scripts/promo-lint.py`), the ch
 "instruction only" when nothing fails yet. No names and no internal identifiers appear here. The
 per-class view of the same work is `decisions.md` at the repository root.
 
+The story, Why now and reasons shape these rows describe was replaced on 12/29/2026. The rows that no
+longer hold are named in the Supersedes column of
+[2026-12-29-promo-doc-narrative-shape.md](2026-12-29-promo-doc-narrative-shape.md). The rows below are
+kept as written.
+
 | # | Decision | Why (one line) | Enforced by | Status |
 |---|---|---|---|---|
 | D1 | Public vstack holds everything that can be public (skill, template, checklist, lint, ADRs, name-free decision log). The private instance holds names, per-person decisions, the real red sample and gathered evidence | verbs are public, nouns are private (ARCHITECTURE.md section 2) | `scripts/check.sh no-org` over skills, docs, fixtures and scripts | done in this commit |
