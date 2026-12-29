@@ -84,7 +84,7 @@ As a result, the schema sources fell from 3 to 1 and 2,300 lines of mappings wer
 
 #### [Execution]
 
-#### Delivers through the full lifecycle of design, code, test, deployment and maintenance.
+#### Delivers through the full lifecycle of design, code, test, deployment and maintenance. Takes an active part in the team's review process and gives feedback that changes the work.
 
 **Quayside Tagging (tags on 4 resource types)**
 
@@ -94,7 +94,7 @@ When the errors looked like a permissions gap, she reproduced them with full per
 
 As a result, all 4 types supported tagging 2 days ahead of the campaign date. Deletion errors fell from 90 a week to 0. The platform team's campaign guide points other teams at her race fix.
 
-#### Takes an active part in the team's review process and gives feedback that changes the work.
+**Code review**
 
 Dana reviews the changes to the ingest path and asks for review on her own designs ahead of the code. Examples:
 

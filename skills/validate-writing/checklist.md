@@ -397,7 +397,7 @@ Numbers, dates and people:
   `promo-lint.py --counts` before and after). Prints: `links-kept -> story "<title>" dropped <n>
   links in the rewrite (or: "<identifier>" is bare) -> restore the links`.
 - **one-cr-once** (major): a code review named in words sits in the action of one story. A repeat
-  in a second story is one sentence at most. The lint warns on the ids it can parse. Prints: `one-cr-once -> "<review>" in "<story A>" and
+  in a second story is one sentence at most. The lint warns on one sentence and fails on more, for the ids it can parse. Prints: `one-cr-once -> "<review>" in "<story A>" and
   "<story B>" -> keep it where the claim lives`.
 
 Introduction (Why now):

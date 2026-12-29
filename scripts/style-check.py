@@ -17,6 +17,8 @@ Rules JSON keys (all optional, a missing key turns that check off):
                            item is its own sentence even without a terminal period, items are never joined
   weasel_words             list of words or phrases, each occurrence outside tables headers, quoted speech,
                            code and title-like link labels is a finding
+  weasel_exceptions        list of phrases that hold a weasel word and are not a hedge (a measured rank such as
+                           "most used"). A weasel word inside one of them is not a finding
   known_terms_source       {"file": "GLOSSARY.md", "heading": "Known terms"}: a markdown table under that heading
                            (file relative to the rules JSON) whose first two columns name terms the instance's
                            readers already know. Every term, and every acronym written in those two columns, is
@@ -249,7 +251,7 @@ def _exempt_rules(rules):
 # an unproven-claim marker in brackets, any marker word: (TO BE CONFIRMED), [TO BE COLLECTED: text]
 MARKER = re.compile(r"\(TO BE [A-Z]+\b[^)]*\)|\[TO BE [A-Z]+[^\]]*\]")
 QUOTED = re.compile(r"\"[^\"\n]*\"|\u201c[^\u201d\n]*\u201d")
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[\"'(\[*A-Z0-9])")
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[\"'(\[*`A-Z0-9])")
 LIST_ITEM = re.compile(r"^\s*([-*+]|\d+[.)]|[a-z][.)])\s+")  # a bullet, a numbered or a lettered item (a) b) c)) is its own sentence
 LIST_ITEM_RX = LIST_ITEM  # the module-level name the explicit-subject rule reads (check() shadows LIST_ITEM locally)
 
@@ -338,12 +340,17 @@ def check(text, rules, glossary_texts=(), known_terms_set=(), bare_terms_map=Non
     weasel = [w for w in rules.get("weasel_words", []) if w.strip()]
     if weasel:
         pat = re.compile(r"(?<![\w-])(" + "|".join(re.escape(w) for w in weasel) + r")(?![\w-])", re.I)
+        keep = [w for w in rules.get("weasel_exceptions", []) if w.strip()]
+        keep_pat = re.compile(r"(?<![\w-])(" + "|".join(re.escape(w) for w in keep) + r")(?![\w-])", re.I) if keep else None
         for i, l in enumerate(lines):
             if _exempt(l, prefixes) or _is_table_header(lines, i) or re.match(r"^\s*\|?\s*:?-{3,}", l):
                 continue
             t = _links_replaced(_title_cells_blanked(l))
             t = re.sub(r"\"[^\"\n]*\"|“[^”\n]*”", "QUOTE", t)
+            spans = [k.span() for k in keep_pat.finditer(t)] if keep_pat else []
             for m in pat.finditer(t):
+                if any(a <= m.start() and m.end() <= b for a, b in spans):
+                    continue  # inside a declared exception phrase: a measured rank, not a hedge
                 if re.search(r"\bhow\s*$", t[:m.start()], re.I):
                     continue  # "how many", "how much": a question, not a hedge
                 if re.search(r"\bat\s*$", t[:m.start()], re.I) and re.match(r"\s+(\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b)", t[m.end():], re.I):
@@ -803,6 +810,10 @@ def selftest():
     assert [x for x in check("The PPQ fired.", rules) if x[0] == "acronym-unexpanded"], "(3) a bare acronym in prose must still count"
     f = [x for x in check("# The PPQ heading\n\nThe managed queue (the queue service, PPQ) then fires. A fan-out of at most 100 pieces, several of them.", rules) if x[0] in ("acronym-unexpanded", "weasel-word")]
     assert len(f) == 1 and f[0][0] == "weasel-word" and f[0][1].startswith("several"), f"(3) a heading is not the first use, a comma-expanded term in brackets is expanded, 'at most 100' is a bound, 'several' still counts: {f}"
+    wr = {"weasel_words": ["most"], "weasel_exceptions": ["most used"]}
+    f = [x for x in check("It is the third most used type. Most teams agree.", wr) if x[0] == "weasel-word"]
+    assert len(f) == 1 and f[0][1].startswith("Most: "), f"weasel_exceptions: `most used` is silent and `Most teams` still fires {f}"
+    assert len([x for x in check("It is the third most used type.", {"weasel_words": ["most"]}) if x[0] == "weasel-word"]) == 1, "without weasel_exceptions `most used` fires"
     f = [x for x in check("| 7 | ticket | [ALARM] [region] Service-QQV-Alarm fired | open |\n|---|---|---|---|\n| 8 | x | at most one change | y |", rules) if x[0] in ("acronym-unexpanded", "weasel-word")]
     assert not f, f"a cell opening with a bracketed tag is a verbatim ticket title, 'at most one' is a bound: {f}"
     f = [x for x in check("| [(ORR) Parallelize multiple accounts](https://e.com/o) | open |\n|---|---|\n| **several things** | a cell with several words |", rules) if x[0] == "weasel-word"]

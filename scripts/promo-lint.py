@@ -142,8 +142,9 @@ Rules kept from the earlier rounds, each on the new anchors:
     no-star-labels      a printed `Ownership:` sentence in a story
     credit-not-subtraction  a story sentence matching SUBTRACTION_CREDIT (the regex is published in
                         template.md for the contract twin)
-    one-cr-once         W  one code review id in the action paragraphs of at most one story. A
-                           warning since N33: a repeat outside its story is allowed in one sentence
+    one-cr-once         F, W  one code review id in the action paragraphs of one story. A repeat in
+                           one sentence of another story warns, in two or more sentences it fails (N33)
+    criteria-one-line   W  a dimension with more than one criterion heading (N36)
     story-links         a titled story with no link
     ordering-stamped    a story sentence with first, before, then, after or earlier that links two
                         or more artifacts whose dates run against the words (MM/DD/YYYY in the
@@ -1194,10 +1195,10 @@ def lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check
                     warn("obstacle-first", sec, f"the first paragraph names no absence (no <noun>, nobody, could not, had no) before the candidate's first sentence, state the problem in concrete nouns first (D65): `{excerpt(paras[0])}`")
             action = paras[(gi + 1 if gi is not None else 1):(ri if ri is not None else len(paras))]
             for p in action:
-                for rid in review_ids(p):
-                    review_sites.setdefault(rid, [])
-                    if sec not in review_sites[rid]:
-                        review_sites[rid].append(sec)
+                for s_ in sentences(p):
+                    for rid in set(review_ids(s_)):
+                        review_sites.setdefault(rid, {})
+                        review_sites[rid][sec] = review_sites[rid].get(sec, 0) + 1
                 # candidate-subject-share (warning, document-wide): candidate-led action sentences
                 for s in sentences(p):
                     if ALTITUDE_FORM.match(s):
@@ -1258,9 +1259,16 @@ def lint_stories(blocks, fail, warn, length_fails, warnings, counts, trait_check
     for key, secs in told.items():
         if len(secs) > 1:
             fail("story-once", key, f"told under {len(secs)} titles: {', '.join(secs)}, a project is one story with all of its work merged")
-    for rid, secs in review_sites.items():
-        if len(secs) > 1:
-            warnings.append(f"warning one-cr-once {rid}: review id in the action paragraphs of {len(secs)} stories: {', '.join(secs)}, a repeat outside its story is one sentence at most (N33)")
+    for rid, sites in review_sites.items():
+        if len(sites) < 2:
+            continue
+        # the story with the most sentences on the id is its home, the first one on a tie (N33)
+        home = max(sites, key=lambda k: sites[k])
+        over = [k for k in sites if k != home and sites[k] > 1]
+        if over:
+            fail("one-cr-once", rid, f"review id in {', '.join(f'{sites[k]} sentences of {k}' for k in over)}, its story is {home}, a repeat outside its story is one sentence at most (N33)")
+        else:
+            warnings.append(f"warning one-cr-once {rid}: review id in the action paragraphs of {len(sites)} stories: {', '.join(sites)}, a repeat outside its story is one sentence at most (N33)")
     for dim, ns in by_dim.items():
         total = sum(ns)
         counts.append(f"words section {dim}: {total} over {len(ns)} stories (warn above {CAP_SECTION} words)")
@@ -1475,6 +1483,9 @@ def lint(text, impact=None, dates=None, final=False):
     for dim, lo, hi in dims:
         body = lines[lo:hi]
         found = dimension_blocks(body)
+        ncrit = sum(1 for l in body if HEADING.match(l))
+        if ncrit > 1:
+            warn("criteria-one-line", dim, f"{ncrit} criterion headings, write the criteria of a dimension on one heading line, the sentences following one another (N36)")
         if not any(HEADING.match(l) for l in body):
             fail("story-shape", dim, "no `#### <criterion sentence>` heading under the dimension, a story sits under the rubric sentence it proves")
         last = next((l.strip() for l in reversed(body) if l.strip()), "")
@@ -1525,7 +1536,7 @@ def lint(text, impact=None, dates=None, final=False):
                 fail("why-now-shape", sec, f"a paragraph after the first does not name the candidate in its first sentence, lead with her verb: `{excerpt(lead)}`")
         raw = [s for p in paras for s in sentences(p)]
         first = sentences(paras[0].replace("**", "")) if paras else []
-        second = sentences(paras[1].replace("**", ""))[:ROLLUP_WINDOW] if len(paras) > 1 else []
+        second = sentences(paras[1].replace("**", ""))[:ROLLUP_WINDOW] if len(paras) > 2 else []     # never the last paragraph: a roll-up at the end fails
         rollup = next((s for s in first[1:1 + ROLLUP_WINDOW] + second if rollup_counts(s) >= 2), None)
         if first and rollup is None:
             last = raw[-1].replace("**", "") if raw else ""

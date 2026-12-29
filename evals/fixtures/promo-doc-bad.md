@@ -110,6 +110,8 @@ All 4 types supported tagging on 2026-06-28, and the campaign closed in July 202
 
 #### Improves the quality and the upkeep of the software the team runs.
 
+#### Raises the bar of the review process.
+
 **Lighthouse adoption dashboard**
 
 After the launch of the Lighthouse Parser, which Dana designed and built end-to-end, customers in the factory machines segment adopted it faster than any format before it.

@@ -50,4 +50,4 @@ The lint of 11/24/2026 gave 81, 102 and 176 findings on those three documents. A
 `scripts/promo-lint.py` for every countable rule, `scripts/check.sh promo-lint` for the proof (the red fixture names each rule by its id, the green fixture passes with and without its stage files and with `--final`, the stored fixture of the earlier shape fails, a retired id never prints), `skills/write-promo-doc/template.md` for the exact strings, and `skills/validate-writing/checklist.md` section H for the judgement rows the skill's built-in loop runs.
 
 ## Source row
-`decisions.md` row dated 2026-12-29 (the gate rejected the promotion documents the owner approved), and `docs/decisions/2026-12-29-promo-doc-narrative-shape.md` rows N1 to N35.
+`decisions.md` row dated 2026-12-29 (the gate rejected the promotion documents the owner approved), and `docs/decisions/2026-12-29-promo-doc-narrative-shape.md` rows N1 to N36.

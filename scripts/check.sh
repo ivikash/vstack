@@ -216,6 +216,24 @@ cp evals/fixtures/promo-doc-good.readiness.md "$rd/noparts.readiness.md"; sed 's
 if grep -q '^story-parts ' "$rd/out-dp"; then say promo-lint "FAIL: story-parts fails in a declared draft, it is a warning there (N35)"; fail=1; fi
 grep -q '^warning story-parts ' "$rd/out-dp" || { say promo-lint "FAIL: story-parts does not warn in a declared draft (N35)"; fail=1; }
 { python3 scripts/promo-lint.py --final "$rd/draftparts.md" >"$rd/out-dpf" 2>&1 || true; }; grep -q '^story-parts ' "$rd/out-dpf" || { say promo-lint "FAIL: story-parts does not fail a declared draft with --final (N35)"; fail=1; }
+# N33: a review id in two sentences of a second story fails one-cr-once (one sentence only warns, on the red fixture)
+python3 - "$rd" <<'PY'
+import sys, pathlib
+src = pathlib.Path("evals/fixtures/promo-doc-good.md").read_text(); out = pathlib.Path(sys.argv[1])
+link = "[one derivation](https://example.com/docs/tidewater-derivation)"
+anchor = "When the errors looked like a permissions gap, she reproduced them with full permissions and ruled that out."
+assert anchor in src, "green fixture action sentence not found"
+rid = "[the cache change](https://example.com/reviews/5010)"
+home = "She reproduced the spike in a test region with 400 hosts"
+assert home in src, "green fixture home sentence not found"
+src2 = src.replace(home, "She raised " + rid + ". She tested " + rid + " twice. She merged " + rid + ". " + home, 1)
+(out / "cronce.md").write_text(src2.replace(anchor, anchor + " She reused " + rid + " here.", 1))
+(out / "crtwice.md").write_text(src2.replace(anchor, anchor + " She reused " + rid + " here. She then extended " + rid + " for tags.", 1))
+PY
+for f in cronce crtwice; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
+{ python3 scripts/promo-lint.py "$rd/cronce.md" >"$rd/out-c1" 2>&1 || true; }; grep -q '^warning one-cr-once ' "$rd/out-c1" || { say promo-lint "FAIL: a review id in one sentence of a second story does not warn one-cr-once"; fail=1; }
+if grep -q '^one-cr-once ' "$rd/out-c1"; then say promo-lint "FAIL: a review id in one sentence of a second story fails one-cr-once"; fail=1; fi
+{ python3 scripts/promo-lint.py "$rd/crtwice.md" >"$rd/out-c2" 2>&1 || true; }; grep -q '^one-cr-once ' "$rd/out-c2" || { say promo-lint "FAIL: a review id in two sentences of a second story does not fail one-cr-once"; fail=1; }
 rm -rf "$rd"
 # the red fixture must fail (exit 1) and name every rule by its id, the green must pass.
 # both run with their stage documents: --impact-data turns on marker-propagation, --dates
@@ -238,7 +256,7 @@ for r in required-section story-shape story-title story-once story-parts no-see-
 done
 # every warning rule, by id
 for r in pointer-sentence candidate-subject-share date-density percent-has-pair no-activity-counts story-length \
-         section-length principles-line dates-csv-coverage one-cr-once; do
+         section-length principles-line dates-csv-coverage one-cr-once criteria-one-line; do
   grep -q "^warning $r " /tmp/promo-lint-bad.$$ || { say promo-lint "FAIL: $r did not warn on the red fixture"; fail=1; }
 done
 # the cases inside one rule that a single id would hide
