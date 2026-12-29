@@ -183,7 +183,10 @@ Not ready`. A missing table or a `Not ready` verdict fails `readiness-first`, un
 declares the readiness mode `draft_with_readiness` itself: a line opening `**Not ready for
 submission**` in the body (the owner asked for a draft over a Not ready verdict). Then a Not ready
 verdict passes with a warning, the document must also carry a `## Readiness` section, and a banner
-over a Ready verdict fails (`readiness-banner`): banner and verdict always agree.
+over a Ready verdict fails (`readiness-banner`): banner and verdict always agree. In a declared
+draft `story-parts` and the two gaps of `rntp-area-shape` (the number of areas, an area with no
+`I want` sentence) are warnings, because the draft holds only what the evidence holds (N35).
+With `--final` they fail again.
 
 Only countable rules live here. Judgement rules (wrong criterion, the order of the three parts,
 the problem before the project, ownership verdict, contradiction, provider gaps, jargon) are in
@@ -696,6 +699,7 @@ def readiness_path(draft_path):
 
 
 NOT_READY_BANNER = re.compile(r"^\*\*Not ready for submission\*\*", re.M)
+DRAFT_AREA_GAP = re.compile(r" areas, need | holds no `I want ")     # the rntp-area-shape findings a declared draft may carry (N35)
 
 
 def lint_readiness(path, draft_text=""):
@@ -1314,11 +1318,19 @@ def lint(text, impact=None, dates=None, final=False):
     length_fails, fails, warnings, counts = [], [], [], []
     shape = "template"
 
-    def fail(rule, section, what):
-        fails.append(f"{rule} {section}: {what}")
+    # N35: a document that declares itself a draft with the Not ready banner is written from the
+    # evidence that exists, so a story with no goal or result on record and a missing growth area
+    # warn there. `--final` reads the full rule whatever the banner says
+    declared_draft = bool(NOT_READY_BANNER.search(text)) and not final
 
     def warn(rule, section, what):
         warnings.append(f"warning {rule} {section}: {what}")
+
+    def fail(rule, section, what):
+        if declared_draft and section != "document" and (rule == "story-parts" or (rule == "rntp-area-shape" and DRAFT_AREA_GAP.search(what))):
+            warn(rule, section, what + " (a warning in a declared draft, N35)")
+        else:
+            fails.append(f"{rule} {section}: {what}")
 
     # required-section: the title, the headings of the template, the Why now line, the information table
     if not any(TITLE.match(l) for l in lines):

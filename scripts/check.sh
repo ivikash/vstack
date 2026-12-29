@@ -198,6 +198,24 @@ for f in scope1 scopelast; do
 done
 { python3 scripts/promo-lint.py "$rd/category.md" >"$rd/out-cat" 2>&1 || true; }; grep -q '^story-once service health' "$rd/out-cat" || { say promo-lint "FAIL: two titles under one prefix do not fail story-once without PROMO_LINT_STORY_CATEGORIES"; fail=1; }
 { PROMO_LINT_STORY_CATEGORIES='service health' python3 scripts/promo-lint.py "$rd/category.md" >"$rd/out-cat2" 2>&1 || true; }; if grep -q '^story-once ' "$rd/out-cat2"; then say promo-lint "FAIL: a declared category prefix still fails story-once"; fail=1; fi
+# N35: a story with no goal sentence and no result paragraph warns in a declared draft (the Not ready banner with a
+# Readiness section over a Not ready verdict), fails with --final, and fails without the banner
+python3 - "$rd" <<'PY'
+import sys, pathlib, re
+src = pathlib.Path("evals/fixtures/promo-doc-good.md").read_text(); out = pathlib.Path(sys.argv[1])
+cut = re.sub(r"(, with the goal of [^.]*\.|Her goal was [^.]*\.)", ".", src, count=1)
+cut = cut.replace("\nAs a result, ", "\nIn the end, ", 1)
+assert cut != src and "In the end, " in cut, "green fixture goal sentence or result opener not found"
+(out / "noparts.md").write_text(cut)
+head, rest = cut.split("\n", 1)
+(out / "draftparts.md").write_text(head + "\n\n**Not ready for submission**: declared draft.\n\n## Readiness\n\nReadiness: Not ready\n" + rest)
+PY
+cp evals/fixtures/promo-doc-good.readiness.md "$rd/noparts.readiness.md"; sed 's/^Readiness: .*/Readiness: Not ready/' evals/fixtures/promo-doc-good.readiness.md > "$rd/draftparts.readiness.md"
+{ python3 scripts/promo-lint.py "$rd/noparts.md" >"$rd/out-np" 2>&1 || true; }; grep -q '^story-parts ' "$rd/out-np" || { say promo-lint "FAIL: a story with no goal sentence and no result paragraph does not fail story-parts"; fail=1; }
+{ python3 scripts/promo-lint.py "$rd/draftparts.md" >"$rd/out-dp" 2>&1 || true; }
+if grep -q '^story-parts ' "$rd/out-dp"; then say promo-lint "FAIL: story-parts fails in a declared draft, it is a warning there (N35)"; fail=1; fi
+grep -q '^warning story-parts ' "$rd/out-dp" || { say promo-lint "FAIL: story-parts does not warn in a declared draft (N35)"; fail=1; }
+{ python3 scripts/promo-lint.py --final "$rd/draftparts.md" >"$rd/out-dpf" 2>&1 || true; }; grep -q '^story-parts ' "$rd/out-dpf" || { say promo-lint "FAIL: story-parts does not fail a declared draft with --final (N35)"; fail=1; }
 rm -rf "$rd"
 # the red fixture must fail (exit 1) and name every rule by its id, the green must pass.
 # both run with their stage documents: --impact-data turns on marker-propagation, --dates
