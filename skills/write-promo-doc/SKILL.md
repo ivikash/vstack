@@ -153,7 +153,7 @@ reads the rows the lint's matcher skips. Conventions the lint relies on:
 
 `## Scope of role` is the text the scope file holds for the level pair, copied, not rewritten per
 candidate. It is generic per team, so every candidate of the team with the same level pair gets
-the same section, and only the level paragraphs change between pairs.
+the same section, and only the last paragraph changes between pairs.
 
 ## Candidate facts (candidate-facts, tenure-months)
 

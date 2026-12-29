@@ -141,8 +141,10 @@ cp evals/fixtures/promo-doc-good.readiness.md "$rd/doc.readiness.md"
 #   long.md    one Why now sentence repeated past 500 words fails why-now-shape, one story paragraph repeated past
 #              700 words fails story-length, and the document past 3,900 words warns doc-length
 #   marker.md  one story sentence ending (TO BE CONFIRMED) passes as a draft and fails markers-final with --final
-# and two variants that stay green: words.md writes the roll-up counts as number words, comments.md carries an
-# HTML comment line before every heading and every bold line, as an export of a live document does
+# and three variants that stay green: words.md writes the roll-up counts as number words, comments.md carries an
+# HTML comment line before every heading and every bold line, as an export of a live document does, scope4.md
+# carries one more team paragraph in Scope of role. scope1.md (one paragraph) and scopelast.md (a last paragraph
+# without the proposed title) fail scope-current-level
 python3 - "$rd" <<'PY'
 import sys, pathlib
 src = pathlib.Path("evals/fixtures/promo-doc-good.md").read_text()
@@ -162,8 +164,14 @@ words = roll.replace("2 goals", "two goals").replace("3 launches", "three launch
 assert words != roll, "roll-up sentence has no digits to spell out"
 (out / "words.md").write_text(src.replace(roll, words))
 (out / "comments.md").write_text("\n".join(("<!-- id=0000, type=block -->\n\n" + l) if l.startswith(("#", "**")) else l for l in src.split("\n")))
+scope3 = "A Senior Engineer on this team owns a service end to end"
+team = "Harbor Telemetry owns the ingest path"
+assert scope3 in src and team in src, "green fixture scope paragraphs not found"
+(out / "scope4.md").write_text(src.replace(team, "The ingest path sits between every device and every dashboard, so a wrong table is a wrong answer with no error.\n\n" + team))
+(out / "scope1.md").write_text(src.replace(src[src.index(team):src.index("## Promotion assessment")], team + " for 1,400 internal customers.\n\n"))
+(out / "scopelast.md").write_text(src.replace(scope3, "A builder at the next level on this team owns a service end to end"))
 PY
-for f in rollup long marker words comments; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
+for f in rollup long marker words comments scope4 scope1 scopelast; do cp evals/fixtures/promo-doc-good.readiness.md "$rd/$f.readiness.md"; done
 { python3 scripts/promo-lint.py "$rd/rollup.md" >"$rd/out4" 2>&1 || true; }; grep -q '^why-now-rollup' "$rd/out4" || { say promo-lint "FAIL: a roll-up sentence at the end of Why now does not fail why-now-rollup"; fail=1; }
 { python3 scripts/promo-lint.py "$rd/long.md" >"$rd/out5" 2>&1 || true; }
 grep -q '^why-now-shape .*words' "$rd/out5" || { say promo-lint "FAIL: a Why now over 500 words does not fail why-now-shape"; fail=1; }
@@ -171,9 +179,12 @@ grep -q '^story-length ' "$rd/out5" || { say promo-lint "FAIL: a story over 700 
 grep -q '^warning doc-length ' "$rd/out5" || { say promo-lint "FAIL: a document over 3,900 words does not warn doc-length"; fail=1; }
 python3 scripts/promo-lint.py "$rd/marker.md" >"$rd/out6" 2>&1 || { say promo-lint "FAIL: a draft with one (TO BE CONFIRMED) story sentence fails without --final"; sed 's/^/    /' "$rd/out6"; fail=1; }
 { python3 scripts/promo-lint.py --final "$rd/marker.md" >"$rd/out7" 2>&1 || true; }; grep -q '^markers-final ' "$rd/out7" || { say promo-lint "FAIL: a marker outside Feedback does not fail markers-final with --final"; fail=1; }
-for f in words comments; do
+for f in words comments scope4; do
   out=$(python3 scripts/promo-lint.py --final "$rd/$f.md" 2>&1) || { say promo-lint "FAIL: the green variant $f.md fails"; echo "$out" | sed 's/^/    /'; fail=1; }
   echo "$out" | grep -q '^warning ' && { say promo-lint "FAIL: the green variant $f.md carries a warning"; echo "$out" | grep '^warning ' | sed 's/^/    /'; fail=1; }
+done
+for f in scope1 scopelast; do
+  { python3 scripts/promo-lint.py "$rd/$f.md" >"$rd/out-$f" 2>&1 || true; }; grep -q '^scope-current-level ' "$rd/out-$f" || { say promo-lint "FAIL: $f.md (a Scope of role of one paragraph, or a last paragraph without the proposed title) does not fail scope-current-level"; fail=1; }
 done
 rm -rf "$rd"
 # the red fixture must fail (exit 1) and name every rule by its id, the green must pass.

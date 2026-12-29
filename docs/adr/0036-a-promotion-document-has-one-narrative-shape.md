@@ -42,7 +42,7 @@ The lint of 11/24/2026 gave 81, 102 and 176 findings on those three documents. A
 - The earlier ask for a dated result is withdrawn. A story now warns above three absolute dates.
 - `principles.print_line` defaults to `true`. An instance that set it to `false` on purpose keeps its own glossary value.
 - The house rule reuse-named still asks every genre to end a result on a named user or on the sentence that no reuse is on record. The promotion skill no longer does. The house rule text is unchanged and the difference is recorded as open in the decision log.
-- scope-current-level still asks for three paragraphs in Scope of role. A scope text with more team paragraphs fails it. That is recorded as open in the decision log.
+- scope-current-level asks for two or more paragraphs in Scope of role and reads the proposed title, or its initials, in the last one. A scope text with one paragraph fails it.
 - Reversing this means restoring the template, the lint, the two fixtures, the skill sections and checklist section H together, from the commit before this change.
 - Superseding this decision means a new ADR that names this one, never an edit here. This ADR supersedes the story shape of ADR 0001 and its amendments. ADR 0002 (two markers) stands for a draft.
 
@@ -50,4 +50,4 @@ The lint of 11/24/2026 gave 81, 102 and 176 findings on those three documents. A
 `scripts/promo-lint.py` for every countable rule, `scripts/check.sh promo-lint` for the proof (the red fixture names each rule by its id, the green fixture passes with and without its stage files and with `--final`, the stored fixture of the earlier shape fails, a retired id never prints), `skills/write-promo-doc/template.md` for the exact strings, and `skills/validate-writing/checklist.md` section H for the judgement rows the skill's built-in loop runs.
 
 ## Source row
-`decisions.md` row dated 2026-12-29 (the gate rejected the promotion documents the owner approved), and `docs/decisions/2026-12-29-promo-doc-narrative-shape.md` rows N1 to N29.
+`decisions.md` row dated 2026-12-29 (the gate rejected the promotion documents the owner approved), and `docs/decisions/2026-12-29-promo-doc-narrative-shape.md` rows N1 to N30.

@@ -34,7 +34,7 @@ may carry a `N. ` prefix. A line that is only an HTML comment is read as a blank
     Sources used: ... Sources unavailable: ...   last line of a workflow draft
 
 This is the narrative shape of 12/29/2026 (docs/decisions/2026-12-29-promo-doc-narrative-shape.md,
-ADR 0035). It replaced the shape of 11/24/2026 (a `**Headline**` line, a `**Qn YYYY, Project:**`
+ADR 0036). It replaced the shape of 11/24/2026 (a `**Headline**` line, a `**Qn YYYY, Project:**`
 lead, four paragraphs per story, a one-paragraph Why now, five lead-ins per reason). There is one
 shape and no switch between the two.
 
@@ -124,8 +124,9 @@ Rules kept from the earlier rounds, each on the new anchors:
     scope-no-candidate  `## Scope of role` fails on the candidate's name (from the title and the
                         Employee name row) or alias (PROMO_LINT_CANDIDATE_ALIAS), on joined, hired,
                         a hire or start date, and on a prior-team sentence
-    scope-current-level `## Scope of role` has three paragraphs, the middle one names the current
-                        title and the last the proposed title (Promotion information rows)
+    scope-current-level `## Scope of role` has two or more paragraphs and the last one names the
+                        proposed title or its initials (Promotion information rows). The team
+                        paragraphs are the same for every candidate of the team (N30)
     tenure-months       tenure is printed in months, never days: the `Time in current level` row
                         and any Why now sentence that gives a day count against a level or role
     relative-first      a Why now sentence that carries both a relative figure and the absolute
@@ -398,6 +399,18 @@ def header_field(lines, label):
         if m:
             return m.group(1)
     return None
+
+
+def title_short_form(title):
+    """The initials of a title with its level token kept: `Senior Systems Engineer II` gives
+    `SSE II`. None when the title is one word or has no letters to shorten (N30)."""
+    if not title:
+        return None
+    words = re.sub(r"\([^)]*\)", " ", title).split()
+    level = words.pop() if len(words) > 1 and re.fullmatch(r"[IVX]+|\d+", words[-1]) else None
+    if len(words) < 2:
+        return None
+    return "".join(w[0].upper() for w in words if w[0].isalpha()) + (f" {level}" if level else "")
 
 
 EMPLOYEE_NAME = r"employee name"
@@ -1450,13 +1463,11 @@ def lint(text, impact=None, dates=None, final=False):
     if scope:
         lint_scope(scope_body, names, fail)
         paras = prose_paragraphs(scope_body)
-        if len(paras) != 3:
-            fail("scope-current-level", "Scope of role", f"{len(paras)} paragraphs, need 3: the team and its scale, what the current level does here, what the proposed level does (D68)")
-        else:
-            if current_title and current_title.lower() not in paras[1].lower():
-                fail("scope-current-level", "Scope of role", f"middle paragraph does not name the current title `{current_title}`, it describes what the current level does on this team (D68): `{excerpt(paras[1])}`")
-            if proposed_title and proposed_title.lower() not in paras[2].lower():
-                fail("scope-current-level", "Scope of role", f"last paragraph does not name the proposed title `{proposed_title}` (D68): `{excerpt(paras[2])}`")
+        short = title_short_form(proposed_title)
+        if len(paras) < 2:
+            fail("scope-current-level", "Scope of role", f"{len(paras)} paragraph(s), need the team paragraphs and a last paragraph on what the proposed level does on this team (N30)")
+        elif proposed_title and proposed_title.lower() not in paras[-1].lower() and not (short and re.search(r"\b" + re.escape(short) + r"\b", paras[-1])):
+            fail("scope-current-level", "Scope of role", f"last paragraph does not name the proposed title `{proposed_title}`" + (f" or its short form `{short}`" if short else "") + f", it is the one paragraph that changes with the level pair (N30): `{excerpt(paras[-1])}`")
 
     # Why now: the lines under the bold-only `**Why now?**` line, up to the next heading of level 3 or above
     why_body, rollup = None, None
