@@ -316,7 +316,7 @@ def check(text, rules, glossary_texts=(), known_terms_set=(), bare_terms_map=Non
             # a link is one word, and the placeholder opens with a capital so a sentence that ends right before a
             # link-led sentence still splits there
             blob = _links_replaced(blob, keep_prose_labels=False, placeholder="Link")
-            for s in re.split(r"(?<=[.!?])\s+(?=[\"'(\[*A-Z0-9])", blob):
+            for s in SENTENCE_END.split(blob):     # a code span may open a sentence, as a capital does
                 n = len(s.split())
                 if n > int(limit):
                     add("sentence-length", f"{n} words: {s[:70]}", start)
@@ -795,6 +795,7 @@ def selftest():
     assert not f, f"(1) link-led bullets were joined into one sentence: {f}"
     f = [x for x in check("Short one ends here. [Next link](https://e.com/n) opens the next sentence that stays under the limit.", r12) if x[0] == "sentence-length"]
     assert not f, f"(2) the link placeholder merged two sentences: {f}"
+    assert not [x for x in check("Seven short words end this first sentence. `Type::Name` opens the next one of ten words here.", r12) if x[0] == "sentence-length"], "a sentence that opens with a code span splits from the one before it"
     assert [x for x in check("- " + " ".join(["word"] * 13), r12) if x[0] == "sentence-length"], "(1) a 13-word bullet must still count"
     f = [x for x in check("Can you reply with status and blockers on:\na) Fair scheduling, shadow mode in IAD [11/26/2026]\nb) Rollout plan [12/03/2026]\nCall out if there are inaccuracies.", r12) if x[0] == "sentence-length"]
     assert not f, f"(1) lettered items a) b) are their own sentences, never joined with the line before: {f}"
