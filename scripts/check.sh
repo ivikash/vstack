@@ -16,7 +16,11 @@
 #   engine      scripts/engine-selftest.py: record replaces by run id, gather steps render, ${instance} expands, kirocrew dry runs never schedule,
 #               the act stage renders every action of the workflow and `check` refuses `act` without `actions` or `actions` without `act`
 #               every `${...}` reference of a workflow expands to any depth, a declared value of the run is named in the prompt,
-#               and `check` refuses a reference that would reach the prompt as text
+#               and `check` refuses a reference that would reach the prompt as text. An instance that names a pack is two
+#               roots, the private folder first: two-roots, data-var, team-values, shadow-list, pack-lock, render-by-id
+#   two-roots   example-two-roots/: a private folder that names a pack passes `vstack check`, which names the pack and
+#               the one override, and a dry render of the pack workflow by its id holds the team value, the private
+#               override, the pack sample, the person file of the private folder and no `${...}` reference (ADR 0037)
 #   vault       scripts/vault-selftest.py: the vault mirror names files deterministically, writes nothing on a second run,
 #               falls back to the latest landed draft, removes its own orphans, reports drift, mirrors every document of a
 #               configured folder under its sub-folder, and `record` refreshes or creates the landed document's copy
@@ -329,6 +333,27 @@ fi
 
 # engine ---------------------------------------------------------------------------------------
 if out=$(python3 scripts/engine-selftest.py 2>&1); then say engine "ok ($(echo "$out" | wc -l | tr -d ' ') behaviours)"; else say engine "FAIL:"; echo "$out" | sed 's/^/    /'; fail=1; fi
+
+# two-roots ------------------------------------------------------------------------------------
+kit=example-two-roots/private; kfail=0
+kbad() { say two-roots "FAIL: $1"; kfail=1; fail=1; }
+out=$(python3 bin/vstack check --instance "$kit" 2>/dev/null || true)
+grep -q '^invariants: PASS$' <<<"$out" || { kbad "example-two-roots breaks the invariants (or vstack check printed no verdict)"; sed 's/^/    /' <<<"$out"; }
+grep -q '^workflows: 1$' <<<"$out" || kbad "vstack check does not find the one workflow of the pack"
+grep -q '^pack: .*/example-two-roots/pack$' <<<"$out" || kbad "vstack check does not name the pack of example-two-roots/private"
+[ "$(grep -c '^  override ' <<<"$out")" = 1 ] && grep -q '^  override context/weekly-note/rules.md$' <<<"$out" || kbad "vstack check does not list the one override of example-two-roots/private"
+kd=$(mktemp -d)
+if dry=$(python3 bin/vstack render weekly-note --dry-run --harness print --instance "$kit" --skills-dir "$PWD/skills" --run-root "$kd/runs" --cache-root "$kd/cache" --ledger-root "$kd/ledger" 2>/dev/null); then
+  grep -q 'Harbor Telemetry' <<<"$dry" || kbad "the dry render does not hold the team value of team.json"
+  grep -q 'example-two-roots/private/context/weekly-note/rules.md' <<<"$dry" || kbad "the dry render does not read the private override"
+  grep -q 'example-two-roots/pack/workflows/weekly-note.sample.json' <<<"$dry" || kbad "the dry render does not read the sample of the pack"
+  grep -q 'example-two-roots/private/people/mira/person.json' <<<"$dry" || kbad "the dry render does not name the person file of the private folder"
+  if grep -qF '${' <<<"$dry"; then kbad "the dry render holds a reference as text"; fi
+else
+  kbad "vstack render weekly-note --dry-run fails on example-two-roots/private"
+fi
+rm -rf "$kd"
+[ $kfail -eq 0 ] && say two-roots "ok (example-two-roots: $(head -1 <<<"$out"), 1 override listed, dry render by id)"
 
 # vault ----------------------------------------------------------------------------------------
 if out=$(python3 scripts/vault-selftest.py 2>&1); then say vault "ok ($(echo "$out" | wc -l | tr -d ' ') behaviours)"; else say vault "FAIL:"; echo "$out" | sed 's/^/    /'; fail=1; fi

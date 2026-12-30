@@ -38,6 +38,12 @@ ledgers, bots) from the workflows, and `vstack check` enforces the invariants ov
    refuses otherwise.
 5. Drafts are the only exit. Sinks are compose boxes and `[Draft]` documents a human sends.
 
+## A pack beside a private folder
+
+A group of managers can share one **pack** (workflows, context, rules, no people data) and keep one
+private folder each. The private folder names the pack in `team.json`, and every lookup reads the
+private folder first and the pack second. [example-two-roots/](../example-two-roots/README.md) shows it.
+
 ## Pinning
 
 `vstack.lock` holds one line, the vstack commit the instance's workflows were last dry-run against:

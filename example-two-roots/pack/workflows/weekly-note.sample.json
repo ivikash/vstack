@@ -1,0 +1,16 @@
+{
+  "_note": "Synthetic evidence for dry runs. The team, the person, the dates and the numbers are invented.",
+  "week": "2026-11-02 to 2026-11-06",
+  "evidence": {
+    "status_document": [
+      {"date": "2026-11-03", "text": "Region 3 cut-over finished with zero customer tickets in the first week."},
+      {"date": "2026-11-05", "text": "Load test showed p99 at 2.4 s against a 1.5 s goal. A fix is in review."}
+    ],
+    "chat": [
+      {"date": "2026-11-06", "text": "12 of 18 dashboard widgets are complete."}
+    ]
+  },
+  "action_items": [
+    {"owner": "a builder", "due": "2026-11-10", "text": "confirm the launch date and update the status document"}
+  ]
+}

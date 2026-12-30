@@ -1,0 +1,20 @@
+{
+  "_note": "The connectors the pack workflows name. A private folder that binds other tools holds its own connectors.json, which replaces this file.",
+  "connectors": {
+    "docs.read": {
+      "server": "docs-mcp",
+      "tool": "read_document",
+      "notes": "returns markdown; pass the doc id from ref"
+    },
+    "chat.search": {
+      "server": "chat-mcp",
+      "tool": "search",
+      "notes": "one keyword per call"
+    },
+    "chat.draft": {
+      "server": "chat-mcp",
+      "tool": "post_draft",
+      "notes": "lands in the compose box; the owner presses send"
+    }
+  }
+}

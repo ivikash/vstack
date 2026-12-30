@@ -1,0 +1,64 @@
+{
+  "id": "weekly-note",
+  "kind": "writer",
+  "component": "team",
+  "trigger": {
+    "cron": "0 9 * * 5",
+    "timezone": "UTC",
+    "events": []
+  },
+  "sources": [
+    {
+      "ref": "${config.statusDocId}",
+      "notes": "the status document of ${team.name}, entries of the last ${config.lookbackDays} days",
+      "connector": "docs.read"
+    },
+    {
+      "ref": "${config.discussChannel}",
+      "notes": "status and blocker messages of ${team.name}, last ${config.lookbackDays} days",
+      "connector": "chat.search"
+    }
+  ],
+  "cache": {
+    "key": "team/weekly-note",
+    "ttl_hours": 20
+  },
+  "writer": {
+    "skill": "write-exec-update",
+    "extra_inputs": [
+      "the name of the team as the note writes it: ${team.name}",
+      "${data}/people/mira/person.json holds the name and role of the builder the note reports on",
+      "${instance}/context/weekly-note/rules.md lists the rules of this note, each line is binding"
+    ]
+  },
+  "gate": {
+    "skill": "validate-writing",
+    "doc_type": "exec-update",
+    "min_passes": 2,
+    "max_passes": 5,
+    "extra_checklists": [
+      "${instance}/context/weekly-note/rules.md"
+    ]
+  },
+  "sink": {
+    "ref": "${config.postChannel}",
+    "dry_run_path": "weekly-note.md",
+    "connector": "chat.draft"
+  },
+  "ledger": {
+    "file": "weekly-note.jsonl",
+    "fields": [
+      "week",
+      "overall_status",
+      "open_action_items",
+      "posted_to"
+    ]
+  },
+  "config": {
+    "statusDocId": "doc-0000",
+    "discussChannel": "#team",
+    "postChannel": "#team-leads",
+    "lookbackDays": 7
+  },
+  "bot": "TeamStatus"
+}
