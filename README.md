@@ -205,6 +205,11 @@ new one-pager reaches the vault without waiting for the next full sync. The engi
 vault clone only: if the clone syncs somewhere (a bucket, a phone), your own batch pulls, runs
 `vstack vault sync`, and pushes.
 
+### Set up as a manager with a shared pack
+
+If your organisation keeps a pack, `vstack setup` and `vstack doctor` make your private folder and check it.
+The steps, with the exact commands, are in [docs/FIRST-HOUR.md](docs/FIRST-HOUR.md).
+
 ### Write your first workflow
 
 A workflow is one JSON file. This is the example instance's workflow with a comment on each field:
@@ -355,6 +360,8 @@ RULES.md to the judgment claims.
 | `vstack gen-cron --harness h [--instance d]` | crontab lines, or `kirocrew cron add` commands with the bot to bind to |
 | `vstack gen-agent --harness kiro [--instance d]` | a Kiro CLI agent template whose tool surface is exactly `connectors.json` |
 | `vstack gen-mcp --servers f --target h` | the MCP server block for one harness |
+| `vstack setup --pack p [--instance d] [--answers f.json] [--dry-run] [--force]` | create a private folder from the questions of `p/setup.json`. It writes `team.json` with the pack pointer, `vstack.lock` and one folder per list item. It writes only inside the folder and prints each file first. A rerun asks only what is missing ([docs/SETUP-JSON.md](docs/SETUP-JSON.md)) |
+| `vstack doctor --instance d [--json] [--no-run]` | one line per finding with a fixed id. It exits 1 when a required item is missing and writes nothing. The pack adds its own checks as commands ([docs/SETUP-JSON.md](docs/SETUP-JSON.md)) |
 | `vstack new-workflow <id> --instance d [--like w] [--answers f] [--set k=v] [--defaults] [--out d]` | the fixed intake (ADR 0006): seven questions (what document, who reads it, when due, which sources, where it lands, what it must never contain, one example of a good one), each defaulting from the nearest existing workflow, then `workflows/<id>.json`, its `.sample.json`, `context/<id>/mistakes.md`, `context/<id>/example.md`, `adr/<id>/0001-*.md`, a `check` with the new file inside the instance and a dry run. Never overwrites |
 | `vstack retro [--days n] [--trend-runs k]` | per-workflow runs, contract misses, gate passes, a scorecard trend table, flags for a field worse two runs in a row, recurring Known Gaps |
 | `vstack record <run-dir> [--workflow f]` | stage 6 for any harness path: meta.json, `scorecard.json`, one `runs.jsonl` line (idempotent by run id). The rendered prompt tells the worker to run it, so an asynchronous run is counted too |
@@ -381,6 +388,8 @@ scripts/check.sh         the check groups, each one described in its header
 scripts/trigger-eval.py  the routing eval
 scripts/vault-selftest.py the vault mirror behaviours (group `vault`)
 docs/vault.sample.json   the vault mirror config, every field explained
+docs/FIRST-HOUR.md       a new manager's first hour: clone, setup, doctor, a first dry run
+docs/SETUP-JSON.md       the setup.json a pack supplies, and the finding ids of doctor
 docs/ARCHITECTURE.md     why two repos, the layers, the run, the derived map, the scales
 docs/RULES.md            the rules nothing enforces yet
 tools/agent_text_inventory.py  the agent-facing text inventory and its check (group `agent-text`)

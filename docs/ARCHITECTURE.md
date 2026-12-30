@@ -83,6 +83,11 @@ The lock pins both checkouts, and the engine warns when either is at another com
 `vstack render <id>` finds a workflow in either root by its id.
 [example-two-roots/](../example-two-roots/README.md) is a small pack beside a small private folder.
 
+A pack supplies a `setup.json` with the questions a manager answers and the checks a company needs.
+`vstack setup` makes the private folder from it and `vstack doctor` checks the folder
+([ADR 0038](adr/0038-setup-and-doctor-read-their-questions-and-company-checks-from-the-pack.md),
+[SETUP-JSON.md](SETUP-JSON.md), [FIRST-HOUR.md](FIRST-HOUR.md)).
+
 ## 3. The layers
 
 ```
