@@ -18,7 +18,8 @@
 #               every `${...}` reference of a workflow expands to any depth, a declared value of the run is named in the prompt,
 #               and `check` refuses a reference that would reach the prompt as text. An instance that names a pack is two
 #               roots, the private folder first: two-roots, data-var, team-values, shadow-list, pack-lock, render-by-id,
-#               then setup-dry-run, setup-answers, setup-rerun, setup-terminal and the seven doctor behaviours that follow (ADR 0038)
+#               then setup-dry-run, setup-answers, setup-rerun, setup-terminal and the seven doctor behaviours that follow (ADR 0038),
+#               then override-walk, private-post-record, cron-team-zone and run-json (ADR 0039)
 #   two-roots   example-two-roots/: a private folder that names a pack passes `vstack check`, which names the pack and
 #               the one override, and a dry render of the pack workflow by its id holds the team value, the private
 #               override, the pack sample, the person file of the private folder and no `${...}` reference (ADR 0037)

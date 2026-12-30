@@ -42,3 +42,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0036](0036-a-promotion-document-has-one-narrative-shape.md) | A promotion document has one narrative shape, and the lint enforces it | accepted |
 | [0037](0037-an-instance-may-name-a-pack-and-every-lookup-reads-the-private-folder-first.md) | An instance may name a pack, and every lookup reads the private folder first | accepted |
 | [0038](0038-setup-and-doctor-read-their-questions-and-company-checks-from-the-pack.md) | Setup and doctor read their questions and company checks from the pack | accepted |
+| [0039](0039-a-pack-workflow-takes-its-post-record-step-and-its-time-zone-from-the-private-folder.md) | A pack workflow takes its post-record step and its time zone from the private folder | accepted |

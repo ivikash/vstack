@@ -61,6 +61,17 @@ In a template file and in a `to` path, `${item}`, `${slug}`, `${answer}`, `${ans
 `${json.<id>}` is the answer as JSON, for a generated JSON file. Any other `${...}`, such as `${instance}` or `${data}`, stays as written, so a template can hold the reference a workflow expands later.
 Every `to` must stay inside the private folder and every `template` inside the pack. A path that leaves them stops setup before any write.
 
+### The time zone of a schedule
+
+A question whose default is `${timezone}` and that stores its answer says that the pack asks every manager for a time zone.
+`vstack check` then refuses a workflow file of the pack that has a `trigger.cron` and a `trigger.timezone` other than `${team.<that key>}`.
+`vstack gen-cron` expands the key, so each manager's job runs on that manager's clock ([ADR 0039](adr/0039-a-pack-workflow-takes-its-post-record-step-and-its-time-zone-from-the-private-folder.md)).
+
+### The two reserved keys of `team.json`
+
+`pack` is the pointer to the pack. `post_record` is a command the engine runs after the record of a workflow that has no `record.post_record` of its own.
+Neither is a team value and no question may store under either.
+
 ## A check the pack declares
 
 Doctor runs each one as a shell command line. The command runs in the private folder.

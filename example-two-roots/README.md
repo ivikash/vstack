@@ -33,7 +33,8 @@ example-two-roots/
 ```
 {
   "pack": "../pack",
-  "name": "Harbor Telemetry"
+  "name": "Harbor Telemetry",
+  "timezone": "UTC"
 }
 ```
 
