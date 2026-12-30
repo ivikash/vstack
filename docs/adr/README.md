@@ -43,3 +43,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0037](0037-an-instance-may-name-a-pack-and-every-lookup-reads-the-private-folder-first.md) | An instance may name a pack, and every lookup reads the private folder first | accepted |
 | [0038](0038-setup-and-doctor-read-their-questions-and-company-checks-from-the-pack.md) | Setup and doctor read their questions and company checks from the pack | accepted |
 | [0039](0039-a-pack-workflow-takes-its-post-record-step-and-its-time-zone-from-the-private-folder.md) | A pack workflow takes its post-record step and its time zone from the private folder | accepted |
+| [0040](0040-a-command-that-is-given-an-instance-exports-it-to-the-programs-it-starts.md) | A command that is given an instance exports it to the programs it starts | accepted |

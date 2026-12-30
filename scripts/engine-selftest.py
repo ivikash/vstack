@@ -256,6 +256,23 @@ def main():
         r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), check=False)
         out = r.stdout + r.stderr
         assert r.returncode == 0 and "count-rows" not in out.replace("count-rows: PASS", ""), f"check-run still reports the script on a passing draft:\n{out}"
+        # check-instance-env: a command that is given --instance exports it, so a script the command starts reads the
+        # same private folder. A check script that reads $VSTACK_INSTANCE gets the folder of --instance also when the
+        # shell that called the engine never set the name (ADR 0040)
+        envchk = inst / "env-check.py"
+        envchk.write_text("import os, sys\nmine = os.environ.get('VSTACK_INSTANCE', 'unset')\n"
+                          "print('env-check: PASS') if mine == sys.argv[2] else print(f'the private folder is {mine}')\nsys.exit(0 if mine == sys.argv[2] else 1)\n")
+        saved_checks = json.load(open(wf_path))["draft_contract"]["checks"]
+        wf = json.load(open(wf_path))
+        wf["draft_contract"]["checks"] = saved_checks + [{"script": "${instance}/env-check.py", "args": [os.path.abspath(str(inst))], "why": "a check script reads the private folder of the command (selftest)"}]
+        wf_path.write_text(json.dumps(wf, indent=2))
+        bare = {k: v for k, v in os.environ.items() if k != "VSTACK_INSTANCE"}
+        r = sh("check-run", str(rd), "--workflow", str(wf_path), "--instance", str(inst), env=bare, check=False)
+        out = r.stdout + r.stderr
+        assert r.returncode == 0 and "the private folder is" not in out, f"a check script did not get the private folder of --instance:\n{out}"
+        wf["draft_contract"]["checks"] = saved_checks
+        wf_path.write_text(json.dumps(wf, indent=2))
+        print("check-instance-env ok")
         wf["draft_contract"]["checks"] = [{"script": "${instance}/missing.py", "why": "x"}]
         wf_path.write_text(json.dumps(wf, indent=2))
         r = sh("check", "--instance", str(inst), check=False)

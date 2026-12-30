@@ -4314,6 +4314,10 @@ def main():
     sp.add_argument("--no-run", action="store_true", help="run no program: skip the smoke test and the checks the pack declares")
     sp.add_argument("--skills-dir", default=str(HOME / ".agents/skills"))
     args = ap.parse_args()
+    given = getattr(args, "instance", None)
+    if given and "${" not in str(given):
+        # the programs a command starts (a check script, the post-record step, the harness) read the same private folder (ADR 0040)
+        os.environ["VSTACK_INSTANCE"] = os.path.abspath(os.path.expanduser(str(given)))
 
     if args.cmd == "setup":
         sys.exit(setup(args))
