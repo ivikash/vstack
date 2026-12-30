@@ -1595,6 +1595,8 @@ def run(args):
         die(f"dry run needs sample evidence: put {cell_path.stem}.sample.json beside the workflow or pass --sample")
     shown = args.harness if args.cmd == "run" else (args.harness or "print")
     cell = expand_roots(cell, inst)
+    # the contract is judged as check-run and record judge it, with the references of the config expanded (ADR 0039)
+    judged = expand_cell(cell, {"config": cell.get("config", {}), **ref_env(inst)})
     prompt = render(cell, tools, org_profile_text, shown, args.dry_run, run_dir, run_id, skills_dir, cache_root, ledger_root, fixture, no_publish=args.no_publish, workflow_file=str(cell_path.resolve()), inst_dir=inst if two else None)
     prompt_file = run_dir / "prompt.md"
     prompt_file.write_text(prompt)
@@ -1629,7 +1631,7 @@ def run(args):
         meta["result"] = {"status": "failed", "note": "no result.json written"}
     # done-means contract: the run dir, not the model's reply, decides
     if args.harness != "kirocrew":
-        unmet = verify_contract(run_dir, cell, tools=tools)
+        unmet = verify_contract(run_dir, judged, tools=tools)
         meta["contract"] = {"met": not unmet, "unmet": unmet}
         if unmet and meta["result"].get("status") in ("ok", "known_gaps"):
             meta["result"]["claimed_status"] = meta["result"]["status"]
@@ -1651,7 +1653,7 @@ def run(args):
                                   "findings": int(m2.group(1)) if m2 else None, "report": str(g2) if g2.exists() else None}
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2))
     if args.harness != "kirocrew":
-        meta, _ = record_run(run_dir, cell, ledger_root, harness=args.harness, post_record=post_record_of(cell, inst), tools=tools)
+        meta, _ = record_run(run_dir, judged, ledger_root, harness=args.harness, post_record=post_record_of(judged, inst), tools=tools)
     else:
         # the worker appends the runs.jsonl line itself at stage 6 (`vstack record`), so an async run is not counted twice
         pass

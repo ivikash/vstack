@@ -86,8 +86,9 @@
                    post-record step of its own, a workflow's own step wins, and the line about it goes to standard error
   cron-team-zone   gen-cron expands ${team.<key>} in trigger.cron and trigger.timezone, and check refuses a pack workflow
                    whose schedule time zone is not the key under which the pack's setup.json stores the host time zone
-  run-json         a failing post-record step never breaks the JSON `run` prints, and doctor reads the result of the
-                   smoke test from the last JSON object of the output
+  run-json         a failing post-record step never breaks the JSON `run` prints, doctor reads the result of the
+                   smoke test from the last JSON object of the output, and `run` judges a contract pattern that names
+                   a config value with that value, as check-run and record do
 
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
@@ -1520,6 +1521,8 @@ def doctor_behaviours(tmp, pack, setup, priv, env):
     wf_text = wf_file.read_text()
     w = json.loads(wf_text)
     w["record"] = {"post_record": f"{sys.executable} -c \"import sys; sys.exit(3)\""}
+    w.setdefault("config", {})["word"] = "Lantern"
+    w["draft_contract"] = {"must_match": [{"pattern": "^Project ${config.word} is", "why": "the draft names the program, a reference of the config (selftest)"}]}
     wf_file.write_text(json.dumps(w, indent=2))
     scratch = tmp / "run-json"
     r = vs("run", "program-update", "--dry-run", "--harness", "codex", "--instance", str(priv), "--skills-dir", str(HERE / "skills"),
@@ -1528,7 +1531,8 @@ def doctor_behaviours(tmp, pack, setup, priv, env):
         meta = json.loads(r.stdout)
     except ValueError:
         raise AssertionError(f"the output of run is not one JSON object when the post-record step fails:\n{r.stdout[:300]}")
-    assert meta["contract"]["met"] and "post_record: exit 3" in r.stderr, f"the post-record line is not on standard error:\n{r.stderr}"
+    assert meta["contract"]["met"], f"run judges the contract with a config reference left as text: {meta['contract']}"
+    assert "post_record: exit 3" in r.stderr, f"the post-record line is not on standard error:\n{r.stderr}"
     r = doctor(priv, env)
     assert status_of(r, "smoke-test")[0][0] == "ok", f"doctor does not read the smoke test past a failing post-record step:\n{r.stdout}"
     vm = __import__("types").ModuleType("vstack_mod4"); vm.__file__ = str(VSTACK)
