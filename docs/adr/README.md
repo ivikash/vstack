@@ -44,3 +44,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0038](0038-setup-and-doctor-read-their-questions-and-company-checks-from-the-pack.md) | Setup and doctor read their questions and company checks from the pack | accepted |
 | [0039](0039-a-pack-workflow-takes-its-post-record-step-and-its-time-zone-from-the-private-folder.md) | A pack workflow takes its post-record step and its time zone from the private folder | accepted |
 | [0040](0040-a-command-that-is-given-an-instance-exports-it-to-the-programs-it-starts.md) | A command that is given an instance exports it to the programs it starts | accepted |
+| [0041](0041-an-optional-team-value-stays-out-of-team-json-and-a-pack-key-must-name-a-pack.md) | An optional team value stays out of team.json, and a pack key must name a pack | accepted |

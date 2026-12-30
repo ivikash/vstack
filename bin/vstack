@@ -168,6 +168,7 @@ ONE_FILE_PATTERNS = ("connectors*.json", "glossary*.md")
 OVERRIDE_DIRS = ("workflows", "context")  # the folders of an instance a private file can replace a pack file in (ADR 0039)
 OVERRIDE_FILES = ("gate-policy.json", "documents.json", "mcp-servers.json")  # the root files the engine reads through the lookup
 RESERVED_TEAM_KEYS = ("pack", "post_record")  # keys of team.json the engine reads itself, never a team value
+NOT_SET = "(not set)"  # what `${team.<key>}` reads as when the key is one an optional question stores and team.json lacks it (ADR 0041)
 INSTANCE_PATH = re.compile(r"\$\{instance\}(/[^\s\"'`<>|;:,!?()\[\]{}$*\\&#]*)")
 
 
@@ -310,9 +311,50 @@ def ref_env(inst_dir):
         return {"instance": str(inst_dir)}
     env = {"instance": str(inst_dir), "data": str(inst_dir)}
     team = {k: v for k, v in team_file_of(inst_dir).items() if k not in RESERVED_TEAM_KEYS}
+    for key, _ in unset_optional_keys(inst_dir):
+        team_set(team, key, NOT_SET)  # in the names of this run only, never in the file
     if team:
         env["team"] = team
     return env
+
+
+def unset_optional_keys(inst_dir):
+    """[(key, question)] for every key that a question of the pack's setup.json stores, that is not required, and
+    that team.json of the private folder lacks. Such a value is optional: it stays absent from the file, a workflow
+    reads it as NOT_SET, and `doctor` names it (ADR 0041). [] for an instance with no pack or no setup.json."""
+    roots = roots_of(inst_dir)
+    if len(roots) < 2:
+        return []
+    conf, errs = load_setup(roots[1])
+    team = team_file_of(inst_dir)
+    out = []
+    for q in ([] if errs else conf.get("questions", [])):
+        if q.get("required"):
+            continue
+        for a in q.get("actions", []):
+            if a.get("do") == "store" and a.get("key") and team_get(team, a["key"]) in (None, "", []):
+                out.append((a["key"], q))
+    return out
+
+
+def check_pack_marker(inst_dir):
+    """A `pack` key must name a pack: a folder that holds a setup.json or a workflows folder, and never the private
+    folder itself. A pointer at a parent folder or at `.` is a typing mistake that would pass as an empty pack (ADR 0041)."""
+    if not inst_dir or "${" in str(inst_dir):
+        return []
+    priv = Path(inst_dir).expanduser().resolve()
+    pack = team_file_of(priv).get("pack")
+    if not pack:
+        return []
+    p = Path(str(pack)).expanduser()
+    if not p.is_absolute():
+        p = (priv / TEAM_FILE).resolve().parent / p
+    p = p.resolve()
+    if p == priv:
+        return [f"{TEAM_FILE}: the `pack` key names the private folder itself ({pack}). It must name the checkout of the pack"]
+    if not (p / SETUP_FILE).is_file() and not (p / "workflows").is_dir():
+        return [f"{TEAM_FILE}: the `pack` key names {p}, which holds no {SETUP_FILE} and no workflows folder, so it is no pack"]
+    return []
 
 
 def expand_roots(obj, inst_dir):
@@ -533,6 +575,7 @@ def check(workflows_dir, private_component):
     for cid, (p, c) in cells.items():
         fails += check_refs(cid, p, c, inst_dir if len(roots_of(inst_dir)) > 1 else None)
     fails += check_team_zone(cells, inst_dir)
+    fails += check_pack_marker(inst_dir)
     return fails, cells
 
 
@@ -4097,6 +4140,9 @@ def doctor(args):
                 add("FAIL", "team-keys", f"{TEAM_FILE} has no `{a['key']}` (question `{q['id']}`: {q['ask']})")
     if not bad:
         add("ok", "team-keys", f"{TEAM_FILE} holds every key of the required questions")
+    for key, q in unset_optional_keys(priv):
+        add("warn", "team-keys", f"{TEAM_FILE} has no `{key}`, an optional value (question `{q['id']}`: {q['ask']}). A workflow reads it as {NOT_SET}. "
+                                 f"Set it in {priv / TEAM_FILE}, or run `vstack setup --instance {priv}` again")
     bad = 0
     for q in qs:
         if not q.get("required"):
@@ -4109,13 +4155,14 @@ def doctor(args):
     if not bad:
         add("ok", "setup-files", "every file the required questions write is there")
     need = {}
+    optional = {k for k, _ in unset_optional_keys(priv)}  # named above as a warning, read as NOT_SET by a workflow
     for wf in sorted({p.name: p for r in roots for p in (r / "workflows").glob("*.json") if not p.name.endswith(".sample.json")}.values(), key=lambda p: p.name):
         try:
             text = wf.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         for key in sorted(set(TEAM_REF.findall(text))):
-            if team_get(team, key) in (None, ""):
+            if team_get(team, key) in (None, "") and key not in optional:
                 need.setdefault(wf.stem, []).append(key)
     for wid, keys in need.items():
         add("FAIL", "workflow-keys", f"workflow `{wid}` needs " + ", ".join(f"`{k}`" for k in keys) + f" in {TEAM_FILE}")
@@ -4187,6 +4234,14 @@ def doctor(args):
         sfails, _ = verify_skills(None, dirs, names)
         for f in sfails:
             add("FAIL", "skills", f)
+        missing = sorted({f.split(":")[0] for f in sfails if ": missing in " in f})
+        if missing:
+            where = [d for d in dirs if any(f.endswith(f": missing in {d}") for f in sfails)]
+            if all((HERE / "skills" / n).is_dir() for n in missing):
+                add("FAIL", "skills", f"link the missing skill(s) from the engine: vstack link-skills --canonical {HERE / 'skills'} --targets {' '.join(where)} "
+                                      f"--skills {' '.join(missing)}")
+            else:
+                add("FAIL", "skills", f"the engine does not ship every missing skill. Install {' '.join(missing)} into {' '.join(where)}, as your pack's README says")
         if not sfails:
             add("ok", "skills", f"{len(names)} skill(s) are present and identical in {len(dirs)} folder(s)")
 

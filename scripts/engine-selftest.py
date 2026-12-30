@@ -89,6 +89,11 @@
   run-json         a failing post-record step never breaks the JSON `run` prints, doctor reads the result of the
                    smoke test from the last JSON object of the output, and `run` judges a contract pattern that names
                    a config value with that value, as check-run and record do
+  optional-team-value  a key that a question which is not required stores, and that team.json lacks, reads as
+                   `(not set)` in check and render, is never written to the file, and doctor names it as a warning.
+                   A key no question stores still fails. The last skills line of doctor is the link command (ADR 0041)
+  pack-marker      check fails when the pack key names a folder with no setup.json and no workflows folder, or the
+                   private folder itself (ADR 0041)
 
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
@@ -1233,6 +1238,7 @@ def setup_doctor_behaviours():
         setup_next_behaviour(tmp, pack, env)
         doctor_behaviours(tmp, pack, setup, priv, env)
         doctor_commands(tmp, pack, setup, priv, env)
+        optional_and_marker_behaviours(tmp, pack, setup, priv, env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1524,6 +1530,9 @@ def doctor_behaviours(tmp, pack, setup, priv, env):
     empty.mkdir()
     r = doctor(priv, env, "--no-run", skills=empty)
     assert r.returncode == 1 and status_of(r, "skills")[0][0] == "FAIL" and "write-exec-update" in status_of(r, "skills")[0][1], f"a missing skill is not named:\n{r.stdout}"
+    fix = status_of(r, "skills")[-1][1]
+    want = f"vstack link-skills --canonical {HERE / 'skills'} --targets {empty} --skills write-exec-update"
+    assert want in fix, f"the last skills line does not give the command that links the missing skill:\n{r.stdout}"
     r = doctor(priv, {k: v for k, v in env.items() if k != "FAKE_HARNESS_WRITES"})
     line = status_of(r, "smoke-test")
     assert r.returncode == 1 and line[0][0] == "FAIL" and "program-update" in line[0][1] and "unmet" in line[0][1], f"a dry run that leaves the contract unmet is not a failure:\n{r.stdout}"
@@ -1577,6 +1586,56 @@ def doctor_behaviours(tmp, pack, setup, priv, env):
     r = vs("doctor", env={k: v for k, v in env.items() if k != "VSTACK_INSTANCE"})
     assert r.returncode == 1 and len(r.stderr.strip().splitlines()) == 1, f"doctor with no instance is not one plain line:\n{r.stderr}"
     print("doctor-pack   ok")
+
+
+def optional_and_marker_behaviours(tmp, pack, setup, priv, env):
+    """optional-team-value and pack-marker (ADR 0041)."""
+    env = {**env, "FAKE_HARNESS_WRITES": "1"}
+    setup_file, wf_file, team_file = pack / "setup.json", pack / "workflows" / "program-update.json", priv / "team.json"
+    kept = {f: f.read_text() for f in (setup_file, wf_file, team_file)}
+    conf = json.loads(kept[setup_file])
+    conf["questions"].append({"id": "channel", "ask": "Which channel gets the brief? Press Enter to leave it unset.",
+                              "actions": [{"do": "store", "key": "channels.brief"}]})
+    setup_file.write_text(json.dumps(conf, indent=2))
+    w = json.loads(kept[wf_file])
+    w["writer"]["extra_inputs"] = ["the team ${team.name}", "the channel ${team.channels.brief}"]
+    wf_file.write_text(json.dumps(w, indent=2))
+    assert "channels" not in json.loads(kept[team_file]), "the folder of the selftest already holds the optional key"
+    state = ["--skills-dir", str(HERE / "skills"), "--run-root", str(tmp / "opt" / "runs"), "--cache-root", str(tmp / "opt" / "cache"), "--ledger-root", str(tmp / "opt" / "ledger")]
+    r = vs("check", "--instance", str(priv), env=env)
+    assert r.returncode == 0 and "invariants: PASS" in r.stdout, f"a key of an optional question that team.json lacks fails check:\n{r.stdout}{r.stderr}"
+    r = vs("render", "program-update", "--dry-run", "--harness", "print", "--instance", str(priv), *state, env=env)
+    assert r.returncode == 0 and "the channel (not set)" in r.stdout and "${team." not in r.stdout, f"an unset optional value is not read as (not set):\n{r.stdout[-600:]}{r.stderr}"
+    assert "not set" not in team_file.read_text(), "the stand-in was written into team.json"
+    r = doctor(priv, env, "--no-run")
+    warns = [w for s_, w in status_of(r, "team-keys") if s_ == "warn"]
+    assert r.returncode == 0 and len(warns) == 1 and "`channels.brief`" in warns[0] and "channel" in warns[0], f"doctor does not name the unset optional key as a warning:\n{r.stdout}"
+    w["writer"]["extra_inputs"].append("a value ${team.never.asked}")
+    wf_file.write_text(json.dumps(w, indent=2))
+    r = vs("check", "--instance", str(priv), env=env)
+    assert r.returncode == 1 and "never.asked" in r.stdout, f"a key no question stores is not a failure any more:\n{r.stdout}"
+    w["writer"]["extra_inputs"].pop()
+    wf_file.write_text(json.dumps(w, indent=2))
+    team = json.loads(kept[team_file])
+    team["channels"] = {"brief": "#harbor-brief"}
+    team_file.write_text(json.dumps(team, indent=2))
+    r = vs("render", "program-update", "--dry-run", "--harness", "print", "--instance", str(priv), *state, env=env)
+    assert r.returncode == 0 and "the channel #harbor-brief" in r.stdout, f"a set optional value is not read:\n{r.stderr}"
+    assert not [w for s_, w in status_of(doctor(priv, env, "--no-run"), "team-keys") if s_ == "warn"], "doctor warns about an optional key that is set"
+    for f, text in kept.items():
+        f.write_text(text)
+    print("optional-team-value ok")
+
+    # pack-marker: the pack key must name a pack, a folder with a setup.json or a workflows folder, and never the private folder
+    team = json.loads(kept[team_file])
+    for pointer, words in ((str(tmp), "no setup.json and no workflows folder"), ("..", "no setup.json and no workflows folder"), (".", "the private folder itself")):
+        team_file.write_text(json.dumps({**team, "pack": pointer}, indent=2))
+        r = vs("check", "--instance", str(priv), env=env)
+        assert r.returncode == 1 and words in r.stdout + r.stderr and "Traceback" not in r.stderr, f"a pack key that names {pointer} passes check:\n{r.stdout}{r.stderr}"
+    team_file.write_text(kept[team_file])
+    r = vs("check", "--instance", str(priv), env=env)
+    assert r.returncode == 0, f"check fails on a real pack:\n{r.stdout}{r.stderr}"
+    print("pack-marker   ok")
 
 
 def doctor_commands(tmp, pack, setup, priv, env):

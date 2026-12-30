@@ -12,7 +12,7 @@ machine where you will run the workflows.
 | # | Step | Minutes | What you get |
 |---|---|---|---|
 | 1 | Clone the engine and the pack | 5 | Two checkouts under `~/workspace` |
-| 2 | Put `vstack` on the path | 1 | The `vstack` command |
+| 2 | Put `vstack` on the path and link the skills | 2 | The `vstack` command, and the skills where a harness finds them |
 | 3 | Preview setup, then run it | 10 | A private folder with your team values and one folder per person |
 | 4 | Run `vstack doctor` and fix what it names | 20 | A report with no `FAIL` line |
 | 5 | Dry run one workflow | 15 | A draft in a scratch run folder, the contract checked |
@@ -41,6 +41,15 @@ vstack setup --help
 
 The second command prints the options of setup, which shows that the command is found.
 Add the first line to your shell start file so that it holds in every terminal.
+
+A workflow names skills, and a run reads them from `~/.agents/skills`. Link the skills of the engine into that folder once:
+
+```
+vstack link-skills --canonical ~/workspace/vstack/skills --targets ~/.agents/skills --skills $(ls ~/workspace/vstack/skills)
+```
+
+Each skill becomes a link to its folder in the engine checkout, so a later pull of the engine updates it.
+Your pack may name more skill folders. Step 4 prints the command for those.
 
 ## 3. Create your private folder
 
@@ -87,6 +96,12 @@ It exits 1 when a `FAIL` line is present and 0 otherwise. A `warn` line never fa
 | 4 | `skip` | The check does not apply, or you passed `--no-run` |
 
 Fix the `FAIL` lines from the top. The id tells you which file or tool is meant. Doctor can run again as often as you like.
+
+| # | Line | What to run |
+|---|---|---|
+| 1 | `FAIL skills: <name>: missing in <folder>` | The last `FAIL skills` line holds the whole command, `vstack link-skills ...`. Paste it, then run doctor again |
+| 2 | `warn team-keys: team.json has no <key>, an optional value` | Nothing has to run. Set the value in `team.json` when your team has one. Until then a workflow reads it as `(not set)` |
+| 3 | A `FAIL` line with an id of your pack | The words after the id are the pack's own and say what to install or where to sign in |
 To see the findings as data, add `--json`. To run no program at all, add `--no-run`.
 The finding ids are listed in [SETUP-JSON.md](SETUP-JSON.md).
 
@@ -98,6 +113,8 @@ First print the prompt, which needs no harness and no model:
 ```
 vstack render <workflow id> --dry-run --instance "$VSTACK_INSTANCE" --skills-dir ~/.agents/skills
 ```
+
+When it stops with `pre-flight failed (skills)`, a skill is not linked yet. Run the link command of step 2, or the one doctor printed.
 
 Then run it on your harness. The harness name is one of `claude`, `codex` or `kiro`:
 
