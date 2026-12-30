@@ -39,7 +39,7 @@ of team.json, and `render` and `run` take a workflow id as well as a path.
 
 Everything is plain files. No daemon, no database.
 """
-import argparse, datetime as dt, hashlib, json, os, re, shlex, shutil, subprocess, sys, uuid
+import argparse, contextlib, datetime as dt, hashlib, io, json, os, re, shlex, shutil, subprocess, sys, tempfile, uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -3448,6 +3448,717 @@ def vault(args):
     die("vault takes init, sync or check")
 
 
+# ----------------------------------------------------------------------------- setup and doctor (ADR 0038)
+# `setup` creates a private folder from the questions a pack asks in its setup.json. `doctor` reads a private
+# folder and its pack and prints one line per finding. The engine holds no question and no check of one
+# organisation: both are data of the pack.
+SETUP_FILE = "setup.json"
+OVERRIDES_FILE = "overrides.json"
+SETUP_TYPES = ("text", "list", "path")
+SETUP_ACTIONS = {"store": ("key",), "folder_per_item": ("template", "to"), "copy": ("to",), "write": ("template", "to")}
+SETUP_ID = re.compile(r"[a-z][a-z0-9_-]*")
+TEAM_KEY = re.compile(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*")
+CHECK_SEVERITIES = {"required": "fail", "warning": "warn"}
+PUBLIC_REMOTE = r"github\.com|gitlab\.com|bitbucket"  # the privacy rule of scripts/check.sh, group `instance`
+DOCTOR_IDS = ("pack", "setup-file", "engine-commit", "pack-commit", "team-keys", "setup-files", "workflow-keys", "list-folders",
+              "invariants", "overrides", "home-paths", "public-remote", "skills", "smoke-test")
+TEAM_REF = re.compile(r"\$\{team\.([A-Za-z0-9_.]+)\}")
+
+
+def setup_errors(s):
+    """What is wrong with a pack's setup.json, as a list of plain lines. Empty when the file is usable."""
+    if not isinstance(s, dict):
+        return ["must be a JSON object"]
+    errs, seen = [], set()
+
+    def strings(key):
+        v = s.get(key, [])
+        if not isinstance(v, list) or any(not isinstance(x, str) or not x for x in v):
+            errs.append(f"`{key}` must be a list of names")
+    qs = s.get("questions", [])
+    if not isinstance(qs, list):
+        errs.append("`questions` must be a list")
+        qs = []
+    for n, q in enumerate(qs, 1):
+        where = f"question {n}"
+        if not isinstance(q, dict):
+            errs.append(f"{where}: must be an object")
+            continue
+        qid = q.get("id")
+        if not isinstance(qid, str) or not SETUP_ID.fullmatch(qid) or qid == "folder":
+            errs.append(f"{where}: `id` must be lowercase words joined by hyphens, and `folder` is taken")
+        else:
+            where = f"question `{qid}`"
+            if qid in seen:
+                errs.append(f"{where}: the id is used twice")
+            seen.add(qid)
+        if not isinstance(q.get("ask"), str) or not q["ask"].strip():
+            errs.append(f"{where}: `ask` must hold the words of the question")
+        typ = q.get("type", "text")
+        if typ not in SETUP_TYPES:
+            errs.append(f"{where}: `type` must be one of {', '.join(SETUP_TYPES)}")
+        if not isinstance(q.get("required", False), bool):
+            errs.append(f"{where}: `required` must be true or false")
+        if "pattern" in q:
+            try:
+                re.compile(q["pattern"])
+            except (re.error, TypeError) as e:
+                errs.append(f"{where}: `pattern` is not a regular expression ({e})")
+        if "default" in q and not isinstance(q["default"], (str, list)):
+            errs.append(f"{where}: `default` must be a string or a list")
+        acts = q.get("actions")
+        if not isinstance(acts, list) or not acts:
+            errs.append(f"{where}: `actions` must list what the answer does")
+            continue
+        plain = False
+        for a in acts:
+            do = a.get("do") if isinstance(a, dict) else None
+            if do not in SETUP_ACTIONS:
+                errs.append(f"{where}: an action must name `do` as one of {', '.join(SETUP_ACTIONS)}")
+                continue
+            for f in SETUP_ACTIONS[do]:
+                if not isinstance(a.get(f), str) or not a[f]:
+                    errs.append(f"{where}: action `{do}` needs `{f}`")
+            if do == "store":
+                key = a.get("key")
+                if isinstance(key, str) and (not TEAM_KEY.fullmatch(key) or key.split(".")[0] == "pack"):
+                    errs.append(f"{where}: `{key}` is no key of team.json (letters, digits and _ joined by dots, and `pack` is the pointer)")
+                if "value" in a and not isinstance(a["value"], str):
+                    errs.append(f"{where}: `value` of a store action must be a string")
+                plain = plain or "value" not in a
+            if do == "folder_per_item" and (typ != "list" or "${item}" not in str(a.get("to"))):
+                errs.append(f"{where}: `folder_per_item` needs `type` list and a `to` that holds ${{item}}")
+            if do == "copy" and typ != "path":
+                errs.append(f"{where}: `copy` needs `type` path")
+        if any(isinstance(a, dict) and a.get("do") == "folder_per_item" for a in acts) and not plain:
+            errs.append(f"{where}: `folder_per_item` needs a `store` action with no `value`, so the list can be read back")
+    folder = s.get("folder", {})
+    if not isinstance(folder, dict) or any(not isinstance(folder.get(k, ""), str) for k in ("ask", "default")):
+        errs.append("`folder` must be an object with the strings `ask` and `default`")
+    checks = s.get("checks", [])
+    if not isinstance(checks, list):
+        errs.append("`checks` must be a list")
+        checks = []
+    cseen = set()
+    for n, c in enumerate(checks, 1):
+        cid = c.get("id") if isinstance(c, dict) else None
+        where = f"check `{cid}`" if isinstance(cid, str) else f"check {n}"
+        if not isinstance(cid, str) or not SETUP_ID.fullmatch(cid):
+            errs.append(f"{where}: `id` must be lowercase words joined by hyphens")
+            continue
+        if cid in DOCTOR_IDS or cid in cseen:
+            errs.append(f"{where}: the id is taken, by the engine or by an earlier check")
+        cseen.add(cid)
+        if c.get("severity") not in CHECK_SEVERITIES:
+            errs.append(f"{where}: `severity` must be one of {', '.join(CHECK_SEVERITIES)}")
+        if not isinstance(c.get("command"), str) or not c["command"].strip():
+            errs.append(f"{where}: `command` must be one shell command line")
+        if not isinstance(c.get("on_fail"), str) or not c["on_fail"].strip():
+            errs.append(f"{where}: `on_fail` must hold the words to print when the command fails")
+        t = c.get("timeout", 20)
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or t <= 0:
+            errs.append(f"{where}: `timeout` must be a number of seconds above 0")
+    smoke = s.get("smoke_test")
+    if smoke is not None:
+        if not isinstance(smoke, dict) or not isinstance(smoke.get("workflow"), str) or not smoke["workflow"]:
+            errs.append("`smoke_test` must be an object that names a `workflow`")
+        else:
+            if smoke.get("harness", "claude") not in HARNESSES or smoke.get("harness") in ("print", "kirocrew"):
+                errs.append("`smoke_test` `harness` must be one of " + ", ".join(h for h in HARNESSES if h not in ("print", "kirocrew")) + ", the harnesses that run the prompt and judge the contract")
+            t = smoke.get("timeout", 600)
+            if isinstance(t, bool) or not isinstance(t, (int, float)) or t <= 0:
+                errs.append("`smoke_test` `timeout` must be a number of seconds above 0")
+    if "version" in s and s["version"] != 1:
+        errs.append("`version` must be 1")
+    strings("skills")
+    strings("skill_dirs")
+    return errs
+
+
+def load_setup(pack):
+    """(setup.json of a pack, its errors). ({}, [one line]) when the file is missing or does not parse."""
+    f = Path(pack) / SETUP_FILE
+    if not f.is_file():
+        return {}, [f"{f} not found"]
+    try:
+        s = load(f)
+    except Exception as e:  # noqa
+        return {}, [f"{f}: not valid JSON ({e})"]
+    return (s if isinstance(s, dict) else {}), [f"{f}: {e}" for e in setup_errors(s)]
+
+
+def host_timezone():
+    """The time zone name of this host: $TZ, /etc/timezone, the target of /etc/localtime, else UTC."""
+    tz = os.environ.get("TZ", "").lstrip(":")
+    if tz and not tz.startswith("/"):
+        return tz
+    try:
+        t = Path("/etc/timezone").read_text().strip()
+        if t:
+            return t
+    except OSError:
+        pass
+    target = os.path.realpath("/etc/localtime")
+    return target.split("zoneinfo/", 1)[1] if "zoneinfo/" in target else "UTC"
+
+
+def login_name():
+    try:
+        import getpass
+        return getpass.getuser()
+    except Exception:  # noqa
+        return ""
+
+
+def team_get(team, key):
+    """The value at a dotted key of team.json, or None."""
+    cur = team
+    for part in key.split("."):
+        if not isinstance(cur, dict) or part not in cur:
+            return None
+        cur = cur[part]
+    return cur
+
+
+def team_set(team, key, value):
+    cur = team
+    parts = key.split(".")
+    for part in parts[:-1]:
+        if not isinstance(cur.get(part), dict):
+            cur[part] = {}
+        cur = cur[part]
+    cur[parts[-1]] = value
+
+
+def _words(v):
+    """A value as the text a template gets: a list is its items joined by one space."""
+    if isinstance(v, list):
+        return " ".join(str(x) for x in v)
+    if isinstance(v, dict):
+        return {k: _words(x) for k, x in v.items()}
+    return "" if v is None else str(v)
+
+
+def setup_value(q, raw):
+    """(the answer of a question in its type, None), or (None, why it is not accepted)."""
+    typ, qid = q.get("type", "text"), q["id"]
+    if typ == "list":
+        items = [str(x).strip() for x in raw] if isinstance(raw, list) else [x for x in re.split(r"[\s,]+", str(raw or "").strip()) if x]
+        val = [x for x in items if x]
+    elif raw is None or isinstance(raw, str):
+        val = (raw or "").strip()
+    else:
+        return None, f"`{qid}` must be text"
+    if not val:
+        return (None, f"`{qid}` needs an answer") if q.get("required") else (val, None)
+    for item in val if typ == "list" else [val]:
+        if "pattern" in q and not re.search(q["pattern"], item):
+            return None, f"`{qid}`: {item!r} does not match {q['pattern']}"
+    if typ == "path":
+        if not Path(val).expanduser().is_file():
+            return None, f"`{qid}`: no such file {val}"
+        val = str(Path(val).expanduser())
+    return val, None
+
+
+def setup_ask(words, default, check):
+    """One question on the terminal: the words, the default in brackets, the answer read from standard input.
+    An empty line takes the default. An answer that is not accepted is asked again."""
+    shown = _words(default)
+    while True:
+        print(words + (f" [{shown}]" if shown else "") + ": ", end="", flush=True)
+        line = sys.stdin.readline()
+        if not line:
+            print()
+            die("the input ended before every question had an answer. Pass --answers <file.json> to run with no prompt")
+        val, err = check(line.strip() or default)
+        if not err:
+            return val
+        print(f"  not accepted: {err}")
+
+
+def setup_targets(q):
+    """The `to` paths of a question's file actions that do not depend on the answer itself."""
+    return [a["to"] for a in q["actions"] if a["do"] in ("copy", "write") and not re.search(r"\$\{(answer|slug|item)\}", a["to"])]
+
+
+def pack_pointer(pack):
+    """The pack as team.json names it: under the home directory with a leading ~, else absolute."""
+    p = Path(pack).resolve()
+    for home in (HOME, HOME.resolve()):
+        try:
+            return "~/" + p.relative_to(home).as_posix()
+        except ValueError:
+            pass
+    return str(p)
+
+
+def git_head(d):
+    r = subprocess.run(["git", "-C", str(d), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def setup(args):
+    """`vstack setup --pack <pack> [--instance <private folder>] [--answers <file.json>] [--dry-run] [--force]`:
+    ask the questions of <pack>/setup.json and create the private folder. Every write is inside the private
+    folder, each file is printed before it is written, and an existing file is kept unless --force is given.
+    team.json is the one file a rerun adds to: a key it already holds is kept. A rerun asks only the questions
+    that have no answer yet (ADR 0038)."""
+    given = None
+    if args.answers:
+        try:
+            given = load(Path(args.answers).expanduser())
+        except Exception as e:  # noqa
+            die(f"{args.answers}: not a readable JSON file ({e})")
+        if not isinstance(given, dict):
+            die(f"{args.answers}: must be a JSON object of question id and answer")
+    base = {"login": login_name(), "timezone": host_timezone(), "home": str(HOME)}
+    named = args.instance or (given or {}).get("folder")
+    pack = Path(args.pack).expanduser().resolve() if args.pack else None
+    if not pack:
+        if not named or not (Path(named).expanduser() / TEAM_FILE).is_file():
+            die("setup needs --pack <pack directory>, or --instance <a private folder whose team.json names its pack>")
+        pack = roots_of(named)[-1]
+    if not pack.is_dir():
+        die(f"pack directory not found: {pack}")
+    conf, errs = load_setup(pack)
+    if errs:
+        for e in errs:
+            print(f"  {e}", file=sys.stderr)
+        die(f"the pack {pack} has no usable {SETUP_FILE}")
+    questions = conf.get("questions", [])
+    unknown = sorted(set(given or {}) - {q["id"] for q in questions} - {"folder"})
+    if unknown:
+        die(f"{args.answers}: no question of {pack / SETUP_FILE} has the id {', '.join(unknown)}")
+    if not named:
+        fq = conf.get("folder", {})
+        default = expand(fq.get("default", ""), base)
+        if given is None:
+            named = setup_ask(fq.get("ask") or "Where should your private folder live?", default,
+                              lambda raw: (raw, None) if raw else (None, "a folder is needed"))
+        else:
+            named = default
+        if not named or "${" in named:
+            die(f"no private folder: pass --instance <folder>, or the key `folder` in the answers file ({pack / SETUP_FILE} gives no usable default)")
+    folder = Path(named).expanduser().absolute()
+    if folder.resolve() == pack or pack in folder.resolve().parents:
+        die(f"the private folder {folder} is inside the pack {pack}. A pack holds no private file")
+    old = team_file_of(folder) if folder.is_dir() else {}
+    pointer = old.get("pack")
+    if pointer and len(roots_of(folder)) > 1 and roots_of(folder)[1] != pack:
+        if not args.force:
+            die(f"{folder / TEAM_FILE} names the pack {roots_of(folder)[1]}, not {pack}. Pass --force to change it")
+        pointer = None
+    pointer = pointer or pack_pointer(pack)
+    print(f"setup: pack {pack}")
+    print(f"setup: private folder {folder}" + ("" if folder.is_dir() else " (new)"))
+
+    team = {k: v for k, v in old.items() if k != "pack"}
+    answers, problems = {}, []
+
+    def env_of(**more):
+        return {**base, "folder": str(folder), "pack": str(pack), "answers": {k: _words(v) for k, v in answers.items()},
+                "json": {k: json.dumps(v) for k, v in answers.items()}, "team": _words(team), **more}
+
+    def path_in(root, rel, what):
+        """`rel` under `root`, refused when it holds a reference nothing expands or leaves the root."""
+        if "${" in rel:
+            die(f"{what}: `{rel}` holds a name setup does not know")
+        p = (root / rel).resolve()
+        if p != root.resolve() and root.resolve() not in p.parents:
+            die(f"{what}: `{rel}` is outside {root}")
+        return root / rel
+
+    # the answers: team.json of an earlier run first, then the answers file or the terminal, then the default
+    for q in questions:
+        qid = q["id"]
+        stores = [a for a in q["actions"] if a["do"] == "store"]
+        plain = next((a for a in stores if "value" not in a), None)
+        known = team_get(team, plain["key"]) if plain else None
+        has = given is not None and qid in given
+        if known not in (None, "", []):
+            val, err = setup_value(q, given[qid]) if has else (known, None)
+            if err:
+                problems.append(err)
+            elif val != known and not args.force:
+                print(f"keep  {TEAM_FILE} key {plain['key']} (it holds {json.dumps(known)}, pass --force to replace it)")
+                val = known
+            answers[qid] = val if not err else known
+        elif not plain and not has and setup_targets(q) and all("${" not in expand(t, env_of()) and (folder / expand(t, env_of())).exists() for t in setup_targets(q)):
+            continue  # a question that only writes files, and every file is there
+        else:
+            default = q.get("default", [] if q.get("type") == "list" else "")
+            default = [expand(x, env_of()) for x in default] if isinstance(default, list) else expand(default, env_of())
+            if has:
+                val, err = setup_value(q, given[qid])
+            elif given is None:
+                val, err = setup_ask(q["ask"], default, lambda raw, q=q: setup_value(q, raw)), None
+            else:
+                val, err = setup_value(q, default)
+            if err:
+                problems.append(err)
+                continue
+            answers[qid] = val
+        val = answers[qid]
+        if val in ("", []):
+            continue
+        for a in stores:
+            new = val if "value" not in a else expand(a["value"], env_of(answer=_words(val), slug=slug(_words(val))))
+            if team_get(team, a["key"]) in (None, "", []) or args.force:
+                team_set(team, a["key"], new)
+    if problems:
+        for p in problems:
+            print(f"  {p}", file=sys.stderr)
+        die(f"{len(problems)} answer(s) missing or not accepted. Nothing was written")
+
+    # the plan: every file with its bytes, checked to be inside the private folder before anything is written
+    plan = [(TEAM_FILE, (json.dumps({"pack": pointer, **team}, indent=2) + "\n").encode(), "the answers", True)]
+    lock = "".join(f"{name} {head}\n" for name, head in (("vstack", git_head(HERE)), ("pack", git_head(pack))) if head)
+    if lock:
+        plan.append(("vstack.lock", lock.encode(), "the commits of the engine and the pack", False))
+
+    def rendered(src, env):
+        try:
+            return expand(src.read_text(encoding="utf-8"), env).encode()
+        except UnicodeDecodeError:
+            return src.read_bytes()
+
+    for q in questions:
+        val = answers.get(q["id"])
+        if val in (None, "", []):
+            continue
+        what = f"question `{q['id']}`"
+        for a in q["actions"]:
+            env = env_of(answer=_words(val), slug=slug(_words(val)))
+            if a["do"] == "copy":
+                plan.append((expand(a["to"], env), Path(val).read_bytes(), f"copy of {val}", False))
+            elif a["do"] == "write":
+                src = path_in(pack, a["template"], what)
+                if not src.is_file():
+                    die(f"{what}: the template {src} is not a file of the pack")
+                plan.append((expand(a["to"], env), rendered(src, env), f"from {src}", False))
+            elif a["do"] == "folder_per_item":
+                src = path_in(pack, a["template"], what)
+                if not src.is_dir():
+                    die(f"{what}: the template {src} is not a folder of the pack")
+                for item in val:
+                    env = env_of(answer=_words(val), item=item, slug=slug(item))
+                    for f in sorted(p for p in src.rglob("*") if p.is_file()):
+                        rel = expand(a["to"], env) + "/" + expand(f.relative_to(src).as_posix(), env)
+                        plan.append((rel, rendered(f, env), f"from {f}", False))
+    for rel, _, _, _ in plan:
+        path_in(folder, rel, "setup")
+
+    wrote = kept = 0
+    verb = "would write" if args.dry_run else "write"
+    for rel, data, source, merge in plan:
+        dest = folder / rel
+        if dest.is_file() and dest.read_bytes() == data:
+            print(f"same  {rel}")
+            continue
+        if dest.exists() and not (merge or args.force):
+            print(f"keep  {rel} (it exists and differs, pass --force to replace it)")
+            kept += 1
+            continue
+        print(f"{verb} {rel} ({len(data)} bytes, {source})")
+        if merge:
+            print("".join(f"  {line}\n" for line in data.decode().splitlines()), end="")
+        if not args.dry_run:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        wrote += 1
+    print(f"setup: would write {wrote} file(s), nothing was written" if args.dry_run else f"setup: wrote {wrote} file(s), kept {kept}, in {folder}")
+    print(f"shell: export VSTACK_INSTANCE={shlex.quote(str(folder))}")
+    print(f"next: vstack doctor --instance {shlex.quote(str(folder))}")
+    return 0
+
+
+# ----------------------------------------------------------------------------- doctor
+def quietly(fn, *a):
+    """(fn(*a), "") or (None, the one line a `die` inside fn would have printed). Nothing reaches the terminal."""
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(buf), contextlib.redirect_stdout(io.StringIO()):
+            return fn(*a), ""
+    except SystemExit:
+        return None, buf.getvalue().strip().removeprefix("vstack: ")
+
+
+def team_env(team, prefix="VSTACK_TEAM"):
+    """team.json as environment variables for a declared check: key `bot.name` is VSTACK_TEAM_BOT_NAME. A list is its
+    items joined by one space. A nested object is flattened. The pack pointer is not a team value."""
+    out = {}
+    for k, v in team.items():
+        name = f"{prefix}_{re.sub(r'[^A-Za-z0-9]+', '_', k).upper()}"
+        if isinstance(v, dict):
+            out.update(team_env(v, name))
+        elif v is not None:
+            out[name] = _words(v)
+    return out
+
+
+def run_declared(command, timeout, env, cwd, merge=True):
+    """(exit code, output) of one shell command line, killed with its children after `timeout` seconds.
+    The exit code is None for a command that timed out and -1 for one that could not start."""
+    try:
+        p = subprocess.Popen(["sh", "-c", command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merge else subprocess.DEVNULL, text=True, env=env, cwd=cwd, start_new_session=True)
+    except OSError as e:
+        return -1, str(e)
+    try:
+        out, _ = p.communicate(timeout=timeout)
+        return p.returncode, out
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, 9)
+        except OSError:
+            pass
+        p.communicate()
+        return None, ""
+
+
+def last_line(text, limit=160):
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    return lines[-1][:limit] if lines else ""
+
+
+def home_path_hits(roots, allowed):
+    """Every `file:line` under the roots that holds another user's home path (/home/<name>/ or /Users/<name>/)."""
+    rx = re.compile(r"(?<![A-Za-z0-9_.-])/(?:home|Users)/([A-Za-z0-9][A-Za-z0-9._-]*)/")
+    hits = []
+    for root in roots:
+        for d, subdirs, files in os.walk(root):
+            subdirs[:] = [x for x in subdirs if x not in (".git", "__pycache__")]
+            for f in sorted(files):
+                p = Path(d) / f
+                try:
+                    if p.stat().st_size > 2_000_000:
+                        continue
+                    text = p.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                for n, line in enumerate(text.splitlines(), 1):
+                    if any(m.group(1) not in allowed for m in rx.finditer(line)):
+                        hits.append(f"{p}:{n}")
+    return hits
+
+
+def doctor(args):
+    """`vstack doctor --instance <private folder>`: one line per finding, a fixed id each, exit 1 when a required item
+    is missing and 0 otherwise. It writes nothing in the private folder or the pack. The dry run of the smoke test
+    keeps its run files in a scratch folder that is removed at the end (ADR 0038)."""
+    inst = args.instance or os.environ.get("VSTACK_INSTANCE")
+    if not inst:
+        die("doctor needs --instance <private folder> (or $VSTACK_INSTANCE)")
+    found = []
+
+    def add(status, fid, msg):
+        found.append({"id": fid, "status": status, "severity": {"FAIL": "required", "warn": "warning"}.get(status, "none"), "message": msg})
+
+    def finish():
+        fails = sum(f["status"] == "FAIL" for f in found)
+        warns = sum(f["status"] == "warn" for f in found)
+        if args.json:
+            print(json.dumps({"findings": found, "failures": fails, "warnings": warns}, indent=2))
+        else:
+            for f in found:
+                print(f"{f['status']:<4} {f['id']}: {f['message']}")
+            print(f"doctor: {fails} failure(s), {warns} warning(s)" + (" (a required item is missing)" if fails else ""))
+        return 1 if fails else 0
+
+    priv = Path(inst).expanduser().absolute()
+    if not priv.is_dir():
+        add("FAIL", "pack", f"the private folder {priv} does not exist. Run `vstack setup --pack <pack>` first")
+        return finish()
+    team, err = quietly(team_file_of, priv)
+    if err:
+        add("FAIL", "pack", err)
+        return finish()
+    roots, err = quietly(roots_of, priv)
+    if err:
+        add("FAIL", "pack", err)
+        return finish()
+    if not team.get("pack") or len(roots) < 2:
+        add("FAIL", "pack", f"{priv / TEAM_FILE} holds no `pack` key that names a pack folder. `vstack setup --pack <pack> --instance {priv}` writes it")
+        return finish()
+    pack = roots[1]
+    add("ok", "pack", f"the pack is {pack}")
+    conf, errs = load_setup(pack)
+    if errs:
+        for e in errs:
+            add("FAIL", "setup-file", e)
+        return finish()
+    add("ok", "setup-file", f"{pack / SETUP_FILE} lists {len(conf.get('questions', []))} question(s) and {len(conf.get('checks', []))} check(s)")
+
+    # the commits against the lock
+    lock = priv / "vstack.lock"
+    pinned, pack_pin = lock_pins(lock.read_text()) if lock.is_file() else ("", "")
+    for fid, name, folder, pin in (("engine-commit", "vstack", HERE, pinned), ("pack-commit", "pack", pack, pack_pin)):
+        head = git_head(folder)
+        if not lock.is_file():
+            add("warn", fid, f"{lock} is missing, so no commit is pinned. `vstack setup` writes it")
+        elif not pin:
+            add("warn", fid, f"{lock} has no `{name}` line")
+        elif not head:
+            add("warn", fid, f"{folder} is not a git checkout, so its commit cannot be compared with the pin {pin}")
+        elif head.startswith(pin) or pin.startswith(head):
+            add("ok", fid, f"{name} {head} is the commit {lock.name} pins")
+        else:
+            add("warn", fid, f"{lock.name} pins {name} {pin}, the checkout {folder} is {head}. Dry run, then move the pin")
+
+    # the answers
+    qs = conf.get("questions", [])
+    bad = 0
+    for q in qs:
+        if not q.get("required"):
+            continue
+        for a in q["actions"]:
+            if a["do"] == "store" and team_get(team, a["key"]) in (None, "", []):
+                bad += 1
+                add("FAIL", "team-keys", f"{TEAM_FILE} has no `{a['key']}` (question `{q['id']}`: {q['ask']})")
+    if not bad:
+        add("ok", "team-keys", f"{TEAM_FILE} holds every key of the required questions")
+    bad = 0
+    for q in qs:
+        if not q.get("required"):
+            continue
+        for t in setup_targets(q):
+            rel = expand(t, {"team": _words(team), "login": login_name()})
+            if "${" not in rel and not (priv / rel).is_file():
+                bad += 1
+                add("FAIL", "setup-files", f"{priv / rel} is missing (question `{q['id']}`: {q['ask']})")
+    if not bad:
+        add("ok", "setup-files", "every file the required questions write is there")
+    need = {}
+    for wf in sorted({p.name: p for r in roots for p in (r / "workflows").glob("*.json") if not p.name.endswith(".sample.json")}.values(), key=lambda p: p.name):
+        try:
+            text = wf.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for key in sorted(set(TEAM_REF.findall(text))):
+            if team_get(team, key) in (None, ""):
+                need.setdefault(wf.stem, []).append(key)
+    for wid, keys in need.items():
+        add("FAIL", "workflow-keys", f"workflow `{wid}` needs " + ", ".join(f"`{k}`" for k in keys) + f" in {TEAM_FILE}")
+    if not need:
+        add("ok", "workflow-keys", f"{TEAM_FILE} holds every ${{team.<key>}} the workflows name")
+
+    # one folder per list item
+    bad = lists = 0
+    for q in qs:
+        for a in q["actions"]:
+            if a["do"] != "folder_per_item":
+                continue
+            key = next((s["key"] for s in q["actions"] if s["do"] == "store" and "value" not in s), None)
+            items = team_get(team, key) if key else None
+            items = items if isinstance(items, list) else [x for x in re.split(r"[\s,]+", str(items or "")) if x]
+            for item in items:
+                lists += 1
+                rel = expand(a["to"], {"item": item, "slug": slug(item), "team": _words(team), "login": login_name()})
+                if not (priv / rel).is_dir():
+                    bad += 1
+                    add("FAIL", "list-folders", f"`{item}` has no folder {rel} (question `{q['id']}`)")
+    if not bad:
+        add("ok", "list-folders", f"every one of {lists} list item(s) has its folder")
+
+    # vstack check and the shadow list
+    res, err = quietly(check, str(priv / "workflows"), PRIVATE_COMPONENT_DEFAULT)
+    if err:
+        add("FAIL", "invariants", err)
+    elif res[0]:
+        for f in res[0]:
+            add("FAIL", "invariants", f"vstack check: {f}")
+    else:
+        add("ok", "invariants", f"vstack check passes on {len(res[1])} workflow(s)")
+    reasons = {}
+    if (priv / OVERRIDES_FILE).is_file():
+        try:
+            reasons = load(priv / OVERRIDES_FILE)
+        except Exception:  # noqa
+            add("warn", "overrides", f"{priv / OVERRIDES_FILE} is not valid JSON, so no override has a reason")
+    shadow, err = quietly(overrides, priv)
+    missing = [o for o in (shadow or []) if not (isinstance(reasons, dict) and str(reasons.get(o.split(" (")[0], "")).strip())]
+    for o in missing:
+        add("warn", "overrides", f"the private folder replaces {o} of the pack and {OVERRIDES_FILE} gives no reason")
+    if not missing:
+        add("ok", "overrides", f"{len(shadow or [])} override(s) of the pack, each with a reason" if shadow else "the private folder replaces no file of the pack")
+
+    # privacy
+    allowed = {n for n in (login_name(), HOME.name) if n}
+    hits = home_path_hits([priv, pack], allowed)
+    for h in hits[:5]:
+        add("FAIL", "home-paths", f"{h} holds another user's home path. Write `~` or a ${{data}} reference")
+    if len(hits) > 5:
+        add("FAIL", "home-paths", f"{len(hits) - 5} more file line(s) hold another user's home path")
+    if not hits:
+        add("ok", "home-paths", "no file of the private folder or the pack holds another user's home path")
+    remotes = subprocess.run(["git", "-C", str(priv), "remote", "-v"], capture_output=True, text=True).stdout
+    public = re.search(PUBLIC_REMOTE, remotes, re.I)
+    if public:
+        add("FAIL", "public-remote", f"the private folder has a public remote ({public.group(0)}). Remove it: this folder holds people files")
+    else:
+        add("ok", "public-remote", "the private folder has no public remote")
+
+    # skills
+    names = conf.get("skills", [])
+    if not names:
+        add("skip", "skills", "the pack names no skill")
+    else:
+        dirs = [str(Path(args.skills_dir).expanduser())] + [str(Path(expand(d, {"home": str(HOME)})).expanduser()) for d in conf.get("skill_dirs", [])]
+        sfails, _ = verify_skills(None, dirs, names)
+        for f in sfails:
+            add("FAIL", "skills", f)
+        if not sfails:
+            add("ok", "skills", f"{len(names)} skill(s) are present and identical in {len(dirs)} folder(s)")
+
+    # the smoke test and the checks of the pack run programs, and --no-run skips them
+    smoke = conf.get("smoke_test")
+    if not smoke:
+        add("skip", "smoke-test", "the pack names no smoke test")
+    elif args.no_run:
+        add("skip", "smoke-test", "--no-run")
+    else:
+        add(*smoke_test(priv, smoke, args))
+    env = {**os.environ, **team_env({k: v for k, v in team.items() if k != "pack"}), "VSTACK_INSTANCE": str(priv), "VSTACK_DATA": str(priv), "VSTACK_PACK": str(pack)}
+    for c in conf.get("checks", []):
+        fid, timeout = c["id"], c.get("timeout", 20)
+        if args.no_run:
+            add("skip", fid, "--no-run")
+            continue
+        code, out = run_declared(c["command"], timeout, env, str(priv))
+        if code == 0:
+            add("ok", fid, c.get("ok") or "passes")
+            continue
+        why = f"timed out after {timeout:g} s" if code is None else f"exit {code}" + (f", {last_line(out)}" if last_line(out) else "")
+        add("FAIL" if c["severity"] == "required" else "warn", fid, f"{c['on_fail']} ({why})")
+    return finish()
+
+
+def smoke_test(priv, smoke, args):
+    """(status, id, words) of one dry run of the workflow the pack names, through `vstack run --dry-run` on the
+    harness the pack names. The run, cache and ledger folders are scratch and removed after the run."""
+    wid, harness, timeout = smoke["workflow"], smoke.get("harness", "claude"), smoke.get("timeout", 600)
+    scratch = tempfile.mkdtemp(prefix="vstack-doctor-")
+    try:
+        cmd = [sys.executable, str(Path(__file__).resolve()), "run", wid, "--dry-run", "--harness", harness, "--instance", str(priv),
+               "--skills-dir", str(Path(args.skills_dir).expanduser()), "--run-root", f"{scratch}/runs", "--cache-root", f"{scratch}/cache",
+               "--ledger-root", f"{scratch}/ledger", "--timeout", str(int(timeout))]
+        code, out = run_declared(" ".join(shlex.quote(c) for c in cmd), timeout + 30, os.environ.copy(), str(priv), merge=False)
+        if code is None:
+            return "FAIL", "smoke-test", f"the dry run of `{wid}` timed out after {timeout:g} s"
+        try:
+            meta = json.loads(out)
+        except ValueError:
+            return "FAIL", "smoke-test", f"the dry run of `{wid}` printed no result: {last_line(out) or 'no output'}"
+        unmet = (meta.get("contract") or {}).get("unmet")
+        if (meta.get("contract") or {}).get("met"):
+            return "ok", "smoke-test", f"a dry run of `{wid}` on {harness} ends with the contract met"
+        if unmet:
+            return "FAIL", "smoke-test", f"a dry run of `{wid}` on {harness} leaves the contract unmet: " + ", ".join(unmet[:3])
+        return "FAIL", "smoke-test", f"a dry run of `{wid}` on {harness} ended with status {(meta.get('result') or {}).get('status', 'unknown')} and no contract result"
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser(prog="vstack", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -3512,8 +4223,23 @@ def main():
     sp.add_argument("--bot", help="bot that hosts it (default: the nearest workflow's)")
     sp.add_argument("--skills-dir", default=str(HOME / ".agents/skills"))
     sp.add_argument("--private-component", default=PRIVATE_COMPONENT_DEFAULT)
+    sp = sub.add_parser("setup", help="create a private folder from the questions of a pack's setup.json")
+    sp.add_argument("--pack", help="the pack folder (default: the pack that team.json of --instance names)")
+    sp.add_argument("--instance", help="the private folder to create or complete (default: key `folder` of --answers, else the default of the pack)")
+    sp.add_argument("--answers", help="JSON file {question id: answer}, no prompt at all. The key `folder` names the private folder")
+    sp.add_argument("--dry-run", action="store_true", help="print what would be written, write nothing")
+    sp.add_argument("--force", action="store_true", help="replace a file or a stored answer that differs")
+    sp = sub.add_parser("doctor", help="check a private folder and its pack, one line per finding, exit 1 when a required item is missing")
+    sp.add_argument("--instance", help="the private folder (default: $VSTACK_INSTANCE)")
+    sp.add_argument("--json", action="store_true", help="print the findings as JSON")
+    sp.add_argument("--no-run", action="store_true", help="run no program: skip the smoke test and the checks the pack declares")
+    sp.add_argument("--skills-dir", default=str(HOME / ".agents/skills"))
     args = ap.parse_args()
 
+    if args.cmd == "setup":
+        sys.exit(setup(args))
+    if args.cmd == "doctor":
+        sys.exit(doctor(args))
     if args.cmd == "new-workflow":
         sys.exit(new_workflow(args))
     if args.cmd == "vault":

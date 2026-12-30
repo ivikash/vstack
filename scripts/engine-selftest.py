@@ -54,6 +54,31 @@
                    own line, and a pack checkout at another commit prints a warning in the form of the engine warning
   render-by-id     `render <id>` finds the workflow through the roots, a path under the private folder finds the pack
                    file, and a missing workflow is one line naming the id and the folders searched, exit 1, no traceback
+  setup-dry-run    `vstack setup --dry-run` names every file it would write and writes nothing
+  setup-answers    `vstack setup --pack <pack> --answers <file>` reads the questions of the pack's setup.json and writes only
+                   inside the private folder: team.json with the `pack` pointer first and the stored answers, vstack.lock
+                   with the engine and pack commits, one folder per list item from a template folder, a file from a
+                   template, a named file copied. Each file is printed before it is written. A missing answer, an answer
+                   that breaks its pattern, an unknown id, a path outside the folder and a broken setup.json each stop
+                   setup before any write, in one plain line. The last line is the next command (ADR 0038)
+  setup-rerun      a rerun on an existing folder reads the stored answers, asks only what is missing, keeps a file that
+                   differs and a stored answer unless --force is given
+  setup-terminal   with no --answers the questions come from standard input, an empty line takes the default and a bad
+                   answer is asked again
+  doctor-generic   `vstack doctor --instance <private>` prints one line per finding with a fixed id, writes nothing and
+                   exits 0 on a good folder, --json prints the findings
+  doctor-answers   a required answer removed from team.json is exit 1 with the key and the question named, and the
+                   workflow that needs the key is named too
+  doctor-folders   a list item with no folder is a failure naming the item
+  doctor-lock      a lock at another commit, or no lock, is a warning
+  doctor-shadow    an override with no reason in overrides.json is a warning
+  doctor-paths     another user's home path in the private folder or the pack is a failure with its line
+  doctor-remote    a public remote on the private folder is a failure
+  doctor-smoke     a missing skill is a failure, a dry run of the smoke-test workflow ends with the contract met or fails
+                   naming what is unmet, --no-run runs no program
+  doctor-pack      no folder, no team.json, a pack that is gone and a broken setup.json are findings and never a traceback
+  doctor-commands  a check the pack declares runs with a timeout, and a missing command, a timeout and a failure are
+                   findings with the words of the pack
 
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
@@ -448,6 +473,7 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     two_root_behaviours()
+    setup_doctor_behaviours()
 
 DRAFT_TWO_SECTIONS = """# Budget notes
 
@@ -972,6 +998,441 @@ def roots_lock_and_id(pack, priv, one, wf_path, wf, team, policy, runs, ledger, 
     r = sh("render", str(tmp / "nowhere" / "x.json"), "--dry-run", *state, env=bare, check=False)
     assert r.returncode == 1 and len(r.stderr.strip().splitlines()) == 1 and "Traceback" not in r.stderr, f"a missing file with no instance is not one plain line:\n{r.stderr}"
     print("render-by-id  ok")
+
+
+
+def vs(*args, env=None, stdin=""):
+    """vstack with its standard input given, so a command that would ask a question reads what the test wrote."""
+    return subprocess.run([sys.executable, str(VSTACK), *args], capture_output=True, text=True, env=env, input=stdin)
+
+
+def tree(root):
+    """Every file under a folder with its bytes, .git left out, so a test can show that nothing was written."""
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file() and ".git" not in p.relative_to(root).parts}
+
+
+FAKECREW = """#!/bin/sh
+# a stand-in for a harness command line and its gateway. No network, no real gateway.
+case "$1" in
+  bots) cat "$FAKECREW_BOTS" ;;
+  serve) if [ -n "$FAKECREW_HANG" ]; then sleep 30; fi; echo "tools: 3" ;;
+  *) exit 2 ;;
+esac
+"""
+
+FAKE_HARNESS = """#!/bin/sh
+# a stand-in for a harness: with FAKE_HARNESS_WRITES set it writes the files of a met contract into the run folder
+while [ $# -gt 0 ]; do if [ "$1" = "-C" ]; then run="$2"; fi; shift; done
+[ -n "$FAKE_HARNESS_WRITES" ] || exit 0
+printf '# draft\\n\\nSources: used a.b; unavailable none\\n\\nProject Lantern is on track.\\n' > "$run/draft.md"
+printf 'passes: 2\\n' > "$run/gate.md"; printf 'a\\nb\\nc\\n' > "$run/brief.md"; printf 'first run\\n' > "$run/diff.md"
+printf '{"sources": [], "evidence_hash": "x"}' > "$run/evidence.json"; printf '{"status": "ok", "mode": "dry-run"}' > "$run/result.json"
+"""
+
+
+def setup_pack(tmp):
+    """A tiny pack with invented questions: the example instance with one workflow, two templates and a setup.json."""
+    pack = tmp / "home" / "pack"
+    shutil.copytree(EXAMPLE, pack)
+    (pack / "vstack.lock").unlink()
+    for p in (pack / "workflows").glob("*.json"):
+        if p.name not in ("program-update.json", "program-update.sample.json"):
+            p.unlink()
+    wf_path = pack / "workflows" / "program-update.json"
+    wf = json.load(open(wf_path))
+    wf["writer"]["extra_inputs"] = ["the team ${team.name}"]
+    wf_path.write_text(json.dumps(wf, indent=2))
+    (pack / "context" / "program-update").mkdir(parents=True)
+    (pack / "context" / "program-update" / "rules.md").write_text("# Pack rules\n\n- **one-ask**: the update ends with one ask.\n")
+    person = pack / "templates" / "person"
+    (person / "notes").mkdir(parents=True)
+    (person / "person.json").write_text('{"alias": "${item}", "manager": "${answers.owner}", "team": "${team.name}"}\n')
+    (person / "notes" / "about-${item}.md").write_text("# Notes on ${item}\n\nA reference of a workflow stays as written: ${instance}/people/${item}\n")
+    (pack / "templates" / "roster.json").write_text('{"manager": ${json.owner}, "reports": ${json.reports}}\n')
+    setup = {
+        "version": 1,
+        "folder": {"ask": "Where should your private folder live?", "default": "~/work/${login}-team-data"},
+        "questions": [
+            {"id": "owner", "ask": "What is your login name?", "default": "${login}", "required": True, "pattern": "^[a-z][a-z0-9]*$",
+             "actions": [{"do": "store", "key": "owner.login"}]},
+            {"id": "team", "ask": "What is your team called?", "required": True,
+             "actions": [{"do": "store", "key": "name"}, {"do": "store", "key": "slug", "value": "${slug}"}]},
+            {"id": "reports", "ask": "Who reports to you? Separate the names with spaces.", "type": "list", "required": True, "pattern": "^[a-z]+$",
+             "actions": [{"do": "store", "key": "reports"}, {"do": "folder_per_item", "template": "templates/person", "to": "people/${item}"},
+                         {"do": "write", "template": "templates/roster.json", "to": "roster.json"}]},
+            {"id": "scope", "ask": "Give the path of a text file with the scope of your team, or press Enter to add it later.", "type": "path",
+             "actions": [{"do": "copy", "to": "context/scope/${team.slug}.md"}]},
+            {"id": "timezone", "ask": "Which time zone should schedules use?", "default": "${timezone}", "required": True,
+             "actions": [{"do": "store", "key": "timezone"}]},
+            {"id": "bot", "ask": "What is your assistant called?", "default": "Harbor Bot", "actions": [{"do": "store", "key": "bot.name"}]},
+        ],
+        "skills": ["write-exec-update"],
+        "smoke_test": {"workflow": "program-update", "harness": "codex"},
+        "checks": [
+            {"id": "harness-on-path", "severity": "required", "command": "command -v fakecrew", "on_fail": "Install the harness and put it on the path."},
+            {"id": "bot-exists", "severity": "required", "command": "fakecrew bots | grep -qx \"$VSTACK_TEAM_BOT_NAME\"", "on_fail": "Create the assistant named in team.json."},
+            {"id": "sign-in", "severity": "warning", "command": "test -f \"$VSTACK_DATA/.signed-in\"", "on_fail": "Sign in again."},
+            {"id": "tool-server", "severity": "required", "command": "fakecrew serve", "timeout": 2, "on_fail": "The tool server did not start."},
+        ],
+    }
+    (pack / "setup.json").write_text(json.dumps(setup, indent=2))
+    git = ["git", "-C", str(pack), "-c", "user.email=selftest@example.com", "-c", "user.name=selftest"]
+    for step in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "pack"]):
+        subprocess.run(git + step, check=True, capture_output=True)
+    return pack, setup
+
+
+def setup_doctor_behaviours():
+    """ADR 0038: `vstack setup` creates a private folder from the questions of a pack's setup.json, and
+    `vstack doctor` reads the folder and the pack and prints one line per finding."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="vstack-selftest-setup-")).resolve()
+    try:
+        (tmp / "home").mkdir()
+        (tmp / "bin").mkdir()
+        for name, body in (("fakecrew", FAKECREW), ("codex", FAKE_HARNESS)):
+            (tmp / "bin" / name).write_text(body)
+            (tmp / "bin" / name).chmod(0o755)
+        (tmp / "bots.txt").write_text("Harbor Bot\n")
+        env = {**os.environ, "HOME": str(tmp / "home"), "LOGNAME": "tessa", "USER": "tessa", "TZ": "Europe/Lisbon",
+               "PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKECREW_BOTS": str(tmp / "bots.txt")}
+        env.pop("VSTACK_INSTANCE", None)
+        pack, setup = setup_pack(tmp)
+        priv = setup_behaviours(tmp, pack, setup, env)
+        setup_rerun_behaviours(tmp, pack, env)
+        doctor_behaviours(tmp, pack, setup, priv, env)
+        doctor_commands(tmp, pack, setup, priv, env)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def setup_behaviours(tmp, pack, setup, env):
+    """setup-answers, setup-dry-run, setup-rerun and setup-terminal."""
+    priv = tmp / "home" / "data"
+    scope = tmp / "scope.txt"
+    scope.write_text("The team owns the harbor sensors.\n")
+    ans = tmp / "answers.json"
+    full = {"team": "Harbor Telemetry", "reports": ["mira", "joss"], "scope": str(scope)}
+    ans.write_text(json.dumps(full))
+    first = ["setup", "--pack", str(pack), "--instance", str(priv), "--answers", str(ans)]
+    outside = tree(tmp)
+
+    # setup-dry-run: every file is named and nothing is written
+    r = vs(*first, "--dry-run", env=env)
+    assert r.returncode == 0 and not priv.exists(), f"a dry run of setup wrote the folder or failed:\n{r.stdout}{r.stderr}"
+    for rel in ("team.json", "vstack.lock", "people/mira/person.json", "people/joss/notes/about-joss.md", "roster.json", "context/scope/harbor-telemetry.md"):
+        assert f"would write {rel} (" in r.stdout, f"the dry run does not name {rel}:\n{r.stdout}"
+    assert "nothing was written" in r.stdout and tree(tmp) == outside, "the dry run wrote a file"
+    print("setup-dry-run ok")
+
+    # setup-answers: an answers file, no prompt, the files of every action, each printed before it is written
+    r = vs(*first, env=env)
+    assert r.returncode == 0, f"setup --answers fails:\n{r.stdout}{r.stderr}"
+    assert "?" not in r.stdout, f"setup --answers asked a question:\n{r.stdout}"
+    team = json.load(open(priv / "team.json"))
+    want = {"pack": "~/pack", "owner": {"login": "tessa"}, "name": "Harbor Telemetry", "slug": "harbor-telemetry", "reports": ["mira", "joss"],
+            "timezone": "Europe/Lisbon", "bot": {"name": "Harbor Bot"}}
+    assert team == want, f"team.json is not the pack pointer and the stored answers: {team}"
+    assert list(team)[0] == "pack", "the pack pointer is not the first key of team.json"
+    heads = [subprocess.run(["git", "-C", str(d), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip() for d in (HERE, pack)]
+    assert heads[1], "git did not commit the selftest pack"
+    lock = (priv / "vstack.lock").read_text()
+    assert lock == "".join(f"{n} {h}\n" for n, h in zip(("vstack", "pack"), heads) if h), f"vstack.lock does not hold the two commits: {lock!r}"
+    assert json.load(open(priv / "people" / "mira" / "person.json")) == {"alias": "mira", "manager": "tessa", "team": "Harbor Telemetry"}, "the folder of a list item is not the template with its names filled"
+    notes = (priv / "people" / "joss" / "notes" / "about-joss.md").read_text()
+    assert notes.startswith("# Notes on joss\n") and "${instance}/people/joss" in notes, f"a template lost a workflow reference or kept ${{item}}:\n{notes}"
+    assert json.load(open(priv / "roster.json")) == {"manager": "tessa", "reports": ["mira", "joss"]}, "the generated file is not the template with the answers as JSON"
+    assert (priv / "context" / "scope" / "harbor-telemetry.md").read_text() == scope.read_text(), "the named file was not copied to its path"
+    named = [l.split()[1] for l in r.stdout.splitlines() if l.startswith("write ")]
+    assert sorted(named) == sorted(tree(priv)), f"the files printed are not the files written: {sorted(named)} against {sorted(tree(priv))}"
+    assert '    "name": "Harbor Telemetry",' in r.stdout, "team.json is not printed before it is written"
+    assert r.stdout.splitlines()[-1] == f"next: vstack doctor --instance {priv}", f"setup does not end with the next command: {r.stdout.splitlines()[-1]}"
+    after = tree(tmp)
+    assert {k: v for k, v in after.items() if not k.startswith("home/data/")} == outside, "setup wrote outside the private folder"
+    r = vs("check", "--instance", str(priv), env=env)
+    assert r.returncode == 0 and "invariants: PASS" in r.stdout, f"the folder setup made does not pass check:\n{r.stdout}{r.stderr}"
+    # an answer that is missing, breaks its pattern or names no question stops setup before any write
+    for answers, word in (({"reports": ["mira"]}, "`team` needs an answer"), ({"team": "T", "reports": ["Mira!"]}, "does not match ^[a-z]+$"),
+                          ({"team": "T", "reports": ["mira"], "tean": "x"}, "tean"), ({"team": "T", "reports": ["mira"], "scope": str(tmp / "nowhere.txt")}, "no such file")):
+        bad = tmp / "bad.json"
+        bad.write_text(json.dumps(answers))
+        r = vs("setup", "--pack", str(pack), "--instance", str(tmp / "home" / "data2"), "--answers", str(bad), env=env)
+        assert r.returncode == 1 and word in r.stderr and "Traceback" not in r.stderr and not (tmp / "home" / "data2").exists(), f"setup did not stop on {answers}:\n{r.stdout}{r.stderr}"
+    # an action that would write outside the private folder stops setup, and so does a setup.json with a broken question
+    pack2 = tmp / "pack2"
+    shutil.copytree(pack, pack2, ignore=shutil.ignore_patterns(".git"))
+    for change, word in ((lambda s: s["questions"][1]["actions"].append({"do": "write", "template": "templates/roster.json", "to": "../escape.json"}), "outside"),
+                         (lambda s: s["questions"][1]["actions"].append({"do": "write", "template": "../answers.json", "to": "x.json"}), "outside"),
+                         (lambda s: s["questions"][0]["actions"].append({"do": "store", "key": "pack"}), "no key of team.json"),
+                         (lambda s: s["questions"][2].pop("type"), "`folder_per_item` needs `type` list"),
+                         (lambda s: s["checks"].append({"id": "skills", "severity": "required", "command": "true", "on_fail": "x"}), "the id is taken")):
+        s2 = json.loads(json.dumps(setup))
+        change(s2)
+        (pack2 / "setup.json").write_text(json.dumps(s2))
+        r = vs("setup", "--pack", str(pack2), "--instance", str(tmp / "home" / "data2"), "--answers", str(ans), env=env)
+        assert r.returncode == 1 and word in r.stderr and "Traceback" not in r.stderr, f"setup did not refuse ({word}):\n{r.stdout}{r.stderr}"
+        assert not (tmp / "home" / "data2").exists() and not (tmp / "home" / "escape.json").exists(), f"setup wrote a file before it refused ({word})"
+    r = vs("setup", "--instance", str(tmp / "home" / "data2"), "--answers", str(ans), env=env)
+    assert r.returncode == 1 and "--pack" in r.stderr, f"setup with no pack is not one plain line:\n{r.stderr}"
+    # with no --instance the folder is the key `folder` of the answers file, else the default of the pack
+    ans2 = tmp / "answers2.json"
+    ans2.write_text(json.dumps({**full, "folder": str(tmp / "home" / "data3")}))
+    r = vs("setup", "--pack", str(pack), "--answers", str(ans2), "--dry-run", env=env)
+    assert r.returncode == 0 and f"setup: private folder {tmp / 'home' / 'data3'} (new)" in r.stdout, f"the key `folder` is not read:\n{r.stdout}{r.stderr}"
+    r = vs("setup", "--pack", str(pack), "--answers", str(ans), "--dry-run", env=env)
+    assert r.returncode == 0 and f"setup: private folder {tmp / 'home' / 'work' / 'tessa-team-data'} (new)" in r.stdout, f"the default folder of the pack is not used:\n{r.stdout}{r.stderr}"
+    print("setup-answers ok")
+    return priv
+
+
+def setup_rerun_behaviours(tmp, pack, env):
+    """setup-rerun and setup-terminal: a rerun asks only what is missing, keeps what a person edited, and the
+    terminal path reads the same answers a file would."""
+    scope = tmp / "scope.txt"
+    priv = tmp / "home" / "rerun"
+    base = ["setup", "--pack", str(pack), "--instance", str(priv)]
+    a1 = tmp / "a1.json"
+    a1.write_text(json.dumps({"team": "Harbor Telemetry", "reports": ["mira", "joss"]}))
+    r = vs(*base, "--answers", str(a1), env=env)
+    assert r.returncode == 0 and not (priv / "context" / "scope").exists(), f"the first run with no scope answer fails:\n{r.stdout}{r.stderr}"
+    # a rerun with only the missing answer: everything else is read back from team.json, nothing differs
+    a2 = tmp / "a2.json"
+    a2.write_text(json.dumps({"scope": str(scope)}))
+    before = tree(priv)
+    r = vs(*base, "--answers", str(a2), env=env)
+    assert r.returncode == 0, f"a rerun with one answer fails:\n{r.stdout}{r.stderr}"
+    after = tree(priv)
+    assert {k for k in after if k not in before} == {"context/scope/harbor-telemetry.md"}, f"a rerun wrote more than the missing file: {sorted(set(after) - set(before))}"
+    assert all(after[k] == v for k, v in before.items()), "a rerun changed a file it already wrote"
+    assert "write context/scope/harbor-telemetry.md" in r.stdout and "same  team.json" in r.stdout and "same  people/mira/person.json" in r.stdout, f"a rerun does not say what it kept:\n{r.stdout}"
+    # a file a person edited is kept, and --force replaces it
+    mine = priv / "people" / "mira" / "person.json"
+    mine.write_text('{"alias": "mira", "edited": true}\n')
+    r = vs(*base, "--answers", str(a1), env=env)
+    assert r.returncode == 0 and "keep  people/mira/person.json (it exists and differs, pass --force to replace it)" in r.stdout and json.load(open(mine))["edited"], f"setup replaced an edited file:\n{r.stdout}"
+    r = vs(*base, "--answers", str(a1), "--force", "--dry-run", env=env)
+    assert "would write people/mira/person.json" in r.stdout and json.load(open(mine))["edited"], "--force with --dry-run wrote or did not plan the replacement"
+    r = vs(*base, "--answers", str(a1), "--force", env=env)
+    assert r.returncode == 0 and json.load(open(mine)).get("team") == "Harbor Telemetry", f"--force did not replace the edited file:\n{r.stdout}{r.stderr}"
+    # an answer that differs from the one in team.json is kept unless --force
+    a3 = tmp / "a3.json"
+    a3.write_text(json.dumps({"team": "Other Name"}))
+    r = vs(*base, "--answers", str(a3), env=env)
+    assert r.returncode == 0 and json.load(open(priv / "team.json"))["name"] == "Harbor Telemetry" and "keep  team.json key name" in r.stdout, f"setup replaced a stored answer:\n{r.stdout}"
+    r = vs(*base, "--answers", str(a3), "--force", env=env)
+    assert json.load(open(priv / "team.json"))["name"] == "Other Name", f"--force did not replace the stored answer:\n{r.stdout}{r.stderr}"
+    # a folder whose team.json names another pack stops setup
+    other = tmp / "home" / "other-pack"
+    shutil.copytree(pack, other, ignore=shutil.ignore_patterns(".git"))
+    r = vs("setup", "--pack", str(other), "--instance", str(priv), "--answers", str(a1), env=env)
+    assert r.returncode == 1 and "names the pack" in r.stderr and "Traceback" not in r.stderr, f"setup moved a folder to another pack:\n{r.stdout}{r.stderr}"
+    print("setup-rerun   ok")
+
+    # setup-terminal: no --answers, the questions come from standard input, an empty line takes the default,
+    # an answer that does not match is asked again, and a rerun asks only what is missing
+    term = tmp / "home" / "terminal"
+    r = vs("setup", "--pack", str(pack), "--instance", str(term), env=env, stdin="\nHarbor Telemetry\nMira!\nmira joss\n\n\n\n")
+    assert r.returncode == 0, f"setup from the terminal fails:\n{r.stdout}{r.stderr}"
+    assert "What is your login name? [tessa]: " in r.stdout and "What is your team called?: " in r.stdout, f"the questions are not printed with their defaults:\n{r.stdout}"
+    assert "not accepted: `reports`: 'Mira!' does not match ^[a-z]+$" in r.stdout, f"a bad answer is not refused and asked again:\n{r.stdout}"
+    t = json.load(open(term / "team.json"))
+    assert t["owner"] == {"login": "tessa"} and t["reports"] == ["mira", "joss"] and t["timezone"] == "Europe/Lisbon", f"the terminal answers differ from the file answers: {t}"
+    assert (term / "people" / "joss" / "person.json").is_file(), "the terminal run made no folder for a report"
+    r = vs("setup", "--pack", str(pack), "--instance", str(term), env=env, stdin="\n")
+    assert r.returncode == 0 and "Give the path of a text file" in r.stdout and "What is your team called?" not in r.stdout and "login name" not in r.stdout, f"a rerun asked a question it had an answer to:\n{r.stdout}"
+    r = vs("setup", "--pack", str(pack), "--instance", str(tmp / "home" / "terminal2"), env=env, stdin="")
+    assert r.returncode == 1 and "input ended" in r.stderr and "Traceback" not in r.stderr and not (tmp / "home" / "terminal2").exists(), f"an empty input is not one plain line:\n{r.stdout}{r.stderr}"
+    print("setup-terminal ok")
+
+
+def findings(r):
+    """The lines `doctor` printed as (status, id, message)."""
+    out = []
+    for line in r.stdout.splitlines():
+        m = re.match(r"(ok|warn|FAIL|skip)\s+([a-z][a-z0-9-]*): (.*)$", line)
+        if m:
+            out.append(m.groups())
+    return out
+
+
+def doctor(priv, env, *extra, skills=None):
+    return vs("doctor", "--instance", str(priv), "--skills-dir", str(skills or HERE / "skills"), *extra, env=env)
+
+
+def status_of(r, fid):
+    return [(s, m) for s, i, m in findings(r) if i == fid]
+
+
+def doctor_behaviours(tmp, pack, setup, priv, env):
+    """doctor-generic: the engine's own checks, one line per finding with a fixed id."""
+    env = {**env, "FAKE_HARNESS_WRITES": "1"}
+    quiet = tree(tmp)
+    r = doctor(priv, env)
+    assert r.returncode == 0, f"doctor fails on the folder setup made:\n{r.stdout}{r.stderr}"
+    got = findings(r)
+    ids = [i for _, i, _ in got]
+    for fid in ("pack", "setup-file", "engine-commit", "pack-commit", "team-keys", "setup-files", "workflow-keys", "list-folders", "invariants",
+                "overrides", "home-paths", "public-remote", "skills", "smoke-test", "harness-on-path", "bot-exists", "sign-in", "tool-server"):
+        assert fid in ids, f"doctor prints no line with the id {fid}:\n{r.stdout}"
+    assert not any(s == "FAIL" for s, _, _ in got), f"doctor reports a failure on a good folder:\n{r.stdout}"
+    assert status_of(r, "sign-in")[0][0] == "warn" and "Sign in again." in status_of(r, "sign-in")[0][1], f"a failed warning check is not a warning with its words:\n{r.stdout}"
+    assert r.stdout.splitlines()[-1].startswith("doctor: 0 failure(s), 1 warning(s)"), f"the last line is not the count: {r.stdout.splitlines()[-1]}"
+    assert tree(tmp) == quiet, "doctor wrote a file"
+    r = doctor(priv, env, "--json")
+    data = json.loads(r.stdout)
+    assert r.returncode == 0 and data["failures"] == 0 and {f["id"] for f in data["findings"]} >= {"pack", "smoke-test", "tool-server"}, f"--json is not the findings:\n{r.stdout}"
+    assert all(set(f) >= {"id", "status", "message"} for f in data["findings"]), "a JSON finding lacks id, status or message"
+    print("doctor-generic ok")
+
+    # doctor-answers: removing one required answer is exit 1 with the line that names it
+    team_path = priv / "team.json"
+    team_text = team_path.read_text()
+    t = json.loads(team_text)
+    del t["name"]
+    team_path.write_text(json.dumps(t))
+    r = doctor(priv, env, "--no-run")
+    assert r.returncode == 1, f"doctor exits {r.returncode} with a required answer removed:\n{r.stdout}"
+    line = status_of(r, "team-keys")
+    assert line and line[0][0] == "FAIL" and "`name`" in line[0][1] and "question `team`" in line[0][1], f"the line for the removed answer is wrong:\n{r.stdout}"
+    wk = status_of(r, "workflow-keys")
+    assert wk and wk[0][0] == "FAIL" and "program-update" in wk[0][1] and "`name`" in wk[0][1], f"the workflow that needs the key is not named:\n{r.stdout}"
+    team_path.write_text(team_text)
+    t = json.loads(team_text)
+    t["reports"] = "mira joss"
+    team_path.write_text(json.dumps(t))
+    assert doctor(priv, env, "--no-run").returncode == 0, "a list stored as words is not read as a list"
+    team_path.write_text(team_text)
+    print("doctor-answers ok")
+
+    # doctor-folders: every list item has its folder
+    (priv / "people" / "joss").rename(priv / "people" / "joss-gone")
+    r = doctor(priv, env, "--no-run")
+    line = status_of(r, "list-folders")
+    assert r.returncode == 1 and line and line[0][0] == "FAIL" and "joss" in line[0][1] and "people/joss" in line[0][1], f"a report with no folder is not named:\n{r.stdout}"
+    (priv / "people" / "joss-gone").rename(priv / "people" / "joss")
+    print("doctor-folders ok")
+
+    # doctor-lock: a lock at another commit is a warning, and so is a missing one
+    lock = (priv / "vstack.lock").read_text()
+    (priv / "vstack.lock").write_text("vstack 0000000\npack 0000000\n")
+    r = doctor(priv, env, "--no-run")
+    assert r.returncode == 0 and status_of(r, "engine-commit")[0][0] == "warn" and "pins vstack 0000000" in status_of(r, "engine-commit")[0][1], f"the engine lock mismatch is not a warning:\n{r.stdout}"
+    assert status_of(r, "pack-commit")[0][0] == "warn" and "pins pack 0000000" in status_of(r, "pack-commit")[0][1], f"the pack lock mismatch is not a warning:\n{r.stdout}"
+    (priv / "vstack.lock").unlink()
+    r = doctor(priv, env, "--no-run")
+    assert r.returncode == 0 and status_of(r, "engine-commit")[0][0] == "warn" and "vstack.lock" in status_of(r, "engine-commit")[0][1], f"a missing lock is not a warning:\n{r.stdout}"
+    (priv / "vstack.lock").write_text(lock)
+    print("doctor-lock   ok")
+
+    # doctor-shadow: an override with no reason is a warning, a listed reason clears it
+    ov = priv / "context" / "program-update" / "rules.md"
+    ov.parent.mkdir(parents=True, exist_ok=True)
+    ov.write_text("# My rules\n")
+    r = doctor(priv, env, "--no-run")
+    line = status_of(r, "overrides")
+    assert r.returncode == 0 and line[0][0] == "warn" and "context/program-update/rules.md" in line[0][1], f"an override with no reason is not a warning:\n{r.stdout}"
+    (priv / "overrides.json").write_text(json.dumps({"context/program-update/rules.md": "one more rule of this team"}))
+    r = doctor(priv, env, "--no-run")
+    assert status_of(r, "overrides")[0][0] == "ok", f"an override with a reason still warns:\n{r.stdout}"
+    (priv / "overrides.json").write_text(json.dumps({"context/program-update/rules.md": ""}))
+    assert status_of(doctor(priv, env, "--no-run"), "overrides")[0][0] == "warn", "an empty reason counts as a reason"
+    ov.unlink(); (priv / "overrides.json").unlink()
+    print("doctor-shadow ok")
+
+    # doctor-home-paths: another user's home path in the private folder or the pack is a failure
+    me = priv / "notes.txt"
+    me.write_text("see /home/tessa/work and the example /home/<you>/work\n")
+    assert status_of(doctor(priv, env, "--no-run"), "home-paths")[0][0] == "ok", "the owner's own home path or a placeholder is flagged"
+    me.write_text("line one\nsee /home/someone/work/notes\n")
+    r = doctor(priv, env, "--no-run")
+    line = status_of(r, "home-paths")
+    assert r.returncode == 1 and line[0][0] == "FAIL" and "notes.txt:2" in line[0][1], f"another user's home path is not a failure with its line:\n{r.stdout}"
+    me.unlink()
+    stray = pack / "context" / "stray.md"
+    stray.write_text("/Users/colleague/projects\n")
+    r = doctor(priv, env, "--no-run")
+    assert r.returncode == 1 and "stray.md:1" in status_of(r, "home-paths")[0][1], f"the pack is not searched:\n{r.stdout}"
+    stray.unlink()
+    print("doctor-paths  ok")
+
+    # doctor-remote: a public remote on the private folder is a failure, an internal one is not
+    subprocess.run(["git", "-C", str(priv), "init", "-q"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(priv), "remote", "add", "origin", "ssh://git.internal.example/team-data.git"], check=True)
+    assert status_of(doctor(priv, env, "--no-run"), "public-remote")[0][0] == "ok", "an internal remote is flagged"
+    subprocess.run(["git", "-C", str(priv), "remote", "set-url", "origin", "https://github.com/someone/team-data.git"], check=True)
+    r = doctor(priv, env, "--no-run")
+    assert r.returncode == 1 and status_of(r, "public-remote")[0][0] == "FAIL" and "github.com" in status_of(r, "public-remote")[0][1], f"a public remote is not a failure:\n{r.stdout}"
+    shutil.rmtree(priv / ".git")
+    print("doctor-remote ok")
+
+    # doctor-skills and doctor-smoke
+    empty = tmp / "no-skills"
+    empty.mkdir()
+    r = doctor(priv, env, "--no-run", skills=empty)
+    assert r.returncode == 1 and status_of(r, "skills")[0][0] == "FAIL" and "write-exec-update" in status_of(r, "skills")[0][1], f"a missing skill is not named:\n{r.stdout}"
+    r = doctor(priv, {k: v for k, v in env.items() if k != "FAKE_HARNESS_WRITES"})
+    line = status_of(r, "smoke-test")
+    assert r.returncode == 1 and line[0][0] == "FAIL" and "program-update" in line[0][1] and "unmet" in line[0][1], f"a dry run that leaves the contract unmet is not a failure:\n{r.stdout}"
+    r = doctor(priv, env)
+    assert r.returncode == 0 and status_of(r, "smoke-test")[0][0] == "ok" and "contract met" in status_of(r, "smoke-test")[0][1], f"a met contract is not ok:\n{r.stdout}"
+    r = doctor(priv, env, "--no-run")
+    assert [s for s, _ in status_of(r, "smoke-test")] == ["skip"] and [s for s, _ in status_of(r, "tool-server")] == ["skip"], f"--no-run runs a program:\n{r.stdout}"
+    print("doctor-smoke  ok")
+
+    # doctor-pack: no folder, no pointer, a pack that is gone and a setup.json that is broken are findings, never a traceback
+    for what, make, want in (("no folder", lambda: tmp / "home" / "nowhere", "FAIL pack:"),
+                             ("no team.json", lambda: (tmp / "home" / "empty").mkdir() or tmp / "home" / "empty", "FAIL pack:")):
+        r = vs("doctor", "--instance", str(make()), env=env)
+        assert r.returncode == 1 and want in r.stdout and "Traceback" not in r.stderr, f"doctor with {what}:\n{r.stdout}{r.stderr}"
+    gone = tmp / "home" / "gone"
+    gone.mkdir()
+    (gone / "team.json").write_text(json.dumps({"pack": "../no-such-pack"}))
+    r = vs("doctor", "--instance", str(gone), env=env)
+    assert r.returncode == 1 and "FAIL pack:" in r.stdout and "no-such-pack" in r.stdout and "Traceback" not in r.stderr, f"doctor with a pack that is gone:\n{r.stdout}{r.stderr}"
+    original = (pack / "setup.json").read_text()
+    (pack / "setup.json").write_text('{"questions": [{"id": "x"}]}')
+    r = doctor(priv, env, "--no-run")
+    assert r.returncode == 1 and status_of(r, "setup-file")[0][0] == "FAIL" and "`ask`" in status_of(r, "setup-file")[0][1], f"a broken setup.json is not named:\n{r.stdout}"
+    (pack / "setup.json").write_text(original)
+    r = vs("doctor", env={k: v for k, v in env.items() if k != "VSTACK_INSTANCE"})
+    assert r.returncode == 1 and len(r.stderr.strip().splitlines()) == 1, f"doctor with no instance is not one plain line:\n{r.stderr}"
+    print("doctor-pack   ok")
+
+
+def doctor_commands(tmp, pack, setup, priv, env):
+    """doctor-commands: a check the pack declares is a command with a timeout. A missing command, a timeout and a
+    failure are findings with the pack's words, never a crash."""
+    env = {**env, "FAKE_HARNESS_WRITES": "1"}
+    r = doctor(priv, env, "--no-run")
+    assert [s for s, _ in status_of(r, "harness-on-path")] == ["skip"], "--no-run did not skip the declared checks"
+    r = doctor(priv, {**env, "PATH": "/usr/bin:/bin"})
+    line = status_of(r, "harness-on-path")
+    assert r.returncode == 1 and line[0][0] == "FAIL" and "Install the harness and put it on the path." in line[0][1], f"a missing program is not a finding with the words of the pack:\n{r.stdout}{r.stderr}"
+    assert status_of(r, "bot-exists")[0][0] == "FAIL" and "Traceback" not in r.stderr
+    (tmp / "bots.txt").write_text("Another Bot\n")
+    line = status_of(doctor(priv, env), "bot-exists")
+    assert line[0][0] == "FAIL" and "Create the assistant named in team.json." in line[0][1], "a Bot that is not there is not a finding"
+    (tmp / "bots.txt").write_text("Harbor Bot\n")
+    assert status_of(doctor(priv, env), "bot-exists")[0][0] == "ok", "the team value is not in the environment of a declared check"
+    import time
+    t0 = time.time()
+    r = doctor(priv, {**env, "FAKECREW_HANG": "1"})
+    line = status_of(r, "tool-server")
+    assert r.returncode == 1 and line[0][0] == "FAIL" and "timed out after 2" in line[0][1] and "The tool server did not start." in line[0][1], f"a hanging command is not a timeout finding:\n{r.stdout}"
+    assert time.time() - t0 < 25, "a hanging command held doctor past its timeout"
+    original = (pack / "setup.json").read_text()
+    s2 = json.loads(original)
+    s2["checks"] += [{"id": "missing-tool", "severity": "warning", "command": "no-such-program-xyz --version", "on_fail": "Install it."},
+                     {"id": "paths", "severity": "required", "command": "test \"$VSTACK_DATA\" = \"" + str(priv) + "\" && test -d \"$VSTACK_PACK\" && test \"$VSTACK_INSTANCE\" = \"" + str(priv) + "\"", "on_fail": "x"}]
+    (pack / "setup.json").write_text(json.dumps(s2))
+    r = doctor(priv, env, "--no-run")
+    line = status_of(r, "missing-tool")
+    assert r.returncode == 0 and line == [("skip", line[0][1])], "--no-run did not skip a check"
+    r = doctor(priv, env)
+    line = status_of(r, "missing-tool")
+    assert line[0][0] == "warn" and "Install it." in line[0][1] and "exit 127" in line[0][1], f"a command that does not exist is not a warning with its exit code:\n{r.stdout}"
+    assert status_of(r, "paths")[0][0] == "ok", f"VSTACK_DATA, VSTACK_PACK or VSTACK_INSTANCE is not set for a declared check:\n{r.stdout}"
+    (pack / "setup.json").write_text(original)
+    print("doctor-commands ok")
 
 
 if __name__ == "__main__":
