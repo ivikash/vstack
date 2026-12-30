@@ -94,6 +94,9 @@
                    A key no question stores still fails. The last skills line of doctor is the link command (ADR 0041)
   pack-marker      check fails when the pack key names a folder with no setup.json and no workflows folder, or the
                    private folder itself (ADR 0041)
+  harness-missing  `run` on a harness whose program is not installed prints one line that names the program and what
+                   to install, exits 1 and prints no traceback, and the smoke test of doctor says the same (ADR 0042).
+                   A prompt that shows a team value as `(not set)` carries one rule: skip what needs it (ADR 0042)
 
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
@@ -1607,6 +1610,8 @@ def optional_and_marker_behaviours(tmp, pack, setup, priv, env):
     r = vs("render", "program-update", "--dry-run", "--harness", "print", "--instance", str(priv), *state, env=env)
     assert r.returncode == 0 and "the channel (not set)" in r.stdout and "${team." not in r.stdout, f"an unset optional value is not read as (not set):\n{r.stdout[-600:]}{r.stderr}"
     assert "not set" not in team_file.read_text(), "the stand-in was written into team.json"
+    rule = [l for l in r.stdout.splitlines() if l.startswith("- A team value shown as `(not set)`")]
+    assert len(rule) == 1 and "Skip" in rule[0], f"the prompt shows (not set) and never says to skip what needs it:\n{r.stdout[:1500]}"
     r = doctor(priv, env, "--no-run")
     warns = [w for s_, w in status_of(r, "team-keys") if s_ == "warn"]
     assert r.returncode == 0 and len(warns) == 1 and "`channels.brief`" in warns[0] and "channel" in warns[0], f"doctor does not name the unset optional key as a warning:\n{r.stdout}"
@@ -1621,6 +1626,7 @@ def optional_and_marker_behaviours(tmp, pack, setup, priv, env):
     team_file.write_text(json.dumps(team, indent=2))
     r = vs("render", "program-update", "--dry-run", "--harness", "print", "--instance", str(priv), *state, env=env)
     assert r.returncode == 0 and "the channel #harbor-brief" in r.stdout, f"a set optional value is not read:\n{r.stderr}"
+    assert "(not set)" not in r.stdout, "a prompt with every value set still carries the rule about a value that is not set"
     assert not [w for s_, w in status_of(doctor(priv, env, "--no-run"), "team-keys") if s_ == "warn"], "doctor warns about an optional key that is set"
     for f, text in kept.items():
         f.write_text(text)
@@ -1636,6 +1642,19 @@ def optional_and_marker_behaviours(tmp, pack, setup, priv, env):
     r = vs("check", "--instance", str(priv), env=env)
     assert r.returncode == 0, f"check fails on a real pack:\n{r.stdout}{r.stderr}"
     print("pack-marker   ok")
+
+    # harness-missing: a harness program that is not installed is one line that names it, never a traceback
+    bare = {**env, "PATH": "/usr/bin:/bin"}
+    scratch = tmp / "no-harness"
+    r = vs("run", "program-update", "--dry-run", "--harness", "codex", "--instance", str(priv), "--skills-dir", str(HERE / "skills"),
+           "--run-root", str(scratch / "runs"), "--cache-root", str(scratch / "cache"), "--ledger-root", str(scratch / "ledger"), env=bare)
+    said = [l for l in r.stderr.splitlines() if l.strip()]
+    assert r.returncode != 0 and "Traceback" not in r.stderr and len(said) == 1, f"a missing harness program is not one plain line:\n{r.stderr}"
+    assert "`codex`" in said[0] and "not installed" in said[0] and "Install" in said[0], f"the line does not name the program and what to install: {said[0]}"
+    r = doctor(priv, bare)
+    line = status_of(r, "smoke-test")
+    assert r.returncode == 1 and line[0][0] == "FAIL" and "`codex`" in line[0][1] and "not installed" in line[0][1], f"doctor does not name the missing harness program:\n{r.stdout}"
+    print("harness-missing ok")
 
 
 def doctor_commands(tmp, pack, setup, priv, env):

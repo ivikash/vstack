@@ -169,6 +169,10 @@ OVERRIDE_DIRS = ("workflows", "context")  # the folders of an instance a private
 OVERRIDE_FILES = ("gate-policy.json", "documents.json", "mcp-servers.json")  # the root files the engine reads through the lookup
 RESERVED_TEAM_KEYS = ("pack", "post_record")  # keys of team.json the engine reads itself, never a team value
 NOT_SET = "(not set)"  # what `${team.<key>}` reads as when the key is one an optional question stores and team.json lacks it (ADR 0041)
+# the one rule a prompt carries when it shows such a value, so the agent never takes the stand-in for a name (ADR 0042)
+NOT_SET_RULE = ("- A team value shown as `(not set)` is not set for this team. Skip the search, the channel or the step that needs it, "
+                "say in the result what you skipped, and never use `(not set)` as a name, a query or an address.")
+HARNESS_PROGRAMS = {"claude": "claude", "codex": "codex", "kiro": "kiro-cli", "kirocrew": "kirocrew"}  # the program each harness starts
 INSTANCE_PATH = re.compile(r"\$\{instance\}(/[^\s\"'`<>|;:,!?()\[\]{}$*\\&#]*)")
 
 
@@ -1179,7 +1183,10 @@ def render_refs(cell, tools, org_profile_text, harness, dry_run, run_dir, run_id
     for m in REF.finditer(PROMPT.format(per_run="", **{**fields, "org_profile": ""})):
         if m.group(1) not in names:
             names.append(m.group(1))
-    return PROMPT.format(per_run=per_run_text(cell, names), **fields), names
+    prompt = PROMPT.format(per_run=per_run_text(cell, names), **fields)
+    if NOT_SET in prompt:   # an optional team value is unset: one rule says to skip what needs it
+        prompt = prompt.replace("\n## Done means\n", "\n" + NOT_SET_RULE + "\n## Done means\n", 1)
+    return prompt, names
 
 
 def per_run_of(cell):
@@ -1472,6 +1479,16 @@ def vstack_allow_rules(vstack_bin=None):
     return [f"Bash({b} check-run:*)", f"Bash({b} record:*)", f"Bash(python3 {b} check-run:*)", f"Bash(python3 {b} record:*)"]
 
 
+def missing_harness(harness):
+    """One line when the program of a harness is not installed, else None. A run that cannot start says which program
+    is missing and what to do, and never ends in a traceback (ADR 0042)."""
+    prog = HARNESS_PROGRAMS.get(harness)
+    if prog and not shutil.which(prog):
+        return (f"the harness program `{prog}` is not installed or not on the path, so a run on the harness `{harness}` cannot start. "
+                f"Install it, or pass `--harness print` to print the prompt and run it by hand")
+    return None
+
+
 def harness_cmd(harness, prompt_file, run_dir, agent=None, model=None):
     p = str(prompt_file)
     if harness == "claude":
@@ -1656,6 +1673,9 @@ def run(args):
         (run_dir / "meta.json").write_text(json.dumps(meta, indent=2))
         print(json.dumps(meta, indent=2))
         return 0
+    gone = missing_harness(args.harness)
+    if gone:
+        die(gone)
     cmd, stdin = harness_cmd(args.harness, prompt_file, run_dir, agent=args.agent, model=args.model)
     (run_dir / "command.txt").write_text(" ".join(shlex.quote(c) if len(c) < 200 else "<prompt>" for c in cmd))
     t0 = dt.datetime.now()
@@ -4272,6 +4292,9 @@ def smoke_test(priv, smoke, args):
     """(status, id, words) of one dry run of the workflow the pack names, through `vstack run --dry-run` on the
     harness the pack names. The run, cache and ledger folders are scratch and removed after the run."""
     wid, harness, timeout = smoke["workflow"], smoke.get("harness", "claude"), smoke.get("timeout", 600)
+    gone = missing_harness(harness)
+    if gone:
+        return "FAIL", "smoke-test", f"the dry run of `{wid}` did not start: {gone}"
     scratch = tempfile.mkdtemp(prefix="vstack-doctor-")
     try:
         cmd = [sys.executable, str(Path(__file__).resolve()), "run", wid, "--dry-run", "--harness", harness, "--instance", str(priv),

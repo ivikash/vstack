@@ -27,7 +27,7 @@ One JSON object. Every key is optional. A pack with no `questions` still gets th
 | 2 | `ask` | yes | The words of the question, as the terminal prints them |
 | 3 | `type` | no | `text` (default), `list` (words separated by spaces or commas, stored as a list), or `path` (a file that must exist) |
 | 4 | `default` | no | A string, or a list for `type` list. May use the generic sources below |
-| 5 | `required` | no | `true` makes an empty answer an error. Default `false`. An empty answer to a question that is not required stores nothing: the key stays out of `team.json`, a workflow reads `${team.<key>}` as `(not set)`, and doctor names the key as a warning |
+| 5 | `required` | no | `true` makes an empty answer an error. Default `false`. An empty answer to a question that is not required stores nothing: the key stays out of `team.json`, a workflow reads `${team.<key>}` as `(not set)`, the prompt then carries one rule that says to skip what needs the value, and doctor names the key as a warning |
 | 6 | `pattern` | no | A regular expression. The answer, or each item of a list, must match it |
 | 7 | `actions` | yes | What the answer does. At least one action |
 
@@ -152,7 +152,7 @@ A pack check adds its own id. Doctor exits 1 when any line is `FAIL`.
 | 11 | `home-paths` | A file of the private folder or the pack holds another user's `/home/<name>/` or `/Users/<name>/` path. The line names `file:line` | Never |
 | 12 | `public-remote` | The private folder has a remote on a public code host | Never |
 | 13 | `skills` | A skill the pack names is missing, differs between folders or has a bad frontmatter. After the missing skills, one more line holds the `vstack link-skills` command that links them from the engine | Never |
-| 14 | `smoke-test` | The dry run of the smoke-test workflow leaves the contract unmet, times out or prints no result. `skip` when the pack names none | Never |
+| 14 | `smoke-test` | The program of the harness is not installed (the line names the program), or the dry run of the smoke-test workflow leaves the contract unmet, times out or prints no result. `skip` when the pack names none | Never |
 
 `overrides.json` is a small file in the private folder. It maps the relative path of a pack file you replaced to the reason, one sentence:
 
