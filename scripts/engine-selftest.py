@@ -80,6 +80,15 @@
   doctor-commands  a check the pack declares runs with a timeout, and a missing command, a timeout and a failure are
                    findings with the words of the pack
 
+  override-walk    only a file under workflows/ or context/, or a root file the engine reads, is listed as an override:
+                   a README, an ignore file, a tools folder and a people folder that both roots hold are not (ADR 0039)
+  private-post-record  `post_record` of the private team.json runs after the record of a workflow that carries no
+                   post-record step of its own, a workflow's own step wins, and the line about it goes to standard error
+  cron-team-zone   gen-cron expands ${team.<key>} in trigger.cron and trigger.timezone, and check refuses a pack workflow
+                   whose schedule time zone is not the key under which the pack's setup.json stores the host time zone
+  run-json         a failing post-record step never breaks the JSON `run` prints, and doctor reads the result of the
+                   smoke test from the last JSON object of the output
+
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
 import json, os, pathlib, re, shutil, subprocess, sys, tempfile
@@ -788,6 +797,7 @@ def two_root_behaviours():
         roots_lookup(*ctx_two)
         roots_values(*ctx_two)
         roots_lock_and_id(*ctx_two)
+        roots_private_steps(*ctx_two)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1001,6 +1011,108 @@ def roots_lock_and_id(pack, priv, one, wf_path, wf, team, policy, runs, ledger, 
 
 
 
+def roots_private_steps(pack, priv, one, wf_path, wf, team, policy, runs, ledger, marker, state, common, tmp):
+    """override-walk, private-post-record and cron-team-zone (ADR 0039)."""
+    def listed():
+        r = sh("check", "--instance", str(priv), check=False)
+        assert r.returncode == 0, f"check fails:\n{r.stdout}{r.stderr}"
+        return [l.split("override ", 1)[1] for l in r.stdout.splitlines() if l.startswith("  override ")]
+
+    # override-walk
+    before = listed()
+    noise = []
+    for root in (pack, priv):
+        for rel, body in (("README.md", "# notes\n"), (".gitignore", "__pycache__/\n"), ("tools/helper.py", "print(1)\n"), ("people/mira/person.json", "{}\n")):
+            f = root / rel
+            if not f.exists():
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(body)
+                noise.append(f)
+    assert listed() == before, f"a file outside workflows/, context/ and the root files of the engine is listed as an override: {sorted(set(listed()) - set(before))}"
+    extra = [pack / "context" / "program-update" / "walk.md", priv / "context" / "program-update" / "walk.md", priv / "gate-policy.json"]
+    had_policy = extra[2].exists()
+    for f in extra[:2]:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("# walk\n")
+    if not had_policy:
+        extra[2].write_text(json.dumps(policy))
+    want = sorted(set(before) | {"context/program-update/walk.md", "gate-policy.json"})
+    assert listed() == want, f"an override under context/ or a root file of the engine is not listed: {listed()} != {want}"
+    for f in noise + extra[:2] + ([] if had_policy else [extra[2]]):
+        f.unlink()
+    for d in (pack / "tools", priv / "tools", pack / "people" / "mira", pack / "people"):
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+    print("override-walk ok")
+
+    # private-post-record
+    mine = tmp / "post-record-private.txt"
+    rd = runs / "program-update" / "print-20261230-000001-bbbbbb"
+    rd.mkdir(parents=True)
+    (rd / "draft.md").write_text("# draft\n\nSources: used a.b; unavailable none\n\nProject Lantern is on track.\n")
+    (rd / "gate.md").write_text("passes: 2\n"); (rd / "brief.md").write_text("a\nb\nc\n"); (rd / "diff.md").write_text("first run\n")
+    (rd / "evidence.json").write_text(json.dumps({"sources": [], "evidence_hash": "x"}))
+    (rd / "result.json").write_text(json.dumps({"status": "ok", "mode": "dry-run"}))
+    team_file, wf_text = (priv / "team.json").read_text(), wf_path.read_text()
+    private_step = f"{sys.executable} -c \"import pathlib; pathlib.Path('{mine}').write_text('${{data}} ${{team.name}}')\""
+    (priv / "team.json").write_text(json.dumps({**json.loads(team_file), "post_record": private_step}))
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "invariants: PASS" in r.stdout, f"check fails on a team.json with post_record:\n{r.stdout}{r.stderr}"
+    r = sh("render", "program-update", "--dry-run", *common, check=False)
+    assert r.returncode == 0 and str(mine) not in r.stdout, "post_record of team.json reached a prompt as a team value"
+    if marker.exists():
+        marker.unlink()
+    r = sh("record", str(rd), "--instance", str(priv), "--ledger-root", str(ledger), check=False)
+    assert r.returncode == 0 and marker.exists() and not mine.exists(), f"the workflow's own post-record step did not win over the private one:\n{r.stdout}{r.stderr}"
+    assert "post_record:" not in r.stdout and "post_record: exit 0" in r.stderr, f"the post-record line is not on standard error:\n{r.stdout}\n{r.stderr}"
+    w = json.loads(wf_text)
+    del w["record"]
+    wf_path.write_text(json.dumps(w, indent=2))
+    marker.unlink()
+    r = sh("record", str(rd), "--instance", str(priv), "--ledger-root", str(ledger), check=False)
+    assert r.returncode == 0 and mine.exists() and mine.read_text() == f"{priv} Harbor Telemetry" and not marker.exists(), \
+        f"post_record of the private team.json did not run for a pack workflow with no step of its own:\n{r.stdout}{r.stderr}"
+    mine.unlink()
+    (priv / "team.json").write_text(team_file)
+    r = sh("record", str(rd), "--instance", str(priv), "--ledger-root", str(ledger), check=False)
+    assert r.returncode == 0 and not mine.exists() and "post_record" not in r.stdout + r.stderr, f"a run with no post-record step anywhere ran one:\n{r.stdout}{r.stderr}"
+    wf_path.write_text(wf_text)
+    print("private-post-record ok")
+
+    # cron-team-zone
+    w = json.loads(wf_text)
+    w["trigger"] = {**w.get("trigger", {}), "cron": "${team.schedule.weekly}", "timezone": "${team.timezone}"}
+    wf_path.write_text(json.dumps(w, indent=2))
+    (priv / "team.json").write_text(json.dumps({**json.loads(team_file), "timezone": "Europe/Lisbon", "schedule": {"weekly": "0 9 * * 1"}}))
+    r = sh("gen-cron", "--instance", str(priv), "--harness", "kirocrew", check=False)
+    assert r.returncode == 0 and "--cron '0 9 * * 1' --timezone Europe/Lisbon" in r.stdout and "${team." not in r.stdout, f"gen-cron did not expand the team values of the trigger:\n{r.stdout}{r.stderr}"
+    r = sh("gen-cron", "--instance", str(priv), "--harness", "claude", check=False)
+    assert r.returncode == 0 and r.stdout.startswith("CRON_TZ=Europe/Lisbon 0 9 * * 1 "), f"the cron line does not carry the team's zone and schedule:\n{r.stdout}{r.stderr}"
+    setup_file = pack / "setup.json"
+    setup_file.write_text(json.dumps({"version": 1, "questions": [
+        {"id": "zone", "ask": "Which time zone should schedules use?", "default": "${timezone}", "required": True, "actions": [{"do": "store", "key": "timezone"}]}]}))
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "invariants: PASS" in r.stdout, f"check fails on a pack workflow that takes its zone from the team:\n{r.stdout}{r.stderr}"
+    w["trigger"]["timezone"] = "Europe/Lisbon"
+    wf_path.write_text(json.dumps(w, indent=2))
+    r = sh("check", "--instance", str(priv), check=False)
+    line = [l for l in r.stdout.splitlines() if "trigger.timezone" in l]
+    assert "invariants: PASS" not in r.stdout and len(line) == 1 and "program-update" in line[0] and "${team.timezone}" in line[0] and "Europe/Lisbon" in line[0], \
+        f"a pack workflow with a literal zone passes although the pack asks for the zone:\n{r.stdout}{r.stderr}"
+    (priv / "workflows").mkdir(exist_ok=True)
+    (priv / "workflows" / "program-update.json").write_text(json.dumps(w, indent=2))
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "invariants: PASS" in r.stdout, f"a manager's own workflow file may not hold a literal zone:\n{r.stdout}{r.stderr}"
+    (priv / "workflows" / "program-update.json").unlink()
+    (priv / "workflows").rmdir()
+    setup_file.unlink()
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "invariants: PASS" in r.stdout, f"a literal zone fails in a pack that asks for no zone:\n{r.stdout}{r.stderr}"
+    wf_path.write_text(wf_text)
+    (priv / "team.json").write_text(team_file)
+    print("cron-team-zone ok")
+
+
 def vs(*args, env=None, stdin=""):
     """vstack with its standard input given, so a command that would ask a question reads what the test wrote."""
     return subprocess.run([sys.executable, str(VSTACK), *args], capture_output=True, text=True, env=env, input=stdin)
@@ -1041,6 +1153,7 @@ def setup_pack(tmp):
     wf_path = pack / "workflows" / "program-update.json"
     wf = json.load(open(wf_path))
     wf["writer"]["extra_inputs"] = ["the team ${team.name}"]
+    wf["trigger"]["timezone"] = "${team.timezone}"  # the pack asks for the zone, so its workflow takes it from the team (ADR 0039)
     wf_path.write_text(json.dumps(wf, indent=2))
     (pack / "context" / "program-update").mkdir(parents=True)
     (pack / "context" / "program-update" / "rules.md").write_text("# Pack rules\n\n- **one-ask**: the update ends with one ask.\n")
@@ -1377,6 +1490,29 @@ def doctor_behaviours(tmp, pack, setup, priv, env):
     r = doctor(priv, env, "--no-run")
     assert [s for s, _ in status_of(r, "smoke-test")] == ["skip"] and [s for s, _ in status_of(r, "tool-server")] == ["skip"], f"--no-run runs a program:\n{r.stdout}"
     print("doctor-smoke  ok")
+
+    # run-json: a failing post-record step never breaks the JSON `run` prints, and doctor still reads the result
+    wf_file = pack / "workflows" / "program-update.json"
+    wf_text = wf_file.read_text()
+    w = json.loads(wf_text)
+    w["record"] = {"post_record": f"{sys.executable} -c \"import sys; sys.exit(3)\""}
+    wf_file.write_text(json.dumps(w, indent=2))
+    scratch = tmp / "run-json"
+    r = vs("run", "program-update", "--dry-run", "--harness", "codex", "--instance", str(priv), "--skills-dir", str(HERE / "skills"),
+           "--run-root", str(scratch / "runs"), "--cache-root", str(scratch / "cache"), "--ledger-root", str(scratch / "ledger"), env=env)
+    try:
+        meta = json.loads(r.stdout)
+    except ValueError:
+        raise AssertionError(f"the output of run is not one JSON object when the post-record step fails:\n{r.stdout[:300]}")
+    assert meta["contract"]["met"] and "post_record: exit 3" in r.stderr, f"the post-record line is not on standard error:\n{r.stderr}"
+    r = doctor(priv, env)
+    assert status_of(r, "smoke-test")[0][0] == "ok", f"doctor does not read the smoke test past a failing post-record step:\n{r.stdout}"
+    vm = __import__("types").ModuleType("vstack_mod4"); vm.__file__ = str(VSTACK)
+    exec(compile(VSTACK.read_text(), str(VSTACK), "exec"), vm.__dict__)
+    assert vm.json_tail('a line {with} braces\n{\n  "a": {"b": 1}\n}\n') == {"a": {"b": 1}}, "the last JSON object is not read past an earlier line"
+    assert vm.json_tail("no result here\n") is None and vm.json_tail("") is None, "text with no JSON object is not None"
+    wf_file.write_text(wf_text)
+    print("run-json      ok")
 
     # doctor-pack: no folder, no pointer, a pack that is gone and a setup.json that is broken are findings, never a traceback
     for what, make, want in (("no folder", lambda: tmp / "home" / "nowhere", "FAIL pack:"),

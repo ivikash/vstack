@@ -165,6 +165,9 @@ def die(msg, code=1):
 TEAM_FILE = "team.json"
 PER_ROOT_FILES = ("vstack.lock", TEAM_FILE)  # read from the private folder only, never an override
 ONE_FILE_PATTERNS = ("connectors*.json", "glossary*.md")
+OVERRIDE_DIRS = ("workflows", "context")  # the folders of an instance a private file can replace a pack file in (ADR 0039)
+OVERRIDE_FILES = ("gate-policy.json", "documents.json", "mcp-servers.json")  # the root files the engine reads through the lookup
+RESERVED_TEAM_KEYS = ("pack", "post_record")  # keys of team.json the engine reads itself, never a team value
 INSTANCE_PATH = re.compile(r"\$\{instance\}(/[^\s\"'`<>|;:,!?()\[\]{}$*\\&#]*)")
 
 
@@ -278,17 +281,22 @@ def overrides(inst_dir):
         return []
     priv, pack = roots
     out = []
-    for d, subdirs, files in os.walk(pack):
-        subdirs[:] = [x for x in subdirs if not x.startswith(".") and x != "__pycache__"]
-        for f in files:
-            rel = (Path(d) / f).relative_to(pack)
-            if str(rel) not in PER_ROOT_FILES and (priv / rel).is_file():
-                out.append(rel.as_posix())
+    # only what an instance is made of can be an override: workflows/, context/ and the root files the engine reads.
+    # A README, an ignore file or a tools folder that both roots happen to hold replaces nothing (ADR 0039)
+    for top in OVERRIDE_DIRS:
+        for d, subdirs, files in os.walk(pack / top):
+            subdirs[:] = [x for x in subdirs if not x.startswith(".") and x != "__pycache__"]
+            for f in files:
+                rel = (Path(d) / f).relative_to(pack)
+                if (priv / rel).is_file():
+                    out.append(rel.as_posix())
+    for name in OVERRIDE_FILES:
+        if (pack / name).is_file() and (priv / name).is_file():
+            out.append(name)
     for pattern in ONE_FILE_PATTERNS:
         theirs = sorted(pack.glob(pattern))
         for mine in sorted(priv.glob(pattern)) if theirs else []:
-            if not (pack / mine.name).exists():
-                out.append(f"{mine.name} (stands in for {theirs[0].name} of the pack)")
+            out.append(mine.name if (pack / mine.name).exists() else f"{mine.name} (stands in for {theirs[0].name} of the pack)")
     return sorted(out)
 
 
@@ -301,7 +309,7 @@ def ref_env(inst_dir):
     if not inst_dir or "${" in str(inst_dir):
         return {"instance": str(inst_dir)}
     env = {"instance": str(inst_dir), "data": str(inst_dir)}
-    team = {k: v for k, v in team_file_of(inst_dir).items() if k != "pack"}
+    team = {k: v for k, v in team_file_of(inst_dir).items() if k not in RESERVED_TEAM_KEYS}
     if team:
         env["team"] = team
     return env
@@ -524,7 +532,42 @@ def check(workflows_dir, private_component):
     # every reference a run prompt would hold as text is a finding, one line per workflow and name (ADR 0033)
     for cid, (p, c) in cells.items():
         fails += check_refs(cid, p, c, inst_dir if len(roots_of(inst_dir)) > 1 else None)
+    fails += check_team_zone(cells, inst_dir)
     return fails, cells
+
+
+def zone_key_of(pack):
+    """The team.json key under which a pack's setup.json stores the time zone of schedules: the plain `store` key of
+    the first question whose default is the host time zone (`${timezone}`). None when the pack asks for no zone or
+    has no usable setup.json (ADR 0039)."""
+    conf, errs = load_setup(pack)
+    for q in ([] if errs else conf.get("questions", [])):
+        if "${timezone}" in json.dumps(q.get("default", "")):
+            for a in q.get("actions", []):
+                if a.get("do") == "store" and "value" not in a:
+                    return a["key"]
+    return None
+
+
+def check_team_zone(cells, inst_dir):
+    """A workflow file of the pack that has a schedule takes its time zone from the manager, when the pack asks every
+    manager for one: `trigger.timezone` must be `${team.<key>}` with the key `zone_key_of` gives. A literal zone in a
+    shared file runs every manager's job on one manager's clock. A workflow file of the private folder, an instance
+    with no pack and a pack that asks for no zone are not read (ADR 0039)."""
+    roots = roots_of(inst_dir)
+    if len(roots) < 2:
+        return []
+    key = zone_key_of(roots[1])
+    if not key:
+        return []
+    want = "${team.%s}" % key
+    out = []
+    for cid, (p, c) in cells.items():
+        trig = c.get("trigger") if isinstance(c.get("trigger"), dict) else {}
+        if Path(p).resolve().parent == roots[1] / "workflows" and trig.get("cron") and trig.get("timezone") != want:
+            out.append(f"{cid}: trigger.timezone of a pack workflow must be {want}, it is {trig.get('timezone')!r}: setup.json of the pack "
+                       f"asks each manager for the time zone and stores it as `{key}`, so a literal zone would run the job on another clock")
+    return out
 
 
 def derive_map(cells):
@@ -1608,7 +1651,7 @@ def run(args):
                                   "findings": int(m2.group(1)) if m2 else None, "report": str(g2) if g2.exists() else None}
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2))
     if args.harness != "kirocrew":
-        meta, _ = record_run(run_dir, cell, ledger_root, harness=args.harness, post_record=(cell.get("record") or {}).get("post_record"), tools=tools)
+        meta, _ = record_run(run_dir, cell, ledger_root, harness=args.harness, post_record=post_record_of(cell, inst), tools=tools)
     else:
         # the worker appends the runs.jsonl line itself at stage 6 (`vstack record`), so an async run is not counted twice
         pass
@@ -1857,6 +1900,32 @@ def append_or_replace(ledger, run_id, meta):
     return not replaced
 
 
+def post_record_of(cell, inst_dir):
+    """The command a run executes after it is recorded: `record.post_record` of the workflow, as the caller holds it,
+    else `post_record` of team.json of the private folder with its references expanded (ADR 0039). So a workflow of a
+    pack carries no step that belongs to one manager, and a workflow that has its own step runs that one alone.
+    None when neither names one, which is every instance that does not set the key."""
+    own = ((cell or {}).get("record") or {}).get("post_record")
+    if own:
+        return own
+    mine = team_file_of(inst_dir).get("post_record") if inst_dir else None
+    return expand_roots(mine, inst_dir) if isinstance(mine, str) and mine.strip() else None
+
+
+def json_tail(text):
+    """The last JSON object a command printed, or None when it printed none. `run` prints its result as one JSON
+    object. A reader takes it this way, so a line another step printed before it never hides the result (ADR 0039)."""
+    lines = (text or "").splitlines()
+    for i in [n for n, line in enumerate(lines) if line.startswith("{")]:
+        try:
+            value = json.loads("\n".join(lines[i:]))
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+    return None
+
+
 def run_post_record(cmd, run_dir):
     """workflow.record.post_record: an instance command the engine runs after record and after reflect (a
     dashboard render, a mirror copy). Shell-free argv split, 180 s cap, output to post-record.log, never fatal."""
@@ -1867,7 +1936,7 @@ def run_post_record(cmd, run_dir):
         with open(Path(run_dir) / "post-record.log", "a") as log:
             log.write(f"\n# {now()} {cmd}\n")
             proc = subprocess.run(argv, stdout=log, stderr=subprocess.STDOUT, text=True, timeout=180)
-        print(f"post_record: exit {proc.returncode} ({cmd})")
+        print(f"post_record: exit {proc.returncode} ({cmd})", file=sys.stderr)  # never on stdout: `run` prints one JSON object there
     except Exception as e:
         print(f"post_record: failed to run ({e})", file=sys.stderr)
 
@@ -1884,8 +1953,8 @@ def record(args):
         inst = instance_of(wf, getattr(args, "instance", None))
         cell = overlay(load(Path(wf).expanduser()), inst)
         cell = expand_cell(cell, {"config": cell.get("config", {}), **ref_env(inst)})
-    post = (cell or {}).get("record", {}).get("post_record") if cell else None
     inst_dir = instance_of(wf, getattr(args, "instance", None)) if (wf or getattr(args, "instance", None)) else None
+    post = post_record_of(cell, inst_dir) if cell else None
     meta, appended = record_run(run_dir, cell, args.ledger_root, post_record=post, tools=connectors_of(inst_dir))
     vault_after_record(inst_dir, meta.get("result"), str(run_dir.parent.parent))
     print(f"record: {meta['workflow']} {meta['run_id']} status={meta['result'].get('status')} contract={'MET' if meta['contract']['met'] else 'UNMET'} "
@@ -2420,7 +2489,8 @@ def reflect(args):
     if inst:
         wf_file = inst_file(inst, Path("workflows") / f"{workflow}.json")
         if wf_file.exists():
-            post = expand_roots((load(wf_file).get("record") or {}).get("post_record") or "", instance_of(str(wf_file), str(inst))) or None
+            wf_inst = instance_of(str(wf_file), str(inst))
+            post = expand_roots(post_record_of(load(wf_file), None) or "", wf_inst) or post_record_of(None, wf_inst)
     run_post_record(post, run_dir)
     return 0
 
@@ -2434,6 +2504,9 @@ def gen_cron(args):
             continue
         c = load(p)
         trig = c.get("trigger", {})
+        if roots and isinstance(trig, dict):
+            # a pack workflow takes its schedule and its time zone from the manager: ${team.<key>} expands here (ADR 0039)
+            trig = expand_roots({k: trig[k] for k in ("cron", "timezone") if k in trig}, roots[0])
         if not trig.get("cron"):
             continue
         base = f"{args.vstack_bin} run {p.resolve()} --harness {args.harness} --tools {args.tools}"
@@ -3521,7 +3594,7 @@ def setup_errors(s):
                     errs.append(f"{where}: action `{do}` needs `{f}`")
             if do == "store":
                 key = a.get("key")
-                if isinstance(key, str) and (not TEAM_KEY.fullmatch(key) or key.split(".")[0] == "pack"):
+                if isinstance(key, str) and (not TEAM_KEY.fullmatch(key) or key.split(".")[0] in RESERVED_TEAM_KEYS):
                     errs.append(f"{where}: `{key}` is no key of team.json (letters, digits and _ joined by dots, and `pack` is the pointer)")
                 if "value" in a and not isinstance(a["value"], str):
                     errs.append(f"{where}: `value` of a store action must be a string")
@@ -4118,7 +4191,7 @@ def doctor(args):
         add("skip", "smoke-test", "--no-run")
     else:
         add(*smoke_test(priv, smoke, args))
-    env = {**os.environ, **team_env({k: v for k, v in team.items() if k != "pack"}), "VSTACK_INSTANCE": str(priv), "VSTACK_DATA": str(priv), "VSTACK_PACK": str(pack)}
+    env = {**os.environ, **team_env({k: v for k, v in team.items() if k not in RESERVED_TEAM_KEYS}), "VSTACK_INSTANCE": str(priv), "VSTACK_DATA": str(priv), "VSTACK_PACK": str(pack)}
     for c in conf.get("checks", []):
         fid, timeout = c["id"], c.get("timeout", 20)
         if args.no_run:
@@ -4145,9 +4218,8 @@ def smoke_test(priv, smoke, args):
         code, out = run_declared(" ".join(shlex.quote(c) for c in cmd), timeout + 30, os.environ.copy(), str(priv), merge=False)
         if code is None:
             return "FAIL", "smoke-test", f"the dry run of `{wid}` timed out after {timeout:g} s"
-        try:
-            meta = json.loads(out)
-        except ValueError:
+        meta = json_tail(out)
+        if meta is None:
             return "FAIL", "smoke-test", f"the dry run of `{wid}` printed no result: {last_line(out) or 'no output'}"
         unmet = (meta.get("contract") or {}).get("unmet")
         if (meta.get("contract") or {}).get("met"):
