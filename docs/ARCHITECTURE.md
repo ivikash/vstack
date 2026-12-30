@@ -55,6 +55,34 @@ The instance pins the vstack commit it was last dry-run against in `vstack.lock`
 warns when it runs from a different commit, so an upgrade is a deliberate step: dry-run every
 workflow, then move the pin.
 
+### A pack beside the private folder
+
+An instance may be two folders ([ADR 0037](adr/0037-an-instance-may-name-a-pack-and-every-lookup-reads-the-private-folder-first.md)).
+A **pack** holds what the managers of one organisation share: workflows, context folders, rules and
+scripts, and no people data. A **private folder** holds one manager's team values, people files and
+run-time state. The private folder names the pack, and `--instance` names the private folder.
+
+```
+<private>/team.json     {"pack": "../pack", "name": "Harbor Telemetry"}
+<private>/vstack.lock   vstack <commit>
+                        pack <commit>
+```
+
+Every lookup reads the private folder first and the pack second. A private file of the same relative
+path replaces the pack file, and `vstack check` prints one `override` line for it. An instance whose
+`team.json` holds no `pack` key, or that has no `team.json`, is one root and behaves as it always did.
+
+| # | A workflow writes | With a pack | With one root |
+|---|---|---|---|
+| 1 | `${instance}/<path>` | the private file when it exists, else the pack file, else the private path | the path in the instance |
+| 2 | `${instance}` with no path after it | the private folder | the instance |
+| 3 | `${data}` | the private folder, always | the instance |
+| 4 | `${team.<key>}` | a value of `team.json` in the private folder | a value of `team.json` in the instance |
+
+The lock pins both checkouts, and the engine warns when either is at another commit.
+`vstack render <id>` finds a workflow in either root by its id.
+[example-two-roots/](../example-two-roots/README.md) is a small pack beside a small private folder.
+
 ## 3. The layers
 
 ```

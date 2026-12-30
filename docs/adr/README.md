@@ -40,3 +40,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0034](0034-a-talent-card-is-written-in-the-narrative-voice.md) | A talent card is written in the narrative voice | accepted |
 | [0035](0035-a-talent-card-may-hold-the-answers-to-the-review-prompts-of-the-cycle.md) | A talent card may hold the answers to the review prompts of the cycle | accepted |
 | [0036](0036-a-promotion-document-has-one-narrative-shape.md) | A promotion document has one narrative shape, and the lint enforces it | accepted |
+| [0037](0037-an-instance-may-name-a-pack-and-every-lookup-reads-the-private-folder-first.md) | An instance may name a pack, and every lookup reads the private folder first | accepted |

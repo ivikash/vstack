@@ -375,6 +375,7 @@ schema/                  workflow, connectors, ledger (JSON Schema)
 skills/                  one canonical copy of every skill
 harness/README.md        the four harnesses: exact command, skills dir, what a run leaves behind
 example/                 a complete instance for a made-up company: README, connectors.json, glossary.md, mcp-servers.json, workflows/ with sample evidence, vstack.lock
+example-two-roots/       the same idea in two folders: a shared pack with one workflow, and a private folder with team.json, one override, one invented person and the lock
 evals/                   triggers.json, fixtures/ (synthetic evidence packs the skill evals read), results/
 scripts/check.sh         the check groups, each one described in its header
 scripts/trigger-eval.py  the routing eval
@@ -393,6 +394,8 @@ tools/agent_text_inventory.py  the agent-facing text inventory and its check (gr
 | `pre-flight failed (invariants)` | the workflow breaks a rule. `vstack check` prints each one |
 | `"status": "contract_unmet"` with `"claimed_status": "ok"` | the model said done but a file is missing or malformed. `meta.json` lists which; `vstack check-run <dir>` repeats it |
 | `warning: instance pins vstack X, this checkout is Y` | you updated vstack. Dry run every workflow once, then write the new short SHA into the instance's `vstack.lock` |
+| `warning: instance pins pack X, the pack checkout D is Y` | you updated the pack. Dry run every workflow once, then write the new short SHA on the `pack` line of the private folder's `vstack.lock` |
+| `workflow not found: <id> (searched ...)` | no root holds `workflows/<id>.json`. Check the id, and the `pack` key of `team.json` in the private folder |
 | draft says `Sources: ... unavailable chat.search` | the connector is unbound in `connectors.json`, or the tool returned nothing. Fix the binding or the `ref`, never the draft |
 | Kiro CLI denies a tool | kiro-cli 3.x denies any tool not named in `--trust-tools`; run under the `vstack-runner` template from `vstack gen-agent`, or let the adapter pass `--trust-all-tools` |
 | a `kirocrew` run shows `"status": "scheduled"` | correct: the job runs asynchronously. Its run dir fills in when it finishes; `vstack check-run` on it then |
