@@ -17,7 +17,7 @@ ADR 0041 lets a workflow read an optional team value that is unset as `(not set)
 ## Decision
 - **A missing harness.** Before `run` starts a harness, it looks for the program of that harness on the path. When the program is not there, `run` prints one line that names the program and the harness, says to install it or to use `--harness print`, and exits 1.
 - **The smoke test.** `doctor` makes the same test before the dry run of the smoke test. Its `smoke-test` line then carries that sentence.
-- **The rule in the prompt.** A prompt that shows `(not set)` carries one more rule above `Done means`. It says to skip the search, the channel or the step that needs the value, to say in the result what was skipped, and never to use `(not set)` as a name, a query or an address.
+- **The rule in the prompt.** A prompt that shows `(not set)` carries one more rule above `Done means`. It says to skip the search, the channel or the step that needs the value. It says to name in the result what was skipped. It forbids `(not set)` as a name, a query or an address.
 - **Every other prompt is the same bytes.** A prompt that shows no `(not set)` gains no line.
 
 ## Rejected
