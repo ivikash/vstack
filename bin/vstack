@@ -3645,6 +3645,9 @@ def setup_errors(s):
         errs.append("`version` must be 1")
     strings("skills")
     strings("skill_dirs")
+    nxt = s.get("next", [])
+    if not isinstance(nxt, list) or any(not isinstance(x, str) or not x for x in nxt):
+        errs.append("`next` must be a list of lines")
     return errs
 
 
@@ -3943,6 +3946,8 @@ def setup(args):
     print(f"setup: would write {wrote} file(s), nothing was written" if args.dry_run else f"setup: wrote {wrote} file(s), kept {kept}, in {folder}")
     print(f"shell: export VSTACK_INSTANCE={shlex.quote(str(folder))}")
     print(f"next: vstack doctor --instance {shlex.quote(str(folder))}")
+    for line in conf.get("next", []):  # what the pack wants done after the doctor, with ${folder} and ${pack} filled in (ADR 0039)
+        print("then: " + expand(line, {"folder": str(folder), "pack": str(pack)}))
     return 0
 
 

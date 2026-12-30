@@ -19,6 +19,7 @@ ADR 0037 let managers share workflows in a pack, and ADR 0038 gave them `setup` 
 - **The schedule.** `gen-cron` expands `${team.<key>}` in `trigger.cron` and `trigger.timezone`.
 - **The time zone rule.** A pack asks every manager for a time zone with a `setup.json` question whose default is `${timezone}`. The question stores the answer under a key. `check` then refuses a workflow file of the pack that has a `trigger.cron` and whose `trigger.timezone` is not `${team.<that key>}`. The line names the workflow, the value wanted and the value found.
 - **What the rule leaves alone.** A workflow file of the private folder and an instance with no pack are not read. Nor are a pack with no `setup.json`, a pack that asks for no zone, and a workflow with no schedule.
+- **What setup prints last.** `setup.json` may hold `next`, a list of lines. `setup` prints each after its own `next: vstack doctor` line as `then: <line>`, with `${folder}` and `${pack}` filled in. A pack with no `next` ends as before, with the doctor command.
 - **The override list.** `check` walks only `workflows/` and `context/` of the pack, the root files the engine reads through the lookup (`gate-policy.json`, `documents.json`, `mcp-servers.json`) and the two one-file patterns. Any other file that both roots hold is not an override.
 
 ## Rejected
@@ -34,11 +35,11 @@ ADR 0037 let managers share workflows in a pack, and ADR 0038 gave them `setup` 
 - A pack that asks for a time zone must write `${team.<key>}` in every scheduled workflow, or `check` fails for every manager of the pack.
 - A file under another folder of the pack, such as a tools folder, is still found by `${instance}/<path>`. It is no longer listed when the private folder holds the same path. A pack keeps what a workflow reads under `context/`.
 - A script that read `post_record:` from the standard output of `run` or `record` must read standard error.
-- Reversing this means removing `post_record_of`, `json_tail`, `zone_key_of` and `check_team_zone` from `bin/vstack`, the reserved key, and the four behaviours named below.
+- Reversing this means removing `post_record_of`, `json_tail`, `zone_key_of` and `check_team_zone` from `bin/vstack`, the reserved key, the `next` lines of setup and the five behaviours named below.
 - Superseding this decision means a new ADR that names this one, never an edit here.
 
 ## Enforced by
-`scripts/engine-selftest.py`, run by `scripts/check.sh engine`: override-walk, private-post-record, cron-team-zone and run-json. The first failed with four files listed as overrides. `scripts/check.sh two-roots` and `scripts/check.sh setup` run `example-two-roots/`, whose workflow takes its zone from `team.json`.
+`scripts/engine-selftest.py`, run by `scripts/check.sh engine`: override-walk, private-post-record, cron-team-zone, run-json and setup-next. The first failed with four files listed as overrides. `scripts/check.sh two-roots` and `scripts/check.sh setup` run `example-two-roots/`, whose workflow takes its zone from `team.json`.
 
 ## Source row
 `decisions.md` row dated 2026-12-30 (a pack workflow carries nothing of one manager).

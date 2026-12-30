@@ -1212,6 +1212,7 @@ def setup_doctor_behaviours():
         pack, setup = setup_pack(tmp)
         priv = setup_behaviours(tmp, pack, setup, env)
         setup_rerun_behaviours(tmp, pack, env)
+        setup_next_behaviour(tmp, pack, env)
         doctor_behaviours(tmp, pack, setup, priv, env)
         doctor_commands(tmp, pack, setup, priv, env)
     finally:
@@ -1295,6 +1296,29 @@ def setup_behaviours(tmp, pack, setup, env):
     assert r.returncode == 0 and f"setup: private folder {tmp / 'home' / 'work' / 'tessa-team-data'} (new)" in r.stdout, f"the default folder of the pack is not used:\n{r.stdout}{r.stderr}"
     print("setup-answers ok")
     return priv
+
+
+def setup_next_behaviour(tmp, pack, env):
+    """setup-next: the pack's `next` lines are printed after the doctor command, with the folder and the pack filled in."""
+    original = (pack / "setup.json").read_text()
+    conf = json.loads(original)
+    conf["next"] = ["Register the jobs: python3 ${pack}/scripts/jobs.py --instance ${folder} --dry-run", "Then read ${folder}/team.json"]
+    (pack / "setup.json").write_text(json.dumps(conf))
+    folder = tmp / "home" / "next-folder"
+    ans = tmp / "answers-next.json"
+    ans.write_text(json.dumps({"team": "Harbor Telemetry", "reports": ["mira"]}))
+    r = vs("setup", "--pack", str(pack), "--instance", str(folder), "--answers", str(ans), "--dry-run", env=env)
+    lines = r.stdout.splitlines()
+    assert r.returncode == 0 and lines[-3] == f"next: vstack doctor --instance {folder}", f"the doctor command is not the line before the pack's lines:\n{r.stdout}"
+    assert lines[-2:] == [f"then: Register the jobs: python3 {pack}/scripts/jobs.py --instance {folder} --dry-run", f"then: Then read {folder}/team.json"], f"the pack's next lines are not the last lines:\n{r.stdout}"
+    for bad in ("not a list", [1], [""]):
+        (pack / "setup.json").write_text(json.dumps({**conf, "next": bad}))
+        r = vs("setup", "--pack", str(pack), "--instance", str(folder), "--answers", str(ans), "--dry-run", env=env)
+        assert r.returncode != 0 and "`next` must be a list of lines" in r.stderr and "Traceback" not in r.stderr, f"a bad `next` is not refused in one plain line ({bad!r}):\n{r.stderr}"
+    (pack / "setup.json").write_text(original)
+    r = vs("setup", "--pack", str(pack), "--instance", str(folder), "--answers", str(ans), "--dry-run", env=env)
+    assert r.stdout.splitlines()[-1] == f"next: vstack doctor --instance {folder}", "a pack with no `next` changed the last line of setup"
+    print("setup-next    ok")
 
 
 def setup_rerun_behaviours(tmp, pack, env):

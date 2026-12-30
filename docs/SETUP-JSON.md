@@ -17,6 +17,7 @@ One JSON object. Every key is optional. A pack with no `questions` still gets th
 | 5 | `skill_dirs` | list of strings | Other skill folders where the same skills must be identical. `${home}` and `~` expand |
 | 6 | `smoke_test` | object | `workflow`, `harness` (default `claude`, one of `claude`, `codex`, `kiro`) and `timeout` in seconds (default 600) |
 | 7 | `checks` | list | The checks the pack declares as commands. The format of one check is below |
+| 8 | `next` | list of strings | Lines `setup` prints after its own `next: vstack doctor` line, each as `then: <line>`, with `${folder}` and `${pack}` filled in. A pack uses it for what a manager does after the doctor, such as registering the scheduled jobs |
 
 ## A question
 
