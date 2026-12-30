@@ -39,6 +39,21 @@
                    object value that is not there, an `args` entry that is a plain string, and a declared value that
                    config also defines. A workflow that holds no such reference renders the same bytes before and
                    after (ADR 0033)
+  two-roots        an instance whose team.json names a pack is two roots, the private folder first and the pack second
+                   (ADR 0037). A private folder with no workflow of its own passes `check`, renders, lists in `map` and
+                   `gen-cron`, and `check-run`, `record` and `new-workflow` find the pack workflow. `${instance}/<path>`
+                   is the file of the first root that holds it, and the private path when neither does. The connectors,
+                   the glossary, gate-policy.json, documents.json, a `draft_contract.checks` script and the sample twin
+                   come from the pack until the private folder holds its own. An instance with no pack prints what it did
+  data-var         `${data}` is the private folder even when the pack holds the same path, `${instance}` alone is the
+                   private folder too, and in an instance with no pack both are the instance
+  team-values      `${team.<key>}` expands from team.json of the private folder, to any depth and through a config value.
+                   `check` prints one line naming the workflow and the missing key, and render stops at pre-flight
+  shadow-list      `check` prints `pack:` and one `override <path>` line per pack file the private folder replaces
+  pack-lock        vstack.lock holds `vstack <commit>` and `pack <commit>` on two lines, the engine pin is read from its
+                   own line, and a pack checkout at another commit prints a warning in the form of the engine warning
+  render-by-id     `render <id>` finds the workflow through the roots, a path under the private folder finds the pack
+                   file, and a missing workflow is one line naming the id and the folders searched, exit 1, no traceback
 
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
@@ -432,6 +447,7 @@ def main():
         reflect_behaviours(tmp, inst, vm, wf["id"])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    two_root_behaviours()
 
 DRAFT_TWO_SECTIONS = """# Budget notes
 
@@ -699,6 +715,263 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     assert f"Bash({VSTACK.resolve()} check-run:*)" in cmd and f"Bash({VSTACK.resolve()} record:*)" in cmd, cmd
     assert cmd.count("--allowedTools") == 1 and "Bash(cat:*)" in cmd, cmd
     print("harness-allow ok")
+
+
+def two_root_behaviours():
+    """ADR 0037: a tiny pack (the example instance with one context folder) beside a tiny private folder that
+    holds team.json, one invented person and no workflow of its own."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="vstack-selftest-roots-")).resolve()
+    try:
+        pack, priv = tmp / "pack", tmp / "private"
+        shutil.copytree(EXAMPLE, pack)
+        (pack / "vstack.lock").unlink()
+        for p in (pack / "workflows").glob("*.json"):
+            if p.name not in ("program-update.json", "program-update.sample.json"):
+                p.unlink()
+        ctx = pack / "context" / "program-update"
+        ctx.mkdir(parents=True)
+        (ctx / "rules.md").write_text("# Pack rules\n\n- **one-ask**: the update ends with one ask.\n")
+        (ctx / "count.py").write_text("import sys\nok = 'Lantern' in open(sys.argv[1]).read()\n"
+                                      "print('count: PASS' if ok else 'the draft never names the program')\nsys.exit(0 if ok else 1)\n")
+        (pack / "context" / "style-rules.json").write_text(json.dumps({"semicolons": True, "exempt_line_prefixes": ["Sources:"]}))
+        policy = {"required_extra_checklists": ["${instance}/context/program-update/rules.md"],
+                  "required_style_rules": "${instance}/context/style-rules.json"}
+        (pack / "gate-policy.json").write_text(json.dumps(policy))
+        wf_path = pack / "workflows" / "program-update.json"
+        wf = json.load(open(wf_path))
+        marker = tmp / "post-record.txt"
+        wf["gate"]["extra_checklists"] = ["${instance}/context/program-update/rules.md"]
+        wf["draft_contract"] = {"checks": [{"script": "${instance}/context/program-update/count.py", "why": "the draft names the program (selftest)"}]}
+        wf["writer"]["extra_inputs"] = ["the person file ${data}/people/mira/person.json", "the state file ${config.stateFile}",
+                                        "the overlay file ${instance}/people/mira/person.json", "the root [${instance}]", "the team ${team.name}"]
+        wf["config"]["stateFile"] = "${instance}/context/program-update/state.json."
+        wf["config"]["postChannel"] = "${team.channel.post}"
+        wf["record"] = {"post_record": f"{sys.executable} -c \"import pathlib; pathlib.Path('{marker}').write_text('${{data}}')\""}
+        wf_path.write_text(json.dumps(wf, indent=2))
+        priv.mkdir()
+        team = {"pack": "../pack", "name": "Harbor Telemetry", "channel": {"post": "#harbor-leads"}}
+        (priv / "team.json").write_text(json.dumps(team))
+        (priv / "people" / "mira").mkdir(parents=True)
+        (priv / "people" / "mira" / "person.json").write_text(json.dumps({"name": "Mira Okafor", "role": "Engineer II"}))
+        runs = tmp / "runs"; ledger = tmp / "ledger"; cache = tmp / "cache"
+        state = ["--run-root", str(runs), "--ledger-root", str(ledger), "--cache-root", str(cache), "--skills-dir", str(HERE / "skills")]
+        common = ["--instance", str(priv), *state]
+        one = tmp / "one"
+        shutil.copytree(EXAMPLE, one)
+        ctx_two = (pack, priv, one, wf_path, wf, team, policy, runs, ledger, marker, state, common, tmp)
+        roots_lookup(*ctx_two)
+        roots_values(*ctx_two)
+        roots_lock_and_id(*ctx_two)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def roots_lookup(pack, priv, one, wf_path, wf, team, policy, runs, ledger, marker, state, common, tmp):
+    """two-roots: every lookup under the instance is the private folder first and the pack second."""
+    # check, render, map and gen-cron on a private folder that holds no workflow
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "workflows: 1" in r.stdout and "invariants: PASS" in r.stdout, f"check fails on a private folder beside a pack:\n{r.stdout}{r.stderr}"
+    r = sh("render", str(wf_path), *common, check=False)
+    assert r.returncode == 0, f"render of a pack workflow fails:\n{r.stdout}{r.stderr}"
+    live = r.stdout
+    assert "${" not in live, f"a reference is left in the prompt: {sorted(set(re.findall(r'[$][{][^}]*[}]', live)))}"
+    assert f"each scored the same way: {pack}/context/program-update/rules.md" in live, "${instance}/<path> did not find the pack file"
+    assert f"`{pack}/context/program-update/count.py`" in live, "the checks script did not resolve to the pack"
+    assert f"the state file {priv}/context/program-update/state.json." in live, "a path neither root holds did not go to the private folder"
+    assert "MCP server `docs-mcp`, tool `read_document`" in live, "the connectors of the pack are not bound"
+    assert "Operating Principles" in live, "the glossary of the pack is not in the prompt"
+    assert f"The rules file is {pack}/context/style-rules.json" in live, "gate-policy.json of the pack is not read"
+    assert f"check-run {runs}/program-update/" in live and f"--workflow {wf_path} --instance {priv}`" in live, "the engine commands of the prompt do not name the private folder"
+    r = sh("render", str(wf_path), "--dry-run", *common, check=False)
+    assert r.returncode == 0 and f"Read the sample evidence {pack}/workflows/program-update.sample.json" in r.stdout, f"the sample twin of the pack is not used:\n{r.stdout[:400]}{r.stderr}"
+    r = sh("map", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "program-update" in r.stdout, f"map does not list the pack workflow:\n{r.stdout}{r.stderr}"
+    r = sh("gen-cron", "--instance", str(priv), "--harness", "kirocrew", check=False)
+    assert r.returncode == 0 and f"render {wf_path} " in r.stdout and f"--instance {priv}" in r.stdout, f"gen-cron does not emit the pack workflow with the private folder:\n{r.stdout}{r.stderr}"
+    # check-run and record find the workflow by the run folder name, run the pack script and expand ${data}
+    rd = runs / "program-update" / "print-20261230-000000-aaaaaa"
+    rd.mkdir(parents=True)
+    (rd / "draft.md").write_text("# draft\n\nSources: used a.b; unavailable none\n\nThe update names nothing.\n")
+    (rd / "gate.md").write_text("passes: 2\n"); (rd / "brief.md").write_text("a\nb\nc\n"); (rd / "diff.md").write_text("first run\n")
+    (rd / "evidence.json").write_text(json.dumps({"sources": [], "evidence_hash": "x"}))
+    (rd / "result.json").write_text(json.dumps({"status": "ok", "mode": "dry-run"}))
+    r = sh("check-run", str(rd), "--instance", str(priv), check=False)
+    out = r.stdout + r.stderr
+    assert r.returncode != 0 and "count.py the draft never names the program" in out and "no workflow resolved" not in out, f"check-run did not run the pack script:\n{out}"
+    assert f"style rules: {pack}/context/style-rules.json" in out, f"check-run did not read the pack style rules:\n{out}"
+    (rd / "draft.md").write_text("# draft\n\nSources: used a.b; unavailable none\n\nProject Lantern is on track.\n")
+    r = sh("check-run", str(rd), "--instance", str(priv), check=False)
+    assert r.returncode == 0, f"check-run is unmet on a passing draft:\n{r.stdout}{r.stderr}"
+    r = sh("record", str(rd), "--instance", str(priv), "--ledger-root", str(ledger), check=False)
+    assert r.returncode == 0 and marker.exists() and marker.read_text() == str(priv), f"record did not run post_record with the private folder:\n{r.stdout}{r.stderr}"
+    # the private folder overrides one file at a time: a rules file, the sample twin, the connectors
+    (priv / "context" / "program-update").mkdir(parents=True)
+    (priv / "context" / "program-update" / "rules.md").write_text("# My rules\n\n- **two-asks**: the update ends with two asks.\n")
+    (priv / "workflows").mkdir()
+    shutil.copy(pack / "workflows" / "program-update.sample.json", priv / "workflows" / "program-update.sample.json")
+    conn = json.load(open(pack / "connectors.json"))
+    conn["connectors"]["docs.read"] = {"server": "notes-mcp", "tool": "read_note"}
+    (priv / "connectors.json").write_text(json.dumps(conn))
+    r = sh("render", str(wf_path), *common, check=False)
+    assert r.returncode == 0 and f"each scored the same way: {priv}/context/program-update/rules.md" in r.stdout, f"a private file did not override the pack file:\n{r.stderr}"
+    assert f"`{pack}/context/program-update/count.py`" in r.stdout, "an override of one file moved its neighbour"
+    assert "MCP server `notes-mcp`, tool `read_note`" in r.stdout and "docs-mcp" not in r.stdout, "the private connectors did not override the pack"
+    r = sh("render", str(wf_path), "--dry-run", *common, check=False)
+    assert f"Read the sample evidence {priv}/workflows/program-update.sample.json" in r.stdout, "a private sample twin did not override the pack twin"
+    # documents.json and gate-policy.json of the pack are read by check
+    (pack / "documents.json").write_text("{ not json")
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode != 0 and "documents.json: not valid JSON" in r.stdout, f"check does not read documents.json of the pack:\n{r.stdout}{r.stderr}"
+    (pack / "documents.json").unlink()
+    (pack / "gate-policy.json").write_text(json.dumps({"required_extra_checklists": ["${instance}/context/program-update/other.md"]}))
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode != 0 and "lacks the required checklist" in r.stdout, f"check does not read gate-policy.json of the pack:\n{r.stdout}{r.stderr}"
+    (pack / "gate-policy.json").write_text(json.dumps(policy))
+    # new-workflow writes into the private folder with defaults from the nearest pack workflow
+    r = sh("new-workflow", "program-digest", "--instance", str(priv), "--defaults", "--skills-dir", str(HERE / "skills"), check=False)
+    assert r.returncode == 0 and "nearest: program-update" in r.stdout and "invariants: PASS" in r.stdout, f"new-workflow fails beside a pack:\n{r.stdout}{r.stderr}"
+    assert (priv / "workflows" / "program-digest.json").exists() and not (pack / "workflows" / "program-digest.json").exists(), "new-workflow did not write into the private folder"
+    r = sh("new-workflow", "program-update", "--instance", str(priv), "--defaults", check=False)
+    assert r.returncode != 0 and "never overwrites" in r.stderr, "new-workflow accepted the id of a pack workflow"
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "workflows: 2" in r.stdout, f"check does not count the private and the pack workflow:\n{r.stdout}{r.stderr}"
+    # a workflow the private folder holds finds its roots from its own path, so its commands stay as they were
+    r = sh("render", str(priv / "workflows" / "program-digest.json"), "--dry-run", *common, check=False)
+    assert r.returncode == 0 and "--instance" not in r.stdout, f"a workflow of the private folder carries --instance in its engine commands:\n{r.stderr}"
+    r = sh("gen-cron", "--instance", str(priv), "--harness", "kirocrew", check=False)
+    mine = [l for l in r.stdout.splitlines() if "program-digest" in l]
+    assert len(mine) == 1 and "--instance" not in mine[0], f"gen-cron names --instance for a workflow of the private folder: {mine}"
+    for p in (priv / "workflows").glob("program-digest*"):
+        p.unlink()
+    for sub in ("context", "adr"):
+        shutil.rmtree(priv / sub / "program-digest", ignore_errors=True)
+    shutil.rmtree(priv / "runs", ignore_errors=True)
+    # an instance with no pack prints what it printed: no pack line, ${instance}/<path> is the instance path
+    w1 = json.load(open(one / "workflows" / "program-update.json"))
+    w1["writer"]["extra_inputs"] = ["the file ${instance}/context/none.md", "the root [${instance}]"]
+    (one / "workflows" / "program-update.json").write_text(json.dumps(w1, indent=2))
+    r = sh("check", "--instance", str(one), check=False)
+    assert r.returncode == 0 and r.stdout == "workflows: 1\ninvariants: PASS\n", f"check on an instance with no pack prints something new:\n{r.stdout}{r.stderr}"
+    r = sh("render", str(one / "workflows" / "program-update.json"), "--instance", str(one), *state, check=False)
+    assert r.returncode == 0 and f"the file {one}/context/none.md" in r.stdout and f"the root [{one}]" in r.stdout and "--instance" not in r.stdout, f"render on an instance with no pack changed:\n{r.stderr}"
+    print("two-roots     ok")
+
+
+def roots_values(pack, priv, one, wf_path, wf, team, policy, runs, ledger, marker, state, common, tmp):
+    """data-var, team-values and shadow-list, on the folders roots_lookup left (three private overrides)."""
+    one_wf = one / "workflows" / "program-update.json"
+    # data-var: ${data} is the private folder even when the pack holds the same path, ${instance} alone too
+    (pack / "people" / "mira").mkdir(parents=True)
+    (pack / "people" / "mira" / "person.json").write_text("{}")
+    r = sh("render", str(wf_path), *common, check=False)
+    assert f"the person file {priv}/people/mira/person.json" in r.stdout, f"${{data}} did not expand to the private folder:\n{r.stderr}"
+    assert f"the overlay file {priv}/people/mira/person.json" in r.stdout and f"the root [{priv}]" in r.stdout, "${instance} is not private first"
+    (priv / "people" / "mira" / "person.json").rename(priv / "people" / "mira" / "person.json.off")
+    r = sh("render", str(wf_path), *common, check=False)
+    assert f"the person file {priv}/people/mira/person.json" in r.stdout, "${data} followed the pack once the private file was gone"
+    assert f"the overlay file {pack}/people/mira/person.json" in r.stdout, "${instance}/<path> did not fall back to the pack"
+    (priv / "people" / "mira" / "person.json.off").rename(priv / "people" / "mira" / "person.json")
+    shutil.rmtree(pack / "people")
+    w1 = json.load(open(one_wf))
+    w1["writer"]["extra_inputs"] = ["the data ${data}/x", "the root [${instance}]"]
+    one_wf.write_text(json.dumps(w1, indent=2))
+    r = sh("render", str(one_wf), "--instance", str(one), *state, check=False)
+    assert r.returncode == 0 and f"the data {one}/x" in r.stdout and f"the root [{one}]" in r.stdout, f"${{data}} and ${{instance}} are not the instance when there is no pack:\n{r.stderr}"
+    print("data-var      ok")
+
+    # team-values: ${team.<key>} from team.json, nested and through config, check names a missing key
+    r = sh("render", str(wf_path), *common, check=False)
+    assert "the team Harbor Telemetry" in r.stdout and "target: #harbor-leads" in r.stdout, "${team.<key>} did not expand"
+    (priv / "team.json").write_text(json.dumps({"pack": "../pack", "channel": {"post": "#harbor-leads"}}))
+    r = sh("check", "--instance", str(priv), check=False)
+    lines = [l for l in r.stdout.splitlines() if "FAIL" in l]
+    assert r.returncode != 0 and len(lines) == 1, f"check does not refuse a missing team key with one line:\n{r.stdout}{r.stderr}"
+    assert all(w in lines[0] for w in ("program-update", "`${team.name}`", "team.json", "`name`")), f"the line does not name the workflow, the file and the key: {lines[0]}"
+    r = sh("render", str(wf_path), *common, check=False)
+    assert r.returncode != 0 and "pre-flight failed (invariants)" in r.stderr and "Traceback" not in r.stderr, "render wrote a prompt with a team reference as text"
+    (priv / "team.json").write_text("{ not json")
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode != 0 and "team.json" in r.stderr and "Traceback" not in r.stderr, f"a broken team.json is not one plain line:\n{r.stderr}"
+    (priv / "team.json").write_text(json.dumps({"pack": "../gone", "name": "x"}))
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode != 0 and str(tmp / "gone") in r.stderr and "Traceback" not in r.stderr, f"a missing pack is not one plain line:\n{r.stderr}"
+    (priv / "team.json").write_text(json.dumps(team))
+    (one / "team.json").write_text(json.dumps({"name": "Lantern Crew"}))
+    w1["writer"]["extra_inputs"] = ["the team ${team.name}"]
+    one_wf.write_text(json.dumps(w1, indent=2))
+    r = sh("render", str(one_wf), "--instance", str(one), *state, check=False)
+    assert r.returncode == 0 and "the team Lantern Crew" in r.stdout, f"team values need a pack:\n{r.stderr}"
+    (one / "team.json").unlink()
+    w1["writer"].pop("extra_inputs")
+    one_wf.write_text(json.dumps(w1, indent=2))
+    print("team-values   ok")
+
+    # shadow-list: one line per pack file the private folder replaces
+    r = sh("check", "--instance", str(priv), check=False)
+    over = [l.strip() for l in r.stdout.splitlines() if l.strip().startswith("override ")]
+    assert r.returncode == 0 and f"pack: {pack}" in r.stdout.splitlines(), f"check does not name the pack:\n{r.stdout}{r.stderr}"
+    assert over == ["override connectors.json", "override context/program-update/rules.md", "override workflows/program-update.sample.json"], f"the override list is wrong: {over}"
+    (priv / "connectors.json").rename(priv / "connectors-mine.json")
+    r = sh("check", "--instance", str(priv), check=False)
+    over = [l.strip() for l in r.stdout.splitlines() if l.strip().startswith("override ")]
+    assert "override connectors-mine.json (stands in for connectors.json of the pack)" in over, f"a connectors file under another name is a silent override: {over}"
+    (priv / "connectors-mine.json").unlink()
+    (priv / "workflows" / "program-update.sample.json").unlink()
+    (priv / "context" / "program-update" / "rules.md").unlink()
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "override " not in r.stdout and f"pack: {pack}" in r.stdout, f"check lists an override that is gone:\n{r.stdout}"
+    print("shadow-list   ok")
+
+
+def roots_lock_and_id(pack, priv, one, wf_path, wf, team, policy, runs, ledger, marker, state, common, tmp):
+    """pack-lock and render-by-id."""
+    # pack-lock: two lines, each pin read from its own line, a warning for a pack at another commit
+    vm = __import__("types").ModuleType("vstack_mod3"); vm.__file__ = str(VSTACK)
+    exec(compile(VSTACK.read_text(), str(VSTACK), "exec"), vm.__dict__)
+    assert vm.lock_pins("vstack abc1234\n") == ("abc1234", ""), "a one-line lock no longer parses"
+    assert vm.lock_pins("abc1234\n") == ("abc1234", "") and vm.lock_pins("") == ("", ""), "a bare or empty lock no longer parses"
+    assert vm.lock_pins("vstack abc1234\npack def5678\n") == ("abc1234", "def5678"), "the engine pin is not read from its own line"
+    assert vm.lock_pins("pack def5678\nvstack abc1234\n") == ("abc1234", "def5678"), "the order of the two lines matters"
+    git = ["git", "-C", str(pack), "-c", "user.email=selftest@example.com", "-c", "user.name=selftest"]
+    for step in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "pack"]):
+        subprocess.run(git + step, check=True, capture_output=True)
+    pack_head = subprocess.run(git + ["rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    eng_head = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    assert pack_head, "git did not commit the selftest pack"
+    (priv / "vstack.lock").write_text(f"vstack {eng_head or 'abc1234'}\npack 0000000\n")
+    r = sh("check", "--instance", str(priv), check=False)
+    want = f"vstack: warning: instance pins pack 0000000, the pack checkout {pack} is {pack_head} (re-run a dry run, then move the pin)"
+    assert r.returncode == 0 and want in r.stderr, f"no warning for a pack at another commit:\n{r.stderr}"
+    assert "instance pins vstack" not in r.stderr, f"the engine pin was read from the pack line:\n{r.stderr}"
+    (priv / "vstack.lock").write_text(f"vstack {eng_head or 'abc1234'}\npack {pack_head}\n")
+    r = sh("check", "--instance", str(priv), check=False)
+    assert r.returncode == 0 and "warning" not in r.stderr, f"a lock that matches both checkouts still warns:\n{r.stderr}"
+    if eng_head:
+        (priv / "vstack.lock").write_text(f"vstack 0000000\npack {pack_head}\n")
+        r = sh("check", "--instance", str(priv), check=False)
+        assert f"vstack: warning: instance pins vstack 0000000, this checkout is {eng_head}" in r.stderr and "pins pack" not in r.stderr, f"the engine warning changed:\n{r.stderr}"
+    (priv / "vstack.lock").unlink()
+    print("pack-lock     ok")
+
+    # render-by-id: an id, a path under the private folder, and one plain line for a workflow nobody holds
+    r = sh("render", "program-update", "--dry-run", *common, check=False)
+    assert r.returncode == 0 and "# Workflow run: program-update (writer) on print [DRY RUN]" in r.stdout, f"render by id fails:\n{r.stdout[:300]}{r.stderr}"
+    assert f"--workflow {wf_path} --instance {priv}" in r.stdout, "render by id did not find the pack workflow"
+    r = sh("render", str(priv / "workflows" / "program-update.json"), "--dry-run", *common, check=False)
+    assert r.returncode == 0 and f"--workflow {wf_path} --instance {priv}" in r.stdout, f"a path under the private folder does not find the pack workflow:\n{r.stderr}"
+    r = sh("render", "program-update", "--dry-run", *state, env={**os.environ, "VSTACK_INSTANCE": str(priv)}, check=False)
+    assert r.returncode == 0 and "the team Harbor Telemetry" in r.stdout, f"render by id does not read $VSTACK_INSTANCE:\n{r.stderr}"
+    for arg in ("talent-card", str(priv / "workflows" / "talent-card.json")):
+        r = sh("render", arg, "--dry-run", *common, check=False)
+        err = r.stderr.strip().splitlines()
+        assert r.returncode == 1 and len(err) == 1 and "Traceback" not in r.stderr, f"a missing workflow is not one plain line ({arg}):\n{r.stderr}"
+        assert "talent-card" in err[0] and f"{priv}/workflows" in err[0] and f"{pack}/workflows" in err[0], f"the line does not name the id and both folders: {err}"
+    r = sh("render", "program-update", "--dry-run", "--instance", str(one), *state, check=False)
+    assert r.returncode == 0 and "--instance" not in r.stdout, f"render by id fails on an instance with no pack:\n{r.stderr}"
+    bare = {k: v for k, v in os.environ.items() if k != "VSTACK_INSTANCE"}
+    r = sh("render", str(tmp / "nowhere" / "x.json"), "--dry-run", *state, env=bare, check=False)
+    assert r.returncode == 1 and len(r.stderr.strip().splitlines()) == 1 and "Traceback" not in r.stderr, f"a missing file with no instance is not one plain line:\n{r.stderr}"
+    print("render-by-id  ok")
 
 
 if __name__ == "__main__":
