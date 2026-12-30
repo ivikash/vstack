@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "folder": {
+    "ask": "Where should your private folder live?",
+    "default": "~/workspace/${login}-team-data"
+  },
+  "questions": [
+    {
+      "id": "owner",
+      "ask": "What is your login name?",
+      "default": "${login}",
+      "required": true,
+      "pattern": "^[a-z][a-z0-9]*$",
+      "actions": [
+        { "do": "store", "key": "owner.login" }
+      ]
+    },
+    {
+      "id": "team",
+      "ask": "What is your team called, as you write it in documents?",
+      "required": true,
+      "actions": [
+        { "do": "store", "key": "name" },
+        { "do": "store", "key": "slug", "value": "${slug}" }
+      ]
+    },
+    {
+      "id": "reports",
+      "ask": "Who reports to you? Separate the names with spaces.",
+      "type": "list",
+      "required": true,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "actions": [
+        { "do": "store", "key": "reports" },
+        { "do": "folder_per_item", "template": "templates/person", "to": "people/${item}" }
+      ]
+    },
+    {
+      "id": "timezone",
+      "ask": "Which time zone should schedules use?",
+      "default": "${timezone}",
+      "required": true,
+      "actions": [
+        { "do": "store", "key": "timezone" }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "team-file-filled",
+      "severity": "required",
+      "command": "test -s \"$VSTACK_DATA/team.json\"",
+      "timeout": 10,
+      "on_fail": "team.json is missing or empty. Run vstack setup again."
+    }
+  ]
+}

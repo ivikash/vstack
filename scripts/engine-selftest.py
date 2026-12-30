@@ -1324,9 +1324,9 @@ def doctor_behaviours(tmp, pack, setup, priv, env):
     print("doctor-lock   ok")
 
     # doctor-shadow: an override with no reason is a warning, a listed reason clears it
-    ov = priv / "context" / "program-update" / "rules.md"
-    ov.parent.mkdir(parents=True, exist_ok=True)
-    ov.write_text("# My rules\n")
+    shadowed = priv / "context" / "program-update" / "rules.md"
+    shadowed.parent.mkdir(parents=True, exist_ok=True)
+    shadowed.write_text("# My rules\n")
     r = doctor(priv, env, "--no-run")
     line = status_of(r, "overrides")
     assert r.returncode == 0 and line[0][0] == "warn" and "context/program-update/rules.md" in line[0][1], f"an override with no reason is not a warning:\n{r.stdout}"
@@ -1335,7 +1335,7 @@ def doctor_behaviours(tmp, pack, setup, priv, env):
     assert status_of(r, "overrides")[0][0] == "ok", f"an override with a reason still warns:\n{r.stdout}"
     (priv / "overrides.json").write_text(json.dumps({"context/program-update/rules.md": ""}))
     assert status_of(doctor(priv, env, "--no-run"), "overrides")[0][0] == "warn", "an empty reason counts as a reason"
-    ov.unlink(); (priv / "overrides.json").unlink()
+    shadowed.unlink(); (priv / "overrides.json").unlink()
     print("doctor-shadow ok")
 
     # doctor-home-paths: another user's home path in the private folder or the pack is a failure

@@ -11,6 +11,8 @@ example-two-roots/
     workflows/weekly-note.sample.json      made-up evidence for a dry run
     context/weekly-note/rules.md           the rules every manager gets
     connectors.json, glossary.md           the tool bindings and the words of the organisation
+    setup.json                             the questions of `vstack setup` and one declared check of `vstack doctor`
+    templates/person/person.json           the file made once per direct report
   private/                                 one manager's own folder
     team.json                              the pack pointer and the team values
     vstack.lock                            the engine commit and the pack commit
@@ -74,3 +76,17 @@ repository for the engine and for the pack. In your own setup the pack is its ow
 each pin after a dry run of every workflow.
 
 `scripts/check.sh` runs both commands in its group `two-roots`.
+
+## Set up a private folder from the pack
+
+`pack/setup.json` holds four invented questions and one declared check. `answers.json` answers them.
+This makes a private folder in a scratch place, with no prompt, and checks it:
+
+```
+vstack setup --pack example-two-roots/pack --instance /tmp/harbor-private --answers example-two-roots/answers.json
+vstack doctor --instance /tmp/harbor-private
+```
+
+Doctor exits 0. Remove the key `name` from `/tmp/harbor-private/team.json` and run it again.
+It exits 1 and prints `FAIL team-keys` with the key and the question. `scripts/check.sh` runs this in its group `setup`.
+The format of `setup.json` is in [docs/SETUP-JSON.md](../docs/SETUP-JSON.md).

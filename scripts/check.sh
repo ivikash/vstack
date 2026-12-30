@@ -17,10 +17,14 @@
 #               the act stage renders every action of the workflow and `check` refuses `act` without `actions` or `actions` without `act`
 #               every `${...}` reference of a workflow expands to any depth, a declared value of the run is named in the prompt,
 #               and `check` refuses a reference that would reach the prompt as text. An instance that names a pack is two
-#               roots, the private folder first: two-roots, data-var, team-values, shadow-list, pack-lock, render-by-id
+#               roots, the private folder first: two-roots, data-var, team-values, shadow-list, pack-lock, render-by-id,
+#               then setup-dry-run, setup-answers, setup-rerun, setup-terminal and the seven doctor behaviours that follow (ADR 0038)
 #   two-roots   example-two-roots/: a private folder that names a pack passes `vstack check`, which names the pack and
 #               the one override, and a dry render of the pack workflow by its id holds the team value, the private
 #               override, the pack sample, the person file of the private folder and no `${...}` reference (ADR 0037)
+#   setup       example-two-roots/: `vstack setup --answers` makes a private folder in a scratch folder from the pack's setup.json,
+#               `vstack doctor` on it exits 0 and prints the fixed finding ids and the declared check, and with one required
+#               answer removed from team.json `vstack doctor` exits 1 and names the key (ADR 0038)
 #   vault       scripts/vault-selftest.py: the vault mirror names files deterministically, writes nothing on a second run,
 #               falls back to the latest landed draft, removes its own orphans, reports drift, mirrors every document of a
 #               configured folder under its sub-folder, and `record` refreshes or creates the landed document's copy
@@ -354,6 +358,32 @@ else
 fi
 rm -rf "$kd"
 [ $kfail -eq 0 ] && say two-roots "ok (example-two-roots: $(head -1 <<<"$out"), 1 override listed, dry render by id)"
+
+# setup ----------------------------------------------------------------------------------------
+sfail=0
+sbad() { say setup "FAIL: $1"; sfail=1; fail=1; }
+sd=$(mktemp -d)
+if sout=$(python3 bin/vstack setup --pack example-two-roots/pack --instance "$sd/private" --answers example-two-roots/answers.json 2>&1); then
+  tail -1 <<<"$sout" | grep -q "^next: vstack doctor --instance " || sbad "vstack setup does not end with the next command"
+  [ -f "$sd/private/team.json" ] && [ -f "$sd/private/people/mira/person.json" ] || sbad "vstack setup did not write team.json and one folder per report"
+  if dout=$(python3 bin/vstack doctor --instance "$sd/private" 2>&1); then
+    for id in pack setup-file engine-commit pack-commit team-keys setup-files workflow-keys list-folders invariants overrides home-paths public-remote skills smoke-test team-file-filled; do
+      grep -q "^[a-zA-Z]* *$id: " <<<"$dout" || sbad "vstack doctor prints no line with the id $id"
+    done
+  else
+    sbad "vstack doctor exits non-zero on the folder vstack setup made"; sed 's/^/    /' <<<"$dout"
+  fi
+  python3 -c "import json,sys; p=sys.argv[1]; t=json.load(open(p)); del t['name']; json.dump(t, open(p, 'w'))" "$sd/private/team.json"
+  if dout=$(python3 bin/vstack doctor --instance "$sd/private" 2>&1); then
+    sbad "vstack doctor exits 0 with a required answer removed"
+  else
+    grep -q '^FAIL team-keys: team.json has no `name` ' <<<"$dout" || sbad "vstack doctor does not name the removed answer"
+  fi
+else
+  sbad "vstack setup --answers fails on example-two-roots"; sed 's/^/    /' <<<"$sout"
+fi
+rm -rf "$sd"
+[ $sfail -eq 0 ] && say setup "ok (example-two-roots: setup --answers, doctor exits 0, doctor exits 1 and names the removed answer)"
 
 # vault ----------------------------------------------------------------------------------------
 if out=$(python3 scripts/vault-selftest.py 2>&1); then say vault "ok ($(echo "$out" | wc -l | tr -d ' ') behaviours)"; else say vault "FAIL:"; echo "$out" | sed 's/^/    /'; fail=1; fi

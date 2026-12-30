@@ -1,0 +1,6 @@
+{
+  "_note": "An invented person. A real private folder holds one folder per direct report.",
+  "alias": "${item}",
+  "manager": "${answers.owner}",
+  "team": "${team.name}"
+}
