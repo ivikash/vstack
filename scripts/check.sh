@@ -21,7 +21,8 @@
 #               then setup-dry-run, setup-answers, setup-rerun, setup-terminal and the seven doctor behaviours that follow (ADR 0038),
 #               then override-walk, private-post-record, cron-team-zone, run-json and setup-next (ADR 0039),
 #               then check-instance-env (ADR 0040), then optional-team-value and pack-marker (ADR 0041),
-#               then harness-missing (ADR 0042)
+#               then harness-missing (ADR 0042), then reflect-image, reflect-learned, reflect-fact-cut and
+#               reflect-inside: reflect never learns from what the factory wrote itself (ADR 0043)
 #   two-roots   example-two-roots/: a private folder that names a pack passes `vstack check`, which names the pack and
 #               the one override, and a dry render of the pack workflow by its id holds the team value, the private
 #               override, the pack sample, the person file of the private folder and no `${...}` reference (ADR 0037)

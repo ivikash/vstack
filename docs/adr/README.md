@@ -46,3 +46,4 @@ One decision, one file, written once. Status is in the frontmatter (`proposed`, 
 | [0040](0040-a-command-that-is-given-an-instance-exports-it-to-the-programs-it-starts.md) | A command that is given an instance exports it to the programs it starts | accepted |
 | [0041](0041-an-optional-team-value-stays-out-of-team-json-and-a-pack-key-must-name-a-pack.md) | An optional team value stays out of team.json, and a pack key must name a pack | accepted |
 | [0042](0042-a-harness-that-is-not-installed-is-one-line-and-a-prompt-says-to-skip-a-value-that-is-not-set.md) | A harness that is not installed is one line, and a prompt says to skip a value that is not set | accepted |
+| [0043](0043-reflect-compares-what-the-owner-can-change.md) | Reflect compares what the owner can change, and never learns from the factory's own writes | accepted |

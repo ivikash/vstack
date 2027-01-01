@@ -97,6 +97,20 @@
   harness-missing  `run` on a harness whose program is not installed prints one line that names the program and what
                    to install, exits 1 and prints no traceback, and the smoke test of doctor says the same (ADR 0042).
                    A prompt that shows a team value as `(not set)` carries one rule: skip what needs it (ADR 0042)
+  reflect-image    an image the document store took in reads back under a media path and is the draft's image of the
+                   same alt text: 0 changes. An http target, another alt text and an image inside a paragraph stay
+                   changes, two images with one alt text pair in order (ADR 0043)
+  reflect-learned  a deletion whose key a "do not write section" entry of the workflow names stays in the record as
+                   learned, moves no count and never rewrites the workflow file. A workflow with no such entry counts
+                   as before, and reflect-<age>.json holds what the reflect filed (ADR 0043)
+  reflect-fact-cut a fact row is cut around the first character that differs and goes to reflect-facts.md as open,
+                   never to the mistakes log. Two sides that are one text as cells get no row and one line on standard
+                   error. `reflect --facts` prints the open rows (ADR 0043)
+  reflect-inside   a rolling title has one owner. An inner workflow that writes cells (`inside`, `columns`) is
+                   not_compared and the outer run it landed in is compared without its columns. An inner workflow with a
+                   section of its own (`own_section`) leaves both compared as before. `check` fails on no owner, two
+                   owners, a wrong `inside` and `own_section` beside `columns`. An unreadable workflow file gives
+                   not_judged, exit 0 and no file (ADR 0043)
 
 Exit 1 on the first failure. Run by scripts/check.sh (group `engine`).
 """
@@ -505,6 +519,7 @@ def main():
         print("new-workflow  ok")
 
         reflect_behaviours(tmp, inst, vm, wf["id"])
+        reflect_own_writes(tmp, inst, vm, wf["id"])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     two_root_behaviours()
@@ -596,7 +611,7 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     assert r.returncode == 0, f"reflect --dry-run failed:\n{r.stdout}{r.stderr}"
     assert not (rd / "reflect-24h.json").exists() and not (ledger / "reflect.jsonl").exists(), "reflect --dry-run wrote a file"
     dry = json.loads(r.stdout)
-    assert dry["would_file"] == {"proposals": 0, "mistakes": 0, "deletions": 0, "proposed_regexes": []}, f"dry run would file from the frame or another section: {dry['would_file']}"
+    assert dry["would_file"] == {"proposals": 0, "facts": 0, "deletions": 0, "proposed_regexes": []}, f"dry run would file from the frame or another section: {dry['would_file']}"
     # the real reflect: only the written span is scored
     r = sh("reflect", str(rd), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), check=False)
     assert r.returncode == 0, f"reflect failed:\n{r.stdout}{r.stderr}"
@@ -692,7 +707,7 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     r = sh("reflect", str(new_dir), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), "--dry-run", check=False)
     dry = json.loads(r.stdout)
     assert dry["status"] == "suspect" and dry["owner_edit_ratio"] >= 0.5, f"a near-total rewrite was scored as owner edits: {dry['status']} {dry['owner_edit_ratio']}"
-    assert dry["would_file"] == {"proposals": 0, "mistakes": 0, "deletions": 0, "proposed_regexes": []}, dry["would_file"]
+    assert dry["would_file"] == {"proposals": 0, "facts": 0, "deletions": 0, "proposed_regexes": []}, dry["would_file"]
     before_props = props.read_text() if props.exists() else ""
     before_wf = (inst / "workflows" / f"{wf_id}.json").read_text()
     r = sh("reflect", str(new_dir), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), check=False)
@@ -737,7 +752,7 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     assert r.returncode == 0, f"reflect --dry-run failed:\n{r.stdout}{r.stderr}"
     dry = json.loads(r.stdout)
     assert dry["status"] == "ok" and dry["changes"] == [] and dry["owner_edit_ratio"] == 0, f"a read-back artifact was scored as an owner edit: {dry['counts']} {[(c['kind'], (c['before'] or c['after'] or '')[:60]) for c in dry['changes']]}"
-    assert dry["would_file"] == {"proposals": 0, "mistakes": 0, "deletions": 0, "proposed_regexes": []}, dry["would_file"]
+    assert dry["would_file"] == {"proposals": 0, "facts": 0, "deletions": 0, "proposed_regexes": []}, dry["would_file"]
     # a real edit beside the artifacts is still seen, with the artifacts gone from the filed text
     (rb / "landed-24h.md").write_text("<untrusted-content nonce=0123456789abcdef>\n" + escaped.replace("in review", "").replace("Sources used: docs.read, mail.search", "Sources used: docs.read, mail.search").replace("drops after one", "falls after one") + "\n</untrusted-content nonce=0123456789abcdef>\n")
     r = sh("reflect", str(rb), "--age", "24h", "--instance", str(inst), "--ledger-root", str(ledger), "--dry-run", check=False)
@@ -776,6 +791,332 @@ def reflect_behaviours(tmp, inst, vm, wf_id):
     assert f"Bash({VSTACK.resolve()} check-run:*)" in cmd and f"Bash({VSTACK.resolve()} record:*)" in cmd, cmd
     assert cmd.count("--allowedTools") == 1 and "Bash(cat:*)" in cmd, cmd
     print("harness-allow ok")
+
+
+OWN_MEDIA = "/api/docs/docEEEEEEEEE/media/" + "0a1b2c3d" * 8
+OWN_CARD = """## Card of a builder
+
+Three changes shipped in the window.
+
+![Code activity](charts/a_builder_code_activity.png)
+
+*Figure 1: code activity of a builder.*
+"""
+OWN_NOTES = """## Notes of 12/29/2026
+
+Opening paragraph of the notes. The service answered every read of the window without a fault, the team kept the on-call plan of the quarter before, and the three open items of the earlier notes were closed by the builders who owned them, each with a link in the tracker.
+
+### Glossary
+
+| Term | Meaning |
+|---|---|
+| cache | a store of results |
+
+### Terms as the team defines them, copied from the long table of the team and cut by the engine at eighty characters
+
+The closing paragraph stays.
+"""
+OWN_WEEKLY = """## 12/29/2026 (covers 12/21/2026 to 12/27/2026)
+
+Two people this week.
+
+| # | Name | Kudos | Manager kudos | Manager growth areas |
+|---|---|---|---|---|
+| 1 | A builder | Shipped the cache rebuild | Simplifies: [note](https://example.com/n/1) | none |
+| 2 | Another builder | Closed four tickets | Owns operations: [note](https://example.com/n/2) | Communicates risk early |
+"""
+OWN_WEEKLY_LENS = OWN_WEEKLY.replace("Owns operations: [note](https://example.com/n/2)", "Writes documents: [write-up of 12/21/2026](https://example.com/n/9) Owns operations: [note](https://example.com/n/2)") \
+                            .replace("| none |", "| Closes action items |")
+
+
+def reflect_own_writes(tmp, inst, vm, wf_id):
+    """reflect-image, reflect-learned, reflect-fact-cut and reflect-inside (ADR 0043): reflect does not learn from what
+    the factory wrote itself. Every case of the table through the module's own functions and end to end through
+    `vstack reflect`, the runs the code cannot judge included."""
+    import contextlib, datetime as _dt, io, types
+    runs = tmp / "own-runs"; ledger = tmp / "own-ledger"; ledger.mkdir()
+    ZERO = {"proposals": 0, "facts": 0, "deletions": 0, "proposed_regexes": []}
+
+    def run(wf, run_id, draft, landed=None, doc="docEEEEEEEEE"):
+        d = runs / wf / f"kirocrew-{run_id}"; d.mkdir(parents=True, exist_ok=True)
+        (d / "draft.md").write_text(draft)
+        if landed is not None:
+            (d / "landed-24h.md").write_text(landed)
+        (d / "result.json").write_text(json.dumps({"status": "ok", "landed": {"mode": "chorus", "doc_id": doc}}))
+        (d / "scorecard.json").write_text(json.dumps({"run_id": run_id, "workflow": wf}))
+        return d
+
+    def reflect(d, i, *extra, led=None):
+        r = sh("reflect", str(d), "--age", "24h", "--instance", str(i), "--ledger-root", str(led or ledger), *extra, check=False)
+        assert r.returncode == 0, f"reflect {' '.join(extra)} failed on {d.name}:\n{r.stdout}{r.stderr}"
+        return json.loads(r.stdout), r.stderr
+
+    kinds = lambda d: sorted(c["kind"] for c in d["changes"])
+
+    # reflect-image: an image the document store took in reads back under a media path. It is the draft's image
+    back = OWN_CARD.replace("charts/a_builder_code_activity.png", OWN_MEDIA)
+    d = vm.reflect_diff(OWN_CARD, back)
+    assert d["changes"] == [] and d["owner_edit_ratio"] == 0, f"an image read back under the media path is scored as an edit: {d}"
+    # the fixture holds the cause: the same pair the other way round (the media path in the draft) is no rule and still
+    # reads as one deletion plus one structure change, which is what every landed card filed before this rule
+    assert kinds(vm.reflect_diff(back, OWN_CARD)) == ["deletion", "structure"], vm.reflect_diff(back, OWN_CARD)["changes"]
+    # the code does not guess: an http target in the draft, another alt text, and an image inside a paragraph stay changes
+    http = OWN_CARD.replace("charts/a_builder_code_activity.png", "https://example.com/charts/a.png")
+    assert kinds(vm.reflect_diff(http, back)) == ["deletion", "structure"], "an image with an http target in the draft was paired with a media path"
+    assert vm.reflect_diff(http, http.replace("charts/a.png", "charts/b.png"))["changes"], "two different http targets read as no change"
+    assert vm.reflect_diff(OWN_CARD, back.replace("![Code activity]", "![Commit activity]"))["changes"], "an image with another alt text was paired"
+    inline = "## Card\n\nThe chart ![Code activity](charts/a.png) shows three changes.\n"
+    assert vm.reflect_diff(inline, inline.replace("charts/a.png", OWN_MEDIA))["changes"], "an image inside a paragraph was rewritten"
+    # two images with one alt text pair in document order, each with its own file
+    two = OWN_CARD + "\n![Code activity](charts/a_builder_review_activity.png)\n\nA closing line.\n"
+    two_back = two.replace("charts/a_builder_code_activity.png", OWN_MEDIA).replace("charts/a_builder_review_activity.png", OWN_MEDIA.replace("0a1b", "9f8e"))
+    d = vm.reflect_diff(two, two_back)
+    assert d["changes"] == [] and d["owner_edit_ratio"] == 0, f"two images with one alt text: {d['changes']}"
+    # one file drawn twice is two equal blocks: the class of repeated equal blocks that reflect leaves (the second copy
+    # pairs with the first). It is never a deletion and files nothing
+    twice = OWN_CARD + "\n![Code activity](charts/a_builder_code_activity.png)\n\nA closing line.\n"
+    d = vm.reflect_diff(twice, twice.replace("charts/a_builder_code_activity.png", OWN_MEDIA))
+    assert all(c["kind"] == "structure" and c["before"] is None for c in d["changes"]), d["changes"]
+    rd = run(wf_id, "20261230-080000-111111", OWN_CARD, "<!-- id=i-0, type=heading, hash=1 -->\n" + back)
+    dry, _ = reflect(rd, inst, "--dry-run")
+    assert dry["status"] == "ok" and dry["changes"] == [] and dry["owner_edit_ratio"] == 0 and dry["would_file"] == ZERO, f"an unedited card with one image: {dry['counts']} {dry['would_file']}"
+    print("reflect-image ok")
+
+    # reflect-learned: a deletion whose key a "do not write section" entry of the workflow names counts nothing
+    wf_file = inst / "workflows" / f"{wf_id}.json"
+    ctx = inst / "context" / wf_id
+    dels = ctx / "deletions.json"
+    base_wf = json.load(open(wf_file))
+    long_key = "Terms as the team defines them, copied from the long table of the team and cut by the engine at eighty characters"[:80]
+    rule = lambda key: f"do not write section {key} (deleted by the owner in three landed documents, reflect 12/08/2026)"
+    assert vm._deletion_key("### Glossary") == "Glossary" and vm._deletion_key("| 1 | L1 | Term | Meaning |\n| x |") == "Term | Meaning"
+    assert vm.learned_keys({"writer": {"extra_inputs": [rule("Glossary"), rule(long_key), "read the glossary first", {"not": "a text"}]}}) == {"Glossary", long_key}
+    assert vm.learned_keys({}) == set() and vm.learned_keys(None) == set()
+    # the owner took out the Glossary heading, its table and the long heading. Three deletions
+    gone = OWN_NOTES[:OWN_NOTES.index("### Glossary")] + "The closing paragraph stays.\n"
+    assert "Glossary" not in gone and "Terms as the team" not in gone
+    rd = run(wf_id, "20261230-081000-222222", OWN_NOTES, gone)
+
+    def counts_now():
+        return json.load(open(dels)) if dels.exists() else {}
+    # case: a workflow with no such rule. Nothing is skipped, each deletion counts as before
+    before_counts = counts_now()
+    dry, _ = reflect(rd, inst, "--dry-run")
+    assert dry["counts"]["deletion"] == 3 and dry["would_file"]["deletions"] == 3 and not any(c.get("learned") for c in dry["changes"]), dry["changes"]
+    # case: the workflow learned two of the three keys, one of them cut at eighty characters
+    learned_wf = json.loads(json.dumps(base_wf)); learned_wf.setdefault("writer", {})["extra_inputs"] = [rule("Glossary"), rule(long_key)]
+    wf_file.write_text(json.dumps(learned_wf, indent=2) + "\n")
+    wf_bytes = wf_file.read_bytes()
+    dry, _ = reflect(rd, inst, "--dry-run")
+    marked = sorted(vm._deletion_key(c["before"]) for c in dry["changes"] if c.get("learned"))
+    assert marked == sorted(["Glossary", long_key]) and dry["counts"]["deletion"] == 3 and dry["would_file"]["deletions"] == 1, f"{marked} {dry['would_file']}"
+    out, _ = reflect(rd, inst)
+    rec = json.load(open(rd / "reflect-24h.json"))
+    assert out["filed"]["deletions"] == 1 and rec["filed"] == out["filed"], f"reflect-24h.json does not hold what the reflect filed: {rec.get('filed')} {out['filed']}"
+    assert sum(1 for c in rec["changes"] if c.get("learned")) == 2, "a learned deletion left the record"
+    after_counts = counts_now()
+    moved = {k: after_counts[k] - before_counts.get(k, 0) for k in after_counts if after_counts[k] != before_counts.get(k, 0)}
+    assert moved == {"Term | Meaning": 1}, f"a learned key was counted again: {moved}"
+    assert wf_file.read_bytes() == wf_bytes, "reflect rewrote the workflow file for a key it learned before"
+    # case: the rule names a section the draft does not hold. No deletion arises and nothing is printed about it
+    rd = run(wf_id, "20261230-082000-333333", gone, gone)
+    dry, err = reflect(rd, inst, "--dry-run")
+    assert dry["changes"] == [] and dry["would_file"] == ZERO and "learned" not in err and "do not write" not in err, f"{dry['changes']} {err}"
+    wf_file.write_text(json.dumps(base_wf, indent=2) + "\n")
+    print("reflect-learned ok")
+
+    # reflect-fact-cut: the row shows the span that differs, and two sides that are one text as cells give no row
+    head = "The service answered every read of the window without a fault, and the team kept the same on-call plan as the quarter before, "
+    assert len(head) > 100
+    b, a = vm.fact_cells(head * 2 + "with 4 pages in March.", head * 2 + "with 7 pages in April.")
+    assert b != a and b.startswith("... ") and "4 pages in March" in b and "7 pages in April" in a and len(b) <= 4 + vm.REFLECT_FACT_CUT["width"], (b, a)
+    old_cut = lambda t: t.replace("|", "\\|").replace("\n", " ")[:140]
+    assert old_cut(head * 2 + "with 4 pages in March.") == old_cut(head * 2 + "with 7 pages in April."), "the fixture no longer differs past character 140"
+    b, a = vm.fact_cells("4 pages | in March", "7 pages | in March")
+    assert not b.startswith("... ") and b == "4 pages \\| in March" and a == "7 pages \\| in March", (b, a)
+    b, a = vm.fact_cells("one sentence that ends in 2026", "one sentence that ends in 2026 and a second sentence that was added")
+    assert b != a and a.startswith(b), (b, a)
+    assert vm.fact_cells("a fact of 12/29/2026\nacross two lines", "a fact of 12/29/2026 across two lines") == ("a fact of 12/29/2026 across two lines",) * 2
+    para = "## Result\n\n" + head * 2 + "with [4 pages](https://example.com/p/4) in March 2026.\n"
+    rd = run(wf_id, "20261230-083000-444444", para, para.replace("[4 pages](https://example.com/p/4) in March", "[7 pages](https://example.com/p/7) in April"))
+    facts = ctx / "reflect-facts.md"; mist = ctx / "mistakes.md"
+    mist_before = mist.read_text() if mist.exists() else None
+    out, _ = reflect(rd, inst)
+    assert out["counts"]["fact"] == 1 and out["filed"]["facts"] == 1 and "mistakes" not in out["filed"], out
+    row = [l for l in facts.read_text().splitlines() if l.startswith("| 1 |")][0]
+    assert "20261230-083000-444444 24h" in row and "4 pages" in row and "7 pages" in row and row.endswith("| open |") and "| ... " in row, row
+    assert (mist.read_text() if mist.exists() else None) == mist_before, "reflect wrote a fact row into mistakes.md"
+    r = sh("reflect", "--facts", "--instance", str(inst), check=False)
+    assert r.returncode == 0 and f"{wf_id}: 1 open" in r.stdout and "7 pages" in r.stdout and "1 open row(s)" in r.stdout, r.stdout + r.stderr
+    facts.write_text(facts.read_text().replace("| open |", "| read |"))
+    r = sh("reflect", "--facts", "--instance", str(inst), check=False)
+    assert r.returncode == 0 and "0 open row(s)" in r.stdout and wf_id + ":" not in r.stdout, r.stdout
+    # the guard, in process: a fact change whose sides are one text as cells. The pairing cannot produce one today,
+    # so the diff is put in by hand. No row, the change stays in the record, one line on stderr names the run and block
+    rd = run(wf_id, "20261230-084000-555555", para, para)
+    real_diff, rows_before = vm.reflect_diff, facts.read_text()
+    vm.reflect_diff = lambda s, l: {"draft_blocks": 2, "landed_blocks": 2, "owner_edit_ratio": 0.01,
+                                    "changes": [{"block": 1, "kind": "fact", "before": "a fact of 12/29/2026\nacross two lines", "after": "a fact of 12/29/2026 across two lines"}]}
+    try:
+        so, se = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
+            rc = vm.reflect(types.SimpleNamespace(instance=str(inst), ledger_root=str(ledger), facts=False, due=False, run_dir=str(rd), age="24h", doc_id=None, dry_run=False, render=False, harness="kirocrew"))
+    finally:
+        vm.reflect_diff = real_diff
+    printed = json.loads(so.getvalue().splitlines()[0])
+    assert rc == 0 and printed["counts"]["fact"] == 1 and printed["filed"]["facts"] == 0, so.getvalue()
+    assert facts.read_text() == rows_before, "a row was written for two sides that are one text as cells"
+    assert "20261230-084000-555555" in se.getvalue() and "block 1" in se.getvalue() and "no row written" in se.getvalue(), se.getvalue()
+    assert json.load(open(rd / "reflect-24h.json"))["changes"][0]["kind"] == "fact", "the change left the record"
+    print("reflect-fact-cut ok")
+
+    # reflect-inside: a document two workflows write has one owner, and the inner one names it
+    si = tmp / "inst-inside"
+    shutil.copytree(EXAMPLE, si)
+    base = json.load(open(EXAMPLE / "workflows" / "program-update.json"))
+    base.setdefault("gate", {})["extra_checklists"] = []
+
+    def put(wid, document):
+        w = json.loads(json.dumps(base)); w["id"] = wid; w["sink"] = {**w["sink"], "document": document}
+        (si / "workflows" / f"{wid}.json").write_text(json.dumps(w, indent=2))
+        shutil.copy(EXAMPLE / "workflows" / "program-update.sample.json", si / "workflows" / f"{wid}.sample.json")
+
+    def check():
+        r = sh("check", "--instance", str(si), check=False)
+        return r.returncode, r.stdout + r.stderr
+
+    put("weekly-notes", {"kind": "rolling", "title": "Team weekly"})
+    put("manager-lens", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes", "columns": ["Manager kudos", "Manager growth areas"]})
+    put("event-card", {"kind": "per_event", "event": "card"})
+    rc, text = check()
+    assert rc == 0 and "invariants: PASS" in text, f"one outer and one inner workflow on one title fail check:\n{text}"
+    sl = tmp / "inside-ledger"; sl.mkdir()
+    doc = "docGGGGGGGGG"
+    weekly = run("weekly-notes", "20261229-111405-aaaaaa", OWN_WEEKLY, OWN_WEEKLY_LENS, doc)
+    lens = run("manager-lens", "20261229-113541-bbbbbb", "# Manager lens\n\n| Name | Manager kudos |\n|---|---|\n| Another builder | Writes documents |\n", OWN_WEEKLY_LENS, doc)
+    stamp = lambda h: (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    row = lambda d, wf, h: {"run_id": d.name.split("-", 1)[1], "workflow": wf, "started": stamp(h), "run_dir": str(d), "result": json.load(open(d / "result.json"))}
+    weekly_row, lens_row = row(weekly, "weekly-notes", 30), row(lens, "manager-lens", 29)
+    write_ledger = lambda *rows: (sl / "runs.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+    # a Weekly section no inner run wrote into: the two cells are the owner's edits, one fact and one wording change
+    write_ledger(weekly_row)
+    dry, _ = reflect(weekly, si, "--dry-run", led=sl)
+    assert dry["status"] == "ok" and kinds(dry) == ["fact", "wording"] and "left_out" not in dry, f"{dry['status']} {dry['counts']}"
+    # the inner run landed afterwards: its declared columns leave both sides, nothing is left to file
+    write_ledger(weekly_row, lens_row)
+    dry, _ = reflect(weekly, si, "--dry-run", led=sl)
+    assert dry["status"] == "ok" and dry["changes"] == [] and dry["would_file"] == ZERO and dry["left_out"] == {"by": ["manager-lens"], "columns": ["Manager growth areas", "Manager kudos"]}, f"{dry['status']} {dry.get('counts')} {dry.get('left_out')}"
+    # an edit of the owner outside those columns is still seen
+    (weekly / "landed-24h.md").write_text(OWN_WEEKLY_LENS.replace("Closed four tickets", "Closed four tickets and one incident"))
+    dry, _ = reflect(weekly, si, "--dry-run", led=sl)
+    assert kinds(dry) == ["wording"] and "one incident" in dry["changes"][0]["after"] and "Manager kudos" not in dry["changes"][0]["after"] and "n/9" not in dry["changes"][0]["after"], dry["changes"]
+    (weekly / "landed-24h.md").write_text(OWN_WEEKLY_LENS)
+    assert vm.drop_columns("| a | Manager kudos | b |\n|---|---|---|\n| 1 | x \\| y | 2 |\n| short |\n\ntext", ["manager kudos"]) == ("| a | b |\n|---|---|\n| 1 | 2 |\n| short |\n\ntext", True)
+    assert vm.drop_columns("| a | b |\n|---|---|\n| 1 | 2 |", ["Manager kudos"]) == ("| a | b |\n|---|---|\n| 1 | 2 |", False)
+    # a later section of the outer workflow ends the reach of the inner run
+    nxt = run("weekly-notes", "20261230-111405-cccccc", OWN_WEEKLY.replace("## 12/29/2026", "## 12/30/2026"), None, doc)
+    assert vm.inner_landings([weekly_row, row(nxt, "weekly-notes", 6), {**lens_row, "run_id": "20261230-120000-dddddd"}], weekly_row["run_id"], "weekly-notes", doc, {"manager-lens"}) == []
+    assert vm.inner_landings([weekly_row, lens_row, row(nxt, "weekly-notes", 6)], weekly_row["run_id"], "weekly-notes", doc, {"manager-lens"}) == ["manager-lens"]
+    # the inner run itself is compared with nothing: recorded, nothing filed, and --due hands it to no worker
+    dry, _ = reflect(lens, si, "--dry-run", led=sl)
+    assert dry["status"] == "not_compared" and "inside the document of weekly-notes" in dry["note"] and dry["would_file"] == ZERO and not (lens / "reflect-24h.json").exists(), dry
+    r = sh("reflect", "--due", "--instance", str(si), "--ledger-root", str(sl), check=False)
+    assert r.returncode == 0 and str(weekly) in r.stdout and str(lens) not in r.stdout and "1 run(s) recorded as not_compared" in r.stderr, r.stdout + r.stderr
+    rec = json.load(open(lens / "reflect-24h.json"))
+    assert rec["status"] == "not_compared" and "changes" not in rec, rec
+    last = json.loads((sl / "reflect.jsonl").read_text().splitlines()[-1])
+    assert last["status"] == "not_compared" and last["workflow"] == "manager-lens" and "owner_edit_ratio" not in last, last
+    assert not (si / "context" / "manager-lens").exists() and not (si / "context" / "weekly-notes").exists(), "a run that was not compared filed something"
+    (lens / "reflect-24h.json").unlink()
+    # an inner workflow that declares no columns: the outer run it wrote into is compared with nothing either
+    put("manager-lens", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes"})
+    assert check()[0] == 0
+    dry, _ = reflect(weekly, si, "--dry-run", led=sl)
+    assert dry["status"] == "not_compared" and "declares no sink.document.columns" in dry["note"] and dry["would_file"] == ZERO, dry
+    write_ledger(weekly_row)
+    assert reflect(weekly, si, "--dry-run", led=sl)[0]["status"] == "ok", "an outer run no inner run wrote into was not compared"
+    write_ledger(weekly_row, lens_row)
+    # declared columns no table of the draft section holds: what the inner run wrote cannot be left out
+    put("manager-lens", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes", "columns": ["Lens"]})
+    dry, _ = reflect(weekly, si, "--dry-run", led=sl)
+    assert dry["status"] == "not_compared" and "no table of the draft section" in dry["note"], dry
+    # the second shape of sharing: an inner workflow that writes a section of its own (own_section). Both workflows are
+    # compared as they were before the sharing was named: the outer run with a later landing of the inner one on the
+    # same document, and the inner run by its own section
+    put("manager-lens", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes", "columns": ["Manager kudos", "Manager growth areas"]})
+    put("section-notes", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes", "own_section": True})
+    rc, text = check()
+    assert rc == 0, f"an inner workflow with a section of its own fails check:\n{text}"
+    review = "## Review of 12/29/2026\n\nOne document was reviewed, with 2 findings.\n"
+    sect = run("section-notes", "20261229-120000-ffffff", review, review.replace("2 findings", "3 findings") + "\n" + OWN_WEEKLY_LENS, doc)
+    write_ledger(weekly_row, row(sect, "section-notes", 28))
+    dry, _ = reflect(weekly, si, "--dry-run", led=sl)
+    assert dry["status"] == "ok" and kinds(dry) == ["fact", "wording"] and "left_out" not in dry, f"an outer run with a later own-section landing: {dry['status']} {dry.get('counts')} {dry.get('note')}"
+    dry, _ = reflect(sect, si, "--dry-run", led=sl)
+    assert dry["status"] == "ok" and kinds(dry) == ["fact"] and "3 findings" in dry["changes"][0]["after"] and dry["span"]["landed_blocks_outside"] == 3, f"an own-section run is not compared by its own section: {dry['status']} {dry.get('counts')} {dry.get('span')}"
+    r = sh("reflect", "--due", "--instance", str(si), "--ledger-root", str(sl), check=False)
+    assert r.returncode == 0 and str(weekly) in r.stdout and str(sect) in r.stdout and "not_compared" not in r.stderr, r.stdout + r.stderr
+    put("section-notes", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes", "own_section": True, "columns": ["Manager kudos"]})
+    rc, text = check()
+    assert rc != 0 and sum("Team weekly" in l for l in text.splitlines()) == 1 and "own_section and sink.document.columns" in text and "section-notes.json" in text, text
+    assert reflect(sect, si, "--dry-run", led=sl)[0]["status"] == "not_compared"
+    for name in ("section-notes.json", "section-notes.sample.json"):
+        (si / "workflows" / name).unlink()
+    write_ledger(weekly_row, lens_row)
+    # a per-event document no other workflow names, and an instance whose documents.json is broken: compared as before
+    (si / "documents.json").write_text("{ not json")
+    card = run("event-card", "20261230-090000-eeeeee", OWN_CARD, OWN_CARD.replace("Three changes", "Four changes"), "docHHHHHHHHH")
+    dry, _ = reflect(card, si, "--dry-run", led=sl)
+    assert dry["status"] == "ok" and len(dry["changes"]) == 1, f"reflect read documents.json or refused a per-event document: {dry}"
+    (si / "documents.json").unlink()
+    # no single owner: two outer workflows, then none. check prints one line with the title and the files, and a run of
+    # either workflow is compared with nothing
+    for document, why in (({"kind": "rolling", "title": "Team weekly"}, "2 of them name no other"),):
+        put("manager-lens", document)
+        rc, text = check()
+        line = [l for l in text.splitlines() if "Team weekly" in l]
+        assert rc != 0 and len(line) == 1 and "manager-lens.json" in line[0] and "weekly-notes.json" in line[0] and why in line[0], text
+        for d in (weekly, lens):
+            dry, _ = reflect(d, si, "--dry-run", led=sl)
+            assert dry["status"] == "not_compared" and why in dry["note"] and "Team weekly" in dry["note"] and dry["would_file"] == ZERO, dry
+    put("manager-lens", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes"})
+    put("weekly-notes", {"kind": "rolling", "title": "Team weekly", "inside": "manager-lens"})
+    rc, text = check()
+    assert rc != 0 and sum("Team weekly" in l for l in text.splitlines()) == 1 and "none owns the document" in text, text
+    assert reflect(weekly, si, "--dry-run", led=sl)[0]["status"] == "not_compared"
+    put("weekly-notes", {"kind": "rolling", "title": "Team weekly"})
+    put("manager-lens", {"kind": "rolling", "title": "Team weekly", "inside": "event-card"})
+    rc, text = check()
+    assert rc != 0 and "does not name weekly-notes" in text, text
+    put("manager-lens", {"kind": "rolling", "title": "Lens of its own", "inside": "weekly-notes"})
+    rc, text = check()
+    assert rc != 0 and "no other workflow writes a rolling document of this title" in text, text
+    put("manager-lens", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes", "columns": "Manager kudos"})
+    rc, text = check()
+    assert rc != 0 and "is not a list of table headers" in text, text
+    put("manager-lens", {"kind": "rolling", "title": "Team weekly", "inside": "weekly-notes", "columns": ["Manager kudos", "Manager growth areas"]})
+    assert check()[0] == 0
+    # a workflow file that cannot be read: the run's own, then another one that names the title. Nothing is written,
+    # one line on stderr names the file, the exit is 0 and --due lists the run again
+    good = (si / "workflows" / "weekly-notes.json").read_text()
+    for broken in ("weekly-notes", "manager-lens"):
+        p = si / "workflows" / f"{broken}.json"
+        kept = p.read_text()
+        p.write_text(kept[:-40])
+        before = sorted(str(x) for x in weekly.iterdir()), (sl / "reflect.jsonl").read_text()
+        r = sh("reflect", str(weekly), "--age", "24h", "--instance", str(si), "--ledger-root", str(sl), check=False)
+        assert r.returncode == 0 and json.loads(r.stdout)["status"] == "not_judged", f"{broken}: {r.stdout}{r.stderr}"
+        assert r.stderr.count("\n") == 1 and f"{broken}.json" in r.stderr and "not judged" in r.stderr, r.stderr
+        assert (sorted(str(x) for x in weekly.iterdir()), (sl / "reflect.jsonl").read_text()) == before, "a run that was not judged left a file or a ledger line"
+        assert not (si / "context" / "weekly-notes").exists()
+        r = sh("reflect", "--due", "--instance", str(si), "--ledger-root", str(sl), check=False)
+        assert r.returncode == 0 and str(weekly) in r.stdout, f"--due no longer lists a run that was not judged:\n{r.stdout}{r.stderr}"
+        p.write_text(kept)
+    assert (si / "workflows" / "weekly-notes.json").read_text() == good
+    # a broken file that names neither the title nor the workflow is no reason to wait
+    (si / "workflows" / "event-card.json").write_text("{ not json")
+    assert reflect(weekly, si, "--dry-run", led=sl)[0]["status"] == "ok"
+    print("reflect-inside ok")
 
 
 def two_root_behaviours():

@@ -24,7 +24,8 @@ Subcommands
                 scorecard trends and two-in-a-row regression flags (no model call)
   record        stage 6 for a run dir: meta.json, scorecard.json, one runs.jsonl line (idempotent, any harness)
   reflect       stage 7: diff the landed document against draft.md 24 h and 7 d after landing, file
-                proposals, mistakes and deletions, fill owner_edit_ratio (--render prints the worker prompt)
+                proposals, fact rows and deletions, fill owner_edit_ratio (--render prints the worker prompt,
+                --facts prints the open fact rows)
   vault         init | sync | check: one deterministic copy of every landed document and ADR in a notes vault
                 (vault.json in the instance, ADR 0026); `record` refreshes the copy of the document a run landed in
 
@@ -512,6 +513,12 @@ def check(workflows_dir, private_component):
                     fails.append(f"{cid}: per-event document kind {doc.get('event')!r} is not in documents.json per_event (document budget)")
                 elif not ev.get("folder") or not ev.get("title_template"):
                     fails.append(f"{cid}: per-event kind {doc.get('event')!r} needs a folder and a title_template in documents.json")
+    # one owner per shared document (ADR 0043): when two workflows name one rolling title, exactly one of them is the
+    # outer one and each other one names it in sink.document.inside. Reflect compares a read-back with the outer
+    # workflow's draft only, so a document with no single owner would be read as the owner's edits of both
+    for title, files, outer, err in shared_documents(cells):
+        if err:
+            fails.append(f"rolling document {title!r} ({', '.join(sorted(files.values()))}): {err}")
     # gate.extra_checklists: a list of file paths (strings) the gate reads besides its own checklist. Every path
     # must exist once `${instance}` is expanded, so a typo cannot silently drop a rule set. An instance may name
     # checklists every writer must carry in <instance>/gate-policy.json {"required_extra_checklists": [...]}:
@@ -2199,13 +2206,69 @@ def reflect_span(draft, landed, heading):
     return draft_span, "\n".join(llines[lstart:lend])
 
 
+# a block that is one image and nothing else: `![alt text](target)`
+IMAGE_BLOCK_RX = re.compile(r"^!\[([^\]\n]*)\]\(([^)\n]*)\)$")
+# the target the document store gives an image it took in, on read-back: `/api/docs/<document id>/media/<hex digest>`
+# (every image of the 155 landed cards read back in 12/2026 and on 01/01/2027, no other form seen)
+MEDIA_TARGET_RX = re.compile(r"^/api/docs/[^/\s]+/media/[0-9a-f]+$")
+
+
+def canon_images(draft_blocks, landed_blocks):
+    """The landed blocks, with an image the document store took in spelled as the draft spells it (ADR 0043). A landed
+    block that is one image with a media target pairs with the first draft block not yet taken that is one image with
+    the same alt text and a target that is no http address (a file of the writer's machine, which the landing uploads).
+    Two images with one alt text pair in document order. An image whose http target differs, whose alt text differs,
+    or that stands inside a paragraph is left as it reads: the code does not guess."""
+    taken, out = set(), []
+    for lb in landed_blocks:
+        m = IMAGE_BLOCK_RX.match(lb.strip())
+        if m and MEDIA_TARGET_RX.match(m.group(2).strip()):
+            for i, db in enumerate(draft_blocks):
+                dm = IMAGE_BLOCK_RX.match(db.strip())
+                if i not in taken and dm and dm.group(1) == m.group(1) and not re.match(r"https?://", dm.group(2).strip(), re.I):
+                    taken.add(i); lb = db
+                    break
+        out.append(lb)
+    return out
+
+
+def _row_cells(line):
+    """The cells of one table line, split at every pipe that is not escaped, spacing kept."""
+    parts = re.split(r"(?<!\\)\|", line.strip())[1:]
+    return parts[:-1] if parts and not parts[-1].strip() else parts
+
+
+def drop_columns(text, columns):
+    """`text` without the named columns of every table whose header row holds one, and whether any table held one.
+    A header cell is compared in its comparison form (_norm), without case. A row whose cell count is not the header's
+    is left whole, so it still shows as a change."""
+    want = {_norm(c).lower() for c in columns}
+    out, idx, width, in_table, found = [], [], 0, False, False
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            in_table = False
+            out.append(line)
+            continue
+        cells = _row_cells(line)
+        if not in_table:  # the header row of a table
+            in_table, width = True, len(cells)
+            idx = [i for i, c in enumerate(cells) if _norm(c).lower() in want]
+            found = found or bool(idx)
+        if idx and len(cells) == width:
+            line = "|" + "|".join(c for i, c in enumerate(cells) if i not in idx) + "|"
+        out.append(line)
+    return "\n".join(out), found
+
+
 def reflect_diff(draft_text, landed_text):
     """Pair draft blocks with landed blocks (same normalised text, else best match by table-row key or position) and
     classify. Both sides pass canon_markup first, so an emphasised link read back with the markers inside the label is
-    the same text as the draft's."""
+    the same text as the draft's, and the landed blocks pass canon_images, so an image the document store took in is
+    the draft's image."""
     import difflib
     draft_text, landed_text = canon_markup(draft_text), canon_markup(landed_text)
-    d, l = _blocks(draft_text), _blocks(landed_text)
+    d = _blocks(draft_text)
+    l = canon_images(d, _blocks(landed_text))
     dn, ln = [_norm(b) for b in d], [_norm(b) for b in l]
     changes, matched_l = [], set()
     for i, (b, nb) in enumerate(zip(d, dn)):
@@ -2366,6 +2429,203 @@ def _rewrites_in_place(inst, workflow):
         return False
 
 
+def _deletion_key(before):
+    """The key a deleted block is counted under and a "do not write section" rule names: the first line of the block,
+    a table row as its cells without numbers and levels, cut to 80 characters."""
+    first = before.splitlines()[0]
+    cells_ = [x.strip() for x in first.strip().strip("|").split("|")] if first.startswith("|") else []
+    return " | ".join(x for x in cells_ if x and not re.fullmatch(r"\d+|L\d", x))[:80] if cells_ else first.strip("# ")[:80]
+
+
+# the sentence reflect appends to writer.extra_inputs at the third deletion of one key. The key stands between the two fixed parts
+LEARNED_RX = re.compile(r"^do not write section (.*) \(deleted by the owner in three landed documents, reflect \d{2}/\d{2}/\d{4}\)$", re.S)
+
+
+def learned_keys(wf):
+    """The deletion keys a workflow already learned: the key of every "do not write section" entry of writer.extra_inputs."""
+    entries = ((wf or {}).get("writer") or {}).get("extra_inputs") or []
+    return {m.group(1) for m in (LEARNED_RX.match(e) for e in entries if isinstance(e, str)) if m}
+
+
+# the cut of a fact row: `width` characters of each side, starting `lead` characters before the first character in
+# which the two sides differ. A cut from character 0 made 169 of 552 recorded fact changes read "X became X"
+REFLECT_FACT_CUT = {"width": 140, "lead": 40}
+
+
+def fact_cells(before, after):
+    """The before and after cell of a fact row, cut around the first differing character (REFLECT_FACT_CUT). A cut that
+    does not start at character 0 opens with `... `. Two texts that are equal as cells (a newline against a space)
+    give two equal cells, and the caller writes no row for them."""
+    b, a = (before or "").replace("\n", " "), (after or "").replace("\n", " ")
+    first = next((i for i, (x, y) in enumerate(zip(b, a)) if x != y), min(len(b), len(a)))
+    start = max(0, first - REFLECT_FACT_CUT["lead"])
+    cut = lambda t: ("... " if start else "") + t[start:start + REFLECT_FACT_CUT["width"]].replace("|", "\\|")
+    return cut(b), cut(a)
+
+
+FACTS_HEAD = ("# {name}: facts a landed document holds that its draft did not\n\nOne row per fact change reflect found in a landed document "
+              "(a number, a date or a link that differs). The row shows both sides around the first character that differs. Status opens as "
+              "open: a reader decides whether the owner changed the fact, and then writes the mistakes row by hand. "
+              "`vstack reflect --facts --instance <folder>` prints the open rows.\n\n"
+              "| # | Date | Run | Block | Before | After | Status |\n|---|---|---|---|---|---|---|\n")
+
+
+def open_facts(inst):
+    """Print the open rows of every context/<name>/reflect-facts.md of the instance. Read-only. -> 0."""
+    total = 0
+    for p in sorted((Path(inst) / "context").glob("*/reflect-facts.md")):
+        rows = [l for l in p.read_text().splitlines() if re.match(r"^\| \d+ \|", l) and l.rstrip().endswith("| open |")]
+        if rows:
+            total += len(rows)
+            print(f"{p.parent.name}: {len(rows)} open")
+            for l in rows:
+                print(f"  {l}")
+    print(f"reflect --facts: {total} open row(s)")
+    return 0
+
+
+def _rolling_title(c):
+    """The title of the rolling document a workflow writes, its config references expanded, else ''."""
+    doc = (c.get("sink") or {}).get("document") if isinstance(c, dict) and isinstance(c.get("sink"), dict) else None
+    if not isinstance(doc, dict) or doc.get("kind") != "rolling":
+        return ""
+    return expand(str(doc.get("title", "")), {"config": resolve_config(c.get("config", {}))}).strip()
+
+
+def _inside(c):
+    """sink.document.inside of a workflow: the id of the workflow whose document this one lands in, else None."""
+    doc = (c.get("sink") or {}).get("document") if isinstance(c, dict) and isinstance(c.get("sink"), dict) else None
+    return doc.get("inside") if isinstance(doc, dict) else None
+
+
+def _own_section(c):
+    """True when an inner workflow writes a section of its own in the outer workflow's document (sink.document.own_section):
+    the span cut by the run's own heading already keeps the two apart, so reflect compares both as it always did."""
+    return ((c.get("sink") or {}).get("document") or {}).get("own_section") is True
+
+
+def _inside_columns(c):
+    """sink.document.columns of an inner workflow: the table headers it writes under, else []. A value that is no list
+    of texts reads as none declared (`check` names it)."""
+    cols = ((c.get("sink") or {}).get("document") or {}).get("columns")
+    return [x for x in cols if isinstance(x, str) and x.strip()] if isinstance(cols, list) else []
+
+
+def shared_documents(cells):
+    """Every rolling title two or more workflows name, and every workflow that says it lands inside another:
+    [(title, {workflow id: file name}, outer id or None, error or None)]. One workflow owns a shared document, the
+    outer one, and each other one names it in sink.document.inside (ADR 0043). An inner workflow writes either cells
+    into the outer workflow's section (with or without `columns`) or a section of its own (`own_section`), never both.
+    `cells` is {id: (path, workflow)}."""
+    by = {}
+    for cid, (p, c) in cells.items():
+        t = _rolling_title(c)
+        if t:
+            by.setdefault(t, {})[cid] = (p, c)
+    out, seen = [], set()
+    for title, group in sorted(by.items()):
+        inner = {cid: _inside(c) for cid, (p, c) in group.items() if _inside(c) is not None}
+        if len(group) < 2 and not inner:
+            continue
+        seen.update(group)
+        files = {cid: Path(p).name for cid, (p, c) in group.items()}
+        outer = [cid for cid in group if cid not in inner]
+        err = None
+        if len(group) == 1:
+            err = f"sink.document.inside names {next(iter(inner.values()))!r}, and no other workflow writes a rolling document of this title"
+        elif len(outer) != 1:
+            err = (f"{len(outer)} of them name no other in sink.document.inside, exactly one workflow owns the document" if outer
+                   else "every one of them says it lands inside another, none owns the document")
+        else:
+            wrong = sorted(cid for cid, o in inner.items() if o != outer[0])
+            bad_cols = sorted(cid for cid in inner if "columns" in group[cid][1]["sink"]["document"] and not _inside_columns(group[cid][1]))
+            both = sorted(cid for cid in inner if "columns" in group[cid][1]["sink"]["document"] and _own_section(group[cid][1]))
+            if wrong:
+                err = f"sink.document.inside of {', '.join(wrong)} does not name {outer[0]}, the one workflow with no inside"
+            elif both:
+                err = f"{', '.join(both)} sets sink.document.own_section and sink.document.columns: a section of its own has no columns inside the outer section"
+            elif bad_cols:
+                err = f"sink.document.columns of {', '.join(bad_cols)} is not a list of table headers"
+        out.append((title, files, outer[0] if len(outer) == 1 else None, err))
+    for cid, (p, c) in sorted(cells.items()):
+        if cid not in seen and _inside(c) is not None:
+            out.append((_rolling_title(c) or "(no rolling title)", {cid: Path(p).name}, None,
+                        f"sink.document.inside names {_inside(c)!r}, and no other workflow writes a rolling document of this title"))
+    return out
+
+
+def doc_owner(inst, workflow):
+    """What reflect may compare for a run of `workflow`, read from the workflow files only (ADR 0043):
+    {"status": "ok", "wf": the workflow or None, "inner": {inner workflow id: its declared columns}}, or
+    {"status": "not_compared", "note": why} for an inner workflow and for a document with no single owner, or
+    {"status": "not_judged", "note": why} when the workflow's file, or another file that names its title, cannot be read."""
+    if not inst or not workflow:
+        return {"status": "ok", "wf": None, "inner": {}}
+    own = inst_file(inst, Path("workflows") / f"{workflow}.json")
+    if not own.exists():
+        return {"status": "ok", "wf": None, "inner": {}}
+    try:
+        wf = json.loads(own.read_text())
+        title = _rolling_title(wf)
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        return {"status": "not_judged", "note": f"{own} cannot be read ({type(e).__name__}), nothing is compared or filed until it reads"}
+    if not title and _inside(wf) is None:
+        return {"status": "ok", "wf": wf, "inner": {}}
+    cells = {workflow: (own, wf)}
+    for p in workflow_files(Path(inst) / "workflows"):
+        if p.name.endswith(".sample.json") or p.resolve() == own.resolve():
+            continue
+        try:
+            text = p.read_text()
+        except OSError as e:
+            return {"status": "not_judged", "note": f"{p} cannot be read ({type(e).__name__}), it may write the same document as {workflow}"}
+        try:
+            c = json.loads(text)
+            if isinstance(c, dict) and (_rolling_title(c) == title and title or _inside(c) == workflow):
+                cells[c.get("id", p.stem)] = (p, c)
+        except (ValueError, TypeError, AttributeError) as e:
+            if (title and title in text) or f'"{workflow}"' in text:
+                return {"status": "not_judged", "note": f"{p} cannot be read ({type(e).__name__}) and names the document or the workflow of this run"}
+    for t, files, outer, err in shared_documents(cells):
+        if workflow not in files:
+            continue
+        if err:
+            return {"status": "not_compared", "note": f"rolling document {t!r} ({', '.join(sorted(files.values()))}): {err}"}
+        if outer != workflow:
+            if _own_section(wf):
+                return {"status": "ok", "wf": wf, "inner": {}}
+            return {"status": "not_compared", "note": f"{workflow} lands inside the document of {outer} (sink.document.inside): its draft is not the text of that document, so the read-back is compared with nothing"}
+        return {"status": "ok", "wf": wf, "inner": {cid: _inside_columns(c) for cid, (p, c) in cells.items() if cid != workflow and not _own_section(c)}}
+    return {"status": "ok", "wf": wf, "inner": {}}
+
+
+def inner_landings(rows, run_id, workflow, doc_id, inner_ids):
+    """The inner workflows that landed in the document after this run and before the next landed run of the outer
+    workflow on it: what they wrote lies in the section this run wrote. The run id carries the start time."""
+    if not doc_id or not run_id or not inner_ids:
+        return []
+    wf_of = lambda m: m.get("workflow") or m.get("cell")
+    after = [m for m in rows if m.get("run_id", "") > run_id and _landed_doc(m) == doc_id]
+    nxt = min((m["run_id"] for m in after if wf_of(m) == workflow), default=None)
+    return sorted({wf_of(m) for m in after if wf_of(m) in inner_ids and (nxt is None or m["run_id"] < nxt)})
+
+
+def compare_plan(inst, workflow, rows, run_id, doc_id):
+    """doc_owner, plus the columns to leave out of both sides when an inner workflow landed in this run's section:
+    adds "left_out": {"by": [inner ids], "columns": [headers]} to an ok answer. An inner workflow that landed there
+    and declares no columns makes the run not_compared: what it wrote cannot be told from the owner's hand."""
+    plan = doc_owner(inst, workflow)
+    if plan["status"] != "ok" or not plan["inner"]:
+        return plan
+    by = inner_landings(rows, run_id, workflow, doc_id, set(plan["inner"]))
+    blind = [i for i in by if not plan["inner"][i]]
+    if blind:
+        return {"status": "not_compared", "note": f"{', '.join(blind)} landed in this section after the run and declares no sink.document.columns: its writes cannot be told from the owner's"}
+    if by:
+        plan["left_out"] = {"by": by, "columns": sorted({c for i in by for c in plan["inner"][i]})}
+    return plan
+
+
 def _reflect_record(run_dir, ledger_root, age, out, line):
     """Write reflect-<age>.json and append the ledger line. The scorecard is left alone by every caller but the ok path."""
     (run_dir / f"reflect-{age}.json").write_text(json.dumps(out, indent=2) + "\n")
@@ -2381,8 +2641,12 @@ def reflect(args):
     owner_edit_ratio is at or above REFLECT_SUSPECT_RATIO is recorded as suspect and files nothing (ADR 0021)."""
     inst = Path(args.instance).expanduser() if args.instance else None
     ledger_root = Path(args.ledger_root).expanduser()
+    if args.facts:
+        if not inst:
+            die("reflect --facts needs --instance")
+        return open_facts(inst)
     if args.due:
-        due, skipped = [], 0
+        due, skipped, uncompared = [], 0, 0
         nowt = dt.datetime.now(dt.timezone.utc)
         rows = runs_from_ledger(ledger_root)
         for m in rows:
@@ -2402,11 +2666,21 @@ def reflect(args):
                         _reflect_record(rd, ledger_root, age, out, {"run_id": m.get("run_id"), "workflow": m.get("workflow") or m.get("cell"), "age": age, "status": "superseded", "superseded_by": later, "at": now()})
                         skipped += 1
                         continue
+                    # a run whose read-back is compared with nothing (an inner workflow, a document with no single owner)
+                    # is recorded here too. A run that cannot be judged tonight is listed, and reflect says why
+                    plan = compare_plan(inst, m.get("workflow") or m.get("cell"), rows, m.get("run_id"), doc)
+                    if plan["status"] == "not_compared":
+                        out = {"age": age, "doc_id": doc, "status": "not_compared", "note": plan["note"], "computed_at": now()}
+                        _reflect_record(rd, ledger_root, age, out, {"run_id": m.get("run_id"), "workflow": m.get("workflow") or m.get("cell"), "age": age, "status": "not_compared", "at": now()})
+                        uncompared += 1
+                        continue
                     due.append((str(rd), age))
         for rd, age in due:
             print(f"{rd} --age {age}")
         if skipped:
             print(f"reflect --due: {skipped} superseded run(s) recorded, not listed", file=sys.stderr)
+        if uncompared:
+            print(f"reflect --due: {uncompared} run(s) recorded as not_compared, not listed", file=sys.stderr)
         if not due:
             print("reflect --due: nothing due", file=sys.stderr)
         return 0
@@ -2437,6 +2711,24 @@ def reflect(args):
         (run_dir / f"prompt-reflect-{age}.md").write_text(prompt)
         print(prompt)
         return 0
+    # what may be compared, read from the workflow files before the read-back is opened (ADR 0043)
+    plan = compare_plan(inst, workflow, runs_from_ledger(ledger_root), run_id, doc_id)
+    if plan["status"] == "not_judged":
+        # nothing is written, so `reflect --due` lists the run again until the file reads or the window of the age closes
+        print(f"reflect: {run_dir.name} ({workflow}, {age}) not judged: {plan['note']}", file=sys.stderr)
+        print(json.dumps({"age": age, "doc_id": doc_id, "status": "not_judged", "note": plan["note"]})); return 0
+
+    def not_compared(note):
+        """Record the run as compared with nothing: no diff, no score, nothing filed."""
+        out = {"age": age, "doc_id": doc_id, "status": "not_compared", "note": note, "computed_at": now()}
+        if args.dry_run:
+            out["would_file"] = {"proposals": 0, "facts": 0, "deletions": 0, "proposed_regexes": []}
+        else:
+            _reflect_record(run_dir, ledger_root, age, out, {"run_id": run_id, "workflow": workflow, "age": age, "status": "not_compared", "at": now()})
+        print(json.dumps(out))
+        return 0
+    if plan["status"] == "not_compared":
+        return not_compared(plan["note"])
     if not landed_file.exists():
         die(f"{landed_file} missing: run `vstack reflect {run_dir} --age {age} --render` and hand the prompt to a worker first")
     landed_text = landed_file.read_text()
@@ -2449,21 +2741,39 @@ def reflect(args):
     # The read-back first loses the reader's own lines and escapes (ADR 0022), so no artifact of reading reaches the diff
     landed_clean = canon_readback(landed_text, draft)
     sec, landed_span = reflect_span(draft, landed_clean, heading)
-    diff = reflect_diff(sec, landed_span)
     span = {"draft_blocks_outside": len(_blocks(draft)) - len(_blocks(sec)), "landed_blocks_outside": len(_blocks(landed_clean)) - len(_blocks(landed_span))}
+    left_out = plan.get("left_out")
+    if left_out:
+        # an inner workflow wrote into this section after the run: its columns are its own writes, not the owner's
+        sec, in_draft = drop_columns(sec, left_out["columns"])
+        landed_span = drop_columns(landed_span, left_out["columns"])[0]
+        if not in_draft:
+            return not_compared(f"{', '.join(left_out['by'])} landed in this section after the run, and no table of the draft section has a column {left_out['columns']}: its writes cannot be told from the owner's")
+    diff = reflect_diff(sec, landed_span)
+    # a deletion the workflow already learned ("do not write section <key>") stays in the record and counts nothing
+    learned = learned_keys(plan.get("wf"))
+    for c in diff["changes"]:
+        if c["kind"] == "deletion" and c.get("before") and _deletion_key(c["before"]) in learned:
+            c["learned"] = True
+    fresh_deletions = [c for c in diff["changes"] if c["kind"] == "deletion" and c.get("before") and not c.get("learned")]
+    # a fact change whose two sides are one text as table cells gets no row
+    fact_rows = [(c, *fact_cells(c["before"], c["after"])) for c in diff["changes"] if c["kind"] == "fact"]
+    fact_rows = [(c, b, a) for c, b, a in fact_rows if b != a]
     suspect = diff["owner_edit_ratio"] >= REFLECT_SUSPECT_RATIO
     out = {"age": age, "doc_id": doc_id, "status": "suspect" if suspect else "ok", "computed_at": now(), "heading": heading, "span": span, **diff,
            "counts": {k: sum(1 for c in diff["changes"] if c["kind"] == k) for k in ("wording", "fact", "structure", "deletion")}}
+    if left_out:
+        out["left_out"] = left_out
     if suspect:
         # the owner does not rewrite a document almost whole: the base is wrong (a stale draft, a read-back of another
         # section, a document rewritten outside a run). Keep the diff for a reader, score and file nothing
         out["note"] = f"owner_edit_ratio {diff['owner_edit_ratio']} is at or above {REFLECT_SUSPECT_RATIO}: comparison base wrong, nothing filed"
     if args.dry_run:
         # write nothing anywhere: print the diff and what the filing below would do with it
-        out["would_file"] = {"proposals": 0, "mistakes": 0, "deletions": 0, "proposed_regexes": []} if suspect else {
+        out["would_file"] = {"proposals": 0, "facts": 0, "deletions": 0, "proposed_regexes": []} if suspect else {
                              "proposals": sum(1 for c in diff["changes"] if c["kind"] in ("wording", "structure") and c.get("before")),
-                             "mistakes": sum(1 for c in diff["changes"] if c["kind"] == "fact"),
-                             "deletions": sum(1 for c in diff["changes"] if c["kind"] == "deletion" and c.get("before")),
+                             "facts": len(fact_rows),
+                             "deletions": len(fresh_deletions),
                              "proposed_regexes": [_proposed_regex(c["before"], c["after"]) or "" for c in diff["changes"] if c["kind"] in ("wording", "structure") and c.get("before")]}
         print(json.dumps(out, indent=2)); return 0
     line = {"run_id": run_id, "workflow": workflow, "age": age, "status": out["status"], "owner_edit_ratio": diff["owner_edit_ratio"], **out["counts"], "at": now()}
@@ -2475,7 +2785,10 @@ def reflect(args):
     sc.write_text(json.dumps(card, indent=2) + "\n")
     _reflect_record(run_dir, ledger_root, age, out, line)
     # file the changes into the instance context (private)
-    filed = {"proposals": 0, "mistakes": 0, "deletions": 0, "auto_applied": []}
+    filed = {"proposals": 0, "facts": 0, "deletions": 0, "auto_applied": []}
+    for c in diff["changes"]:
+        if c["kind"] == "fact" and not any(c is x[0] for x in fact_rows):
+            print(f"reflect: run {run_id} block {c['block']}: the two sides of a fact change are one text as table cells, no row written", file=sys.stderr)
     if inst and diff["changes"]:
         ctx = inst / "context" / workflow
         if not ctx.exists():  # workflows that share a context folder (people-pulse-daily -> context/people-pulse)
@@ -2510,18 +2823,22 @@ def reflect(args):
                 regex_seen.setdefault(rx, []).append((n, status))
                 filed["proposals"] += 1
             elif c["kind"] == "fact":
-                mist = ctx / "mistakes.md"
-                if not mist.exists():
-                    mist.write_text(f"# {workflow}: mistakes log\n\n| Date | Source | What was wrong | Rule now |\n|---|---|---|---|\n")
-                with open(mist, "a") as f:
-                    f.write(f"| {today} | reflect {age} on run {card.get('run_id')} | landed text changed a fact: {cell_(c['before'])} became {cell_(c['after'])} | every number, date and link is read from evidence.json, never typed. Check the source this one came from |\n")
-                filed["mistakes"] += 1
-            elif c["kind"] == "deletion" and c.get("before"):
+                # a fact change is a row of the context's own reflect-facts.md, never of mistakes.md: reflect cannot tell
+                # the owner's hand from another writer's, so a reader rules on the row (ADR 0043)
+                cut = next(((b, a) for x, b, a in fact_rows if x is c), None)
+                if not cut:
+                    continue
+                facts = ctx / "reflect-facts.md"
+                if not facts.exists():
+                    facts.write_text(FACTS_HEAD.format(name=ctx.name))
+                fn = len(re.findall(r"^\| \d+ \|", facts.read_text(), re.M)) + 1
+                with open(facts, "a") as f:
+                    f.write(f"| {fn} | {today} | {card.get('run_id')} {age} | {c['block']} | {cut[0]} | {cut[1]} | open |\n")
+                filed["facts"] += 1
+            elif c in fresh_deletions:
                 dj = ctx / "deletions.json"
                 dels = load(dj) if dj.exists() else {}
-                first = c["before"].splitlines()[0]
-                cells_ = [x.strip() for x in first.strip().strip("|").split("|")] if first.startswith("|") else []
-                key = (" | ".join(x for x in cells_ if x and not re.fullmatch(r"\d+|L\d", x))[:80] if cells_ else first.strip("# ")[:80])
+                key = _deletion_key(c["before"])
                 dels[key] = dels.get(key, 0) + 1
                 dj.write_text(json.dumps(dels, indent=2) + "\n")
                 filed["deletions"] += 1
@@ -2549,6 +2866,8 @@ def reflect(args):
                     text = re.sub(rf"^(\| {n_old} \| .*\| `{re.escape(rx)}` \| )proposed \|$", r"\1applied |", text, flags=re.M)
                 props.write_text(text)
     out["filed"] = filed
+    # written once more, so the run folder records what its reflect filed (the first write stands before the filing)
+    (run_dir / f"reflect-{age}.json").write_text(json.dumps(out, indent=2) + "\n")
     print(json.dumps({k: out[k] for k in ("age", "status", "draft_blocks", "landed_blocks", "owner_edit_ratio", "counts", "filed")}))
     post = None
     if inst:
@@ -4348,6 +4667,7 @@ def main():
     sp = sub.add_parser("reflect"); sp.add_argument("run_dir", nargs="?"); sp.add_argument("--age", choices=("24h", "7d"), default="24h"); sp.add_argument("--render", action="store_true", help="print the worker prompt that writes landed-<age>.md")
     sp.add_argument("--due", action="store_true", help="list `<run_dir> --age <age>` for every landed run 24 h or 7 d old without that reflect"); sp.add_argument("--doc-id"); sp.add_argument("--harness", choices=HARNESSES, default="kirocrew")
     sp.add_argument("--dry-run", action="store_true", help="diff and print, write nothing (no reflect-<age>.json, scorecard, ledger line or instance filing)")
+    sp.add_argument("--facts", action="store_true", help="print the open rows of every context/<name>/reflect-facts.md of the instance, write nothing")
     sp.add_argument("--instance", default=os.environ.get("VSTACK_INSTANCE")); sp.add_argument("--ledger-root", default=str(HOME / ".local/state/vstack/ledger"))
     sp = sub.add_parser("check"); sp.add_argument("--instance", help="instance directory (default: $VSTACK_INSTANCE); fills --workflows"); sp.add_argument("--workflows", "--cells", dest="workflows"); sp.add_argument("--private-component", default=PRIVATE_COMPONENT_DEFAULT)
     sp = sub.add_parser("map"); sp.add_argument("--instance", help="instance directory (default: $VSTACK_INSTANCE)"); sp.add_argument("--workflows", "--cells", dest="workflows"); sp.add_argument("--json", action="store_true")
@@ -4468,8 +4788,8 @@ def main():
     if args.cmd == "record":
         sys.exit(record(args))
     if args.cmd == "reflect":
-        if not args.due and not args.run_dir:
-            die("reflect needs a run_dir or --due")
+        if not args.due and not args.facts and not args.run_dir:
+            die("reflect needs a run_dir, --due or --facts")
         sys.exit(reflect(args))
     if args.cmd in ("render", "run"):
         if args.cmd == "render":
